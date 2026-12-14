@@ -157,7 +157,25 @@ async def api_fortschritt_put(request: Request, settings: Settings, db: sqlite3.
             return JSONResponse({'detail': 'Ungültige Fehlerstatistik.'}, status_code=400, headers=SECURITY_HEADERS)
         if fehler:
             zaehler['fehler'] = fehler
-    put_fortschritt(db, pid, pos, status, zaehler)
+    if 'wiederholungen' in body:
+        anzahl = body['wiederholungen']
+        if type(anzahl) is not int or not 0 <= anzahl < zaehler.get('bearbeitet', 0):
+            return JSONResponse({'detail': 'Ungültige Wiederholungen.'}, status_code=400, headers=SECURITY_HEADERS)
+        zaehler['wiederholungen'] = anzahl
+    if 'ms' in body:
+        if type(body['ms']) is not int or not 0 <= body['ms'] <= 21600000 * zaehler.get('bearbeitet', 0) or 'bearbeitet' not in zaehler:
+            return JSONResponse({'detail': 'Ungültige Zeit.'}, status_code=400, headers=SECURITY_HEADERS)
+        zaehler['ms'] = body['ms']
+    runde = body.get('runde')
+    feedback = body.get('feedback')
+    if runde is not None and (not isinstance(runde, str) or not 1 <= len(runde) <= 64
+                              or 'bearbeitet' not in zaehler):
+        return JSONResponse({'detail': 'Ungültige Runde.'}, status_code=400, headers=SECURITY_HEADERS)
+    if feedback is not None and (zaehler or not isinstance(feedback, dict)
+            or feedback.get('wert') not in ('hilfreich', 'nicht-hilfreich')
+            or not isinstance(feedback.get('text', ''), str) or len(feedback.get('text', '')) > 280):
+        return JSONResponse({'detail': 'Ungültiges Feedback.'}, status_code=400, headers=SECURITY_HEADERS)
+    put_fortschritt(db, pid, pos, status, zaehler, runde, feedback)
     return JSONResponse({"ok": True, "pos": pos, "status": status}, headers=SECURITY_HEADERS)
 
 

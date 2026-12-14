@@ -42,6 +42,47 @@ def test_erstes_admin_konto(classroom):
         create_owner(settings, "zweites", ADMIN_PASSWORT)
 
 
+def test_runden_und_feedback(classroom, monkeypatch):
+    from classroom_core.classroom_basis import create_auftrag, delete_auftrag
+    monkeypatch.setenv('TEACHER_API_TOKEN', 'statistik-test')
+    settings = Settings.from_env()
+    create_owner(settings, 'admin', ADMIN_PASSWORT)
+    with TestClient(create_app(), base_url='https://testserver') as client:
+        db = client.app.state.db
+        auftrag, code = create_auftrag(db, settings, lehrer_id=1, titel='Privat', modus='code',
+            positionen=[{'klasse': 'klasse-05', 'stunde': 'std-1', 'set': 's1', 'url': 'a.html',
+                         'titel': 'Lokaler Titel'}], expires='2099-12-31')
+        ticket = client.post('/api/classroom/beitreten', json={'code': code, 'pseudonym': 'Testfuchs'}).json()['token']
+        auth = {'Authorization': 'Bearer ' + ticket}
+        def melden(**daten):
+            return client.put('/api/classroom/fortschritt', headers=auth,
+                              json={'pos': 0, 'status': 'erledigt', **daten}).status_code
+        for runde in ['eins', 'eins', 'zwei', 'drei']:
+            assert melden(runde=runde, zaehler={'bearbeitet': 3, 'geloest': 2, 'selbst': 1, 'falsch': 1},
+                          ms=3000, fehler={'TEST': 1}) == 200
+        assert melden(feedback={'wert': 'hilfreich'}) == 200
+        assert melden(feedback={'wert': 'nicht-hilfreich', 'text': '<b>Privat</b>'}) == 200
+        assert melden(feedback={'wert': 'hilfreich', 'text': 'x' * 281}) == 400
+        assert melden(status='in_arbeit') == 200
+        url = '/lehrkraft/api/statistik'
+        assert client.get(url, headers=auth).status_code == 401
+        antwort = client.get(url, headers={'Authorization': 'Bearer statistik-test'})
+        assert antwort.status_code == 200
+        assert all(wort not in antwort.text for wort in ['Privat', 'Lokaler Titel', 'Testfuchs', 'kommentar'])
+        gruppe, = antwort.json()['pro_set']
+        assert (gruppe['n'], gruppe['ok0'], gruppe['okHint'], gruppe['wrong']) == (9, 3, 3, 3)
+        assert gruppe['median_ms'] == 1000 and gruppe['erledigt'] == 0
+        assert sum(sum(tag.values()) for tag in gruppe['pro_tag'].values()) == 9
+        assert gruppe['feedback'] == {'gesamt': 1, 'hilfreich': 0, 'nicht_hilfreich': 1, 'negativquote': None}
+        client.post('/classroom/login', data={'username': 'admin', 'password': ADMIN_PASSWORT})
+        seite = client.get(f"/classroom/auftraege/{auftrag['id']}")
+        assert '&lt;b&gt;Privat&lt;/b&gt;' in seite.text
+        assert '3/9 · 33% → 33%' in seite.text
+        delete_auftrag(db, auftrag['id'])
+        for tabelle in ('classroom_runden', 'classroom_feedback'):
+            assert not db.execute(f'SELECT 1 FROM {tabelle}').fetchone()
+
+
 def test_app_startet(classroom):
     settings = Settings.from_env()
     create_owner(settings, "admin", ADMIN_PASSWORT)

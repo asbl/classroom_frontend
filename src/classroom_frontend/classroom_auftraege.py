@@ -74,6 +74,7 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
 
 
 def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
+    from classroom_core.lernstatistik import analyse_html, auftragsgruppen, auftragsmatrix_html
     denied = _cr_require(request, app, auftrag_id)
     if denied:
         return denied
@@ -97,6 +98,9 @@ def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
     ranking = ''.join(f'<li>{html.escape(typ)}: {count}</li>' for typ, count in haeufigste_fehler(fehler))
     body = f"""
       <h1>{html.escape(auftrag['titel'])}</h1>
+      <p>Alle erfassten Runden · Median der Rundenmittel je Aufgabe · Stand beim Seitenaufruf</p>
+      {analyse_html(auftragsgruppen(db, auftrag_id, auftrag['positionen'], lokal=True))}
+      {auftragsmatrix_html(db, auftrag_id, auftrag['positionen'])}
       {'<h2>Häufige Fehler in den letzten Runden</h2><ul>' + ranking + '</ul>' if ranking else ''}
       <p>Code: freies Üben ohne Identitätsnachweis. LTI: Zuordnung über Moodle.
          Die Zähler zeigen die letzte abgeschlossene Runde. Der Status ist auch manuell änderbar.</p>

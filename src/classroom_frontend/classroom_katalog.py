@@ -71,6 +71,7 @@ def _app_position(karten, teile):
             for level in mode["stufen"]:
                 if level["id"] == stufe:
                     return {"klasse": "klasse-katalog", "set": "|".join(teile), "url": level["url"],
+                            **({"v": karte["v"]} if karte.get("v") else {}),
                             "titel": f"{karte['titel']} · {mode['titel']} – {level['titel']}"}
     raise ClassroomError(400, "Diese App, dieser Modus oder diese Stufe ist nicht verfügbar.")
 
@@ -114,7 +115,7 @@ def positionen_aus_text(webroot: str, text: str) -> list[dict]:
         if not treffer:
             raise ClassroomError(400, f"Set {set_id!r} nicht in Stunde {stunde_angabe!r} von {klasse} gefunden.")
         sid, u = treffer
-        out.append({"klasse": klasse, "stunde": sid, "set": set_id,
+        out.append({"klasse": klasse, "stunde": sid, "set": set_id, **({"v": u["v"]} if u.get("v") else {}),
                     "titel": titel or _app_titel(manifest)[id(u)], "url": u["url"]})
     if not out:
         raise ClassroomError(400, "Mindestens eine Position angeben.")

@@ -91,7 +91,7 @@
         '<div class="pos-kopf"><a class="pos-titel" href="' + esc(p.href) + '" target="_blank" rel="noopener">' +
           esc(p.titel) + '</a> <span class="pos-status">' + esc(STATUS_LABEL[f.status] || f.status) + '</span></div>' +
         (Object.keys(f.zaehler || {}).length
-          ? '<div class="pos-zaehler">' + esc(Object.keys(f.zaehler).filter(key => key !== 'fehler').map(function (k) { return k + ': ' + f.zaehler[k]; }).join(' · ')) + '</div>'
+          ? '<div class="pos-zaehler">' + esc(Object.keys(f.zaehler).filter(key => !['fehler', 'ms'].includes(key)).map(function (k) { return k + ': ' + f.zaehler[k]; }).join(' · ')) + '</div>'
           : '') +
         '<div class="pos-aktionen">' +
           ['in_arbeit', 'erledigt'].map(function (st) {
@@ -99,6 +99,17 @@
               '" data-pos="' + i + '" data-status="' + st + '">' + esc(STATUS_LABEL[st]) + '</button>';
           }).join('') +
         '</div>';
+      const form = g.document.createElement('form');
+      form.innerHTML = '<fieldset><legend>War diese Übung hilfreich?</legend>' +
+        '<input maxlength="280" aria-label="Optionaler Kommentar" placeholder="Optional, keine Namen"> ' +
+        ['hilfreich', 'nicht-hilfreich'].map(wert =>
+          `<button type="submit" value="${wert}" aria-pressed="${f.feedback === wert}">${f.feedback === wert ? '✓ ' : ''}${wert.replace('-', ' ')}</button>`).join(' ') + '</fieldset>';
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (event.submitter) meldung(i, f.status, null, null,
+          { wert: event.submitter.value, text: form.querySelector('input').value });
+      });
+      li.appendChild(form);
       ol.appendChild(li);
       li.querySelector('.pos-titel').addEventListener('click', function (event) {
         if (event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -138,7 +149,7 @@
             correct < 0 || correct > geloest || geloest > total) return;
         const entries = context.round?.entries ?? context.shell?.round?.entries ?? [];
         const counts = new Map();
-        for (const entry of entries.filter(entry => !entry.rep).slice(0, total)) {
+        for (const entry of entries) {
           if (!Array.isArray(entry.err)) continue;
           for (const code of entry.err.slice(0, 10)) {
             if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code)) {
@@ -146,7 +157,16 @@
             }
           }
         }
-        meldung(index, 'erledigt', { bearbeitet: total, geloest, selbst: correct, falsch: total - geloest },
+        const vollstaendig = entries.filter(entry => !entry.rep).length === total;
+        const gewertet = vollstaendig ? entries : [];
+        const zeiten = gewertet.map(entry => entry.ms);
+        const ms = vollstaendig && zeiten.every(wert => Number.isFinite(wert) && wert >= 0)
+          ? Math.round(zeiten.reduce((summe, wert) => summe + Math.min(wert, 21600000), 0)) : undefined;
+        const bearbeitet = vollstaendig ? entries.length : total;
+        const richtig = vollstaendig ? entries.filter(entry => entry.ok).length : geloest;
+        const selbst = vollstaendig ? entries.filter(entry => entry.ok && !entry.hint).length : correct;
+        meldung(index, 'erledigt', { bearbeitet, geloest: richtig, selbst, falsch: bearbeitet - richtig, ms,
+          wiederholungen: bearbeitet - total },
           counts.size ? Object.fromEntries([...counts].slice(0, 40)) : undefined);
         $('rundenstatus').textContent = `${geloest} von ${total} richtig · ${correct} selbstständig`;
       }});
@@ -158,13 +178,21 @@
     if (stand === 'offen' && !aktiv.offen.some(item => item.pos === index)) meldung(index, 'in_arbeit');
   }
 
-  function meldung(pos, st, zaehler, fehler) {
-    var index = Number(pos);
-    const bisher = sitzung.offen.find(item => item.pos === index);
-    const item = { pos: index, status: st };
-    if (zaehler || bisher?.zaehler) item.zaehler = zaehler || bisher.zaehler;
-    if (fehler || (!zaehler && bisher?.fehler)) item.fehler = fehler || bisher.fehler;
-    sitzung.offen = sitzung.offen.filter(function (item) { return item.pos !== index; });
+  function meldung(pos, st, zaehler, fehler, feedback) {
+    const item = { pos: Number(pos), status: st };
+    if (zaehler) {
+      const { ms, wiederholungen, ...ergebnis } = zaehler;
+      if (wiederholungen) item.wiederholungen = wiederholungen;
+      item.zaehler = ergebnis;
+      if (ms !== undefined) item.ms = ms;
+      item.runde = Array.from(g.crypto.getRandomValues(new Uint8Array(16)),
+        byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+    if (fehler) item.fehler = fehler;
+    if (feedback) item.feedback = feedback;
+    if (!zaehler && !feedback) {
+      sitzung.offen = sitzung.offen.filter(alt => alt.pos !== item.pos || alt.zaehler || alt.feedback);
+    }
     sitzung.offen.push(item);
     sichern();
     synchronisieren();

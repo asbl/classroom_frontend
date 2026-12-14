@@ -4,12 +4,23 @@ Eigenständige FastAPI-Webanwendung mit Lehrkraft-Katalog, Aufträgen, Beitritts
 Fortschrittsmatrix und einer mitgelieferten Rechenübung. Python ab 3.12. Apache-2.0.
 Kein Zugriff auf fremde Lerndaten oder Unterrichtsbestände erforderlich.
 
+## Lernstatistik
+
+Frontend und Core gemeinsam aktualisieren. Beim Start legt die Migration die Runden- und
+Feedbacktabellen an. Die Auftragsansicht zeigt die letzte Runde, zusätzlich die Auswertung
+aller seit dem Update erfassten Runden, die Übungsmatrix und freiwilliges Feedback.
+Nur die letzte Stimme je Teilnahme und Position zählt. Kommentare bleiben im Auftrag.
+Die Auftragslöschung entfernt auch Runden und Bewertungen. Für maschinelle Auswertung
+`TEACHER_API_TOKEN` setzen (ohne Token deaktiviert): `GET /lehrkraft/api/statistik`
+mit Bearer-Token liefert nur Aggregate, keine Namen, Kommentare oder Freitexttitel.
+
 ## Lokaler Start mit zwei benachbarten Checkouts
 
 ```sh
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install -e ../classroom_core -e '.[test]'
+python -m pip install -e /pfad/zu/classroom_core
+python -m pip install -e '.[test]'
 python -m pytest
 ```
 

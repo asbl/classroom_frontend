@@ -43,6 +43,12 @@ main { flex: 1; width: 100%; max-width: 46rem; margin: 0 auto; padding: 1rem; }
   padding: 0.7rem 0.9rem; display: grid; gap: 0.4rem;
 }
 .position.st-offen { border-left-color: #9ca3af; }
+.position fieldset { min-width: 0; margin: .75rem 0 0; padding: 0; border: 0; }
+.position legend { font-weight: 600; }
+.position input, .position button[aria-pressed] { font: inherit; max-width: 100%; padding: .45rem;
+  margin-top: .35rem; background: white; border: 1px solid #6b7280; border-radius: .4rem; }
+.position button[aria-pressed] { cursor: pointer; }
+.position button[aria-pressed=true] { color: white; background: #174987; }
 .position.st-in_arbeit { border-left-color: #d97706; }
 .position.st-erledigt { border-left-color: #15803d; }
 .pos-kopf { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }

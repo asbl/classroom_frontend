@@ -2,12 +2,15 @@
 
 import os
 import re
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import RedirectResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse, JSONResponse
+from classroom_core.lernstatistik import classroom_export
+from classroom_core.teacher_auth import _token_ok
 from fastapi.staticfiles import StaticFiles
 
 from classroom_core import security
@@ -55,6 +58,15 @@ def create_app():
     @app.get('/api/health')
     async def health():
         return {'status': 'ok', 'product': settings.product}
+
+    @app.get('/lehrkraft/api/statistik')
+    @app.get('/api/classroom/statistik')
+    async def statistik(request: Request):
+        if not _token_ok(request, settings):
+            return JSONResponse({'detail': 'nicht angemeldet'}, status_code=401)
+        return JSONResponse({'instance': {'product': settings.product, 'base_url': settings.base_url},
+                             'exported': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+                             **classroom_export(app.state.db)}, headers={'Cache-Control': 'no-store'})
 
     root = Path(settings.webroot).resolve(strict=True)
     database_dir = settings.data_dir.resolve()
