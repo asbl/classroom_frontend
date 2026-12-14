@@ -23,6 +23,11 @@ nav a:hover { color: #17191d; }
 .menu .submenu a { display: block; padding: 0.45rem 0.6rem; border-radius: 6px; color: #17191d;
   text-decoration: none; white-space: nowrap; }
 .menu .submenu a:hover { background: var(--panel); color: #17191d; }
+.menu .submenu .logout-form { margin: 0; }
+.menu .submenu .logout-form button { display: block; width: 100%; text-align: left; padding: 0.45rem 0.6rem;
+  border: 0; border-radius: 6px; background: none; font: inherit; color: #17191d; cursor: pointer;
+  white-space: nowrap; }
+.menu .submenu .logout-form button:hover { background: var(--panel); color: #17191d; }
 .wrap { max-width: 60rem; margin: 0 auto; padding: 1.2rem; }
 h1 { margin: 0.4rem 0 0.8rem; }
 h2 { margin: 1.4rem 0 0.4rem; }

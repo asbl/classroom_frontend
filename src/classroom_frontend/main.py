@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from classroom_core import security
 from classroom_core.config import Settings
 from classroom_core.lti import register_lti
 from classroom_core.routes import register_learning_routes
@@ -43,6 +44,9 @@ def create_app():
     register_learning_routes(app)
     register_lti(app, classroom)
     classroom.register_classroom(app)
+    # Cookie-Bereich /classroom: Origin-Check (CSRF) für Schreibzugriffe + Security-Header auf HTML
+    security.csrf_middleware(app, ("/classroom",))
+    security.html_header_middleware(app, ("/classroom",))
 
     @app.get('/')
     async def index():

@@ -77,7 +77,7 @@ def register_classroom(app) -> None:
 
     @app.post("/api/classroom/beitreten")
     async def _beitreten(request: Request):
-        return await api_beitreten(request, app.state.settings, app.state.db)
+        return await api_beitreten(request, app)
 
     @app.get("/api/classroom/auftrag")
     async def _auftrag(request: Request):
@@ -150,7 +150,7 @@ def register_classroom(app) -> None:
     async def _einrichten_post(request: Request):
         return await cr_einrichten(request, app)
 
-    @app.get("/classroom/logout")
+    @app.post("/classroom/logout")
     async def _logout(request: Request):
         return cr_logout(request, app)
 

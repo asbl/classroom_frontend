@@ -28,6 +28,10 @@ from classroom_core.classroom_basis import (
 from .classroom_katalog import (
     position_url,
 )
+from .classroom_konten import (
+    _cr_bremse,
+    _ip,
+)
 
 
 def auftrag_public(auftrag: dict) -> dict:
@@ -39,9 +43,18 @@ def auftrag_public(auftrag: dict) -> dict:
 
 # ---------------------------------------------------------------- API: Schüler
 
-async def api_beitreten(request: Request, settings: Settings, db: sqlite3.Connection) -> JSONResponse:
+async def api_beitreten(request: Request, app) -> JSONResponse:
     """POST /api/classroom/beitreten {code, pseudonym} — Beitritt per Code (GeoGebra-artig).
-    Legt das Pseudonym an (selbst gewählt, nie ein Name) und gibt das signierte Ticket zurück."""
+    Legt das Pseudonym an (selbst gewählt, nie ein Name) und gibt das signierte Ticket zurück.
+    Rate-Limit je IP gegen Erraten des 6-stelligen Codes; bei unbekanntem/abgelaufenem Code
+    immer dieselbe 404-Antwort (kein Oracle)."""
+    settings: Settings = app.state.settings
+    db: sqlite3.Connection = app.state.db
+    key = _ip(request)
+    warten = _cr_bremse(app).wartezeit(key)
+    if warten:
+        return JSONResponse({"detail": "Zu viele Versuche. Bitte warten."}, status_code=429,
+                            headers={**SECURITY_HEADERS, "Retry-After": str(warten)})
     try:
         body = await request.json()
     except (ValueError, RecursionError):
@@ -51,11 +64,9 @@ async def api_beitreten(request: Request, settings: Settings, db: sqlite3.Connec
     code = str(body.get("code") or "")
     pseudonym = str(body.get("pseudonym") or "").strip()
     auftrag = get_auftrag_by_code(db, settings, code)
-    if not auftrag or auftrag["modus"] == "lti":
+    if not auftrag or auftrag["modus"] == "lti" or auftrag["expires"] < date.today().isoformat():
+        _cr_bremse(app).fehlschlag(key)
         return JSONResponse({"detail": "Unbekannter oder abgelaufener Code."}, status_code=404,
-                            headers=SECURITY_HEADERS)
-    if auftrag["expires"] < date.today().isoformat():
-        return JSONResponse({"detail": "Dieser Auftrag ist abgelaufen."}, status_code=410,
                             headers=SECURITY_HEADERS)
     if not (1 <= len(pseudonym) <= MAX_PSEUDONYM) or not PSEUDONYM_RE.match(pseudonym):
         return JSONResponse({"detail": f"Pseudonym: 1–{MAX_PSEUDONYM} Zeichen "
@@ -63,6 +74,7 @@ async def api_beitreten(request: Request, settings: Settings, db: sqlite3.Connec
                                        "Bitte kein Name."},
                             status_code=400, headers=SECURITY_HEADERS)
     pid = upsert_pseudonym(db, auftrag["id"], pseudonym, "code")
+    _cr_bremse(app).erfolg(key)
     token = make_token(settings, auftrag["id"], pseudonym, token_ablauf(settings, auftrag["expires"]))
     LOG.info("classroom beitritt: auftrag=%d pseudonym_id=%d quelle=code", auftrag["id"], pid)
     return JSONResponse({"token": token, "pseudonym": pseudonym, "quelle": "code", "auftrag": auftrag_public(auftrag)},

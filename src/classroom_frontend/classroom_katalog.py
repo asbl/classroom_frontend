@@ -214,7 +214,7 @@ def _app_karte(karte, mode, checkbox):
     datei = mode.get("bild") or karte["bild"]
     bild = (f"<img src='/klasse-katalog/apps/{html.escape(datei)}' alt='' loading='lazy'>"
             if datei else "<span class='platzhalter' aria-hidden='true'></span>")
-    klassen = ", ".join(map(str, mode.get('klassen', karte['klassen'])))
+    klassen = html.escape(", ".join(map(str, mode.get('klassen', karte['klassen']))))
     titel = html.escape(f"{karte['titel']} · {mode['titel']}")
     aktion = "Frei üben" if mode["frei"] else "Stufe wählen"
     kopf = f"{bild}<strong>{titel}</strong><span class='kmeta'>Klasse {klassen}</span>"

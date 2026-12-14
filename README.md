@@ -44,7 +44,10 @@ Keine Datenbanken, Sicherungen oder Schlüssel dort ablegen. Nach neuen Ordnern 
 
 Für einen Server beide Pakete aus geprüften Quellen installieren. Einen Worker
 pro Instanz verwenden, Daten und Schlüssel dauerhaft getrennt sichern. Vor den
-Dienst einen HTTPS-Proxy mit Anfragelimits, überschriebenem X-Real-IP und
-Rate-Limits für Login und Beitritt schalten. Keine Tokens oder Codes in Logs.
+Dienst einen HTTPS-Proxy mit Anfragelimits und überschriebenem X-Real-IP schalten
+und in der Instanz `OM_TRUST_PROXY=1` setzen — nur dann vertraut die App dem Header
+für Rate-Limits (sonst zählt die direkte Peer-Adresse). Login und Beitritt sind
+per Rate-Limit gebremst, Schreibzugriffe im Cookie-Bereich (/classroom) zusätzlich
+per Origin-Check (CSRF) geschützt, Logout nur per POST. Keine Tokens oder Codes in Logs.
 Nicht mit einer existierenden Datenbank neu initialisieren. Für Bestände nur eine
 geprüfte Classroom-Instanz mit ihren bisherigen Schlüsseln einbinden.

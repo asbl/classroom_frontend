@@ -119,6 +119,15 @@ def _ergebnis(zaehler):
     return html.escape(' · '.join(parts))
 
 
+def _csv_zelle(wert) -> str:
+    """Formelinjection in Excel/LibreOffice verhindern: Zellen, die als Formel gewertet
+    werden könnten (= + - @ Tab), mit ' präfixen."""
+    s = str(wert)
+    if s[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + s
+    return s
+
+
 def auftrag_export_csv(request: Request, app, auftrag_id: int):
     from fastapi.responses import Response
     import csv as csv_mod, io
@@ -131,11 +140,14 @@ def auftrag_export_csv(request: Request, app, auftrag_id: int):
         return HTMLResponse(_cr_page("Fehler", "<p>Auftrag nicht gefunden.</p>", request, app), status_code=404)
     buf = io.StringIO()
     w = csv_mod.writer(buf, delimiter=";")
-    w.writerow(["pseudonym", "quelle", "beitritt", "zuordnung"] + [f"pos{i}: {p['titel']}" for i, p in enumerate(auftrag["positionen"])])
+    w.writerow([_csv_zelle(x) for x in
+                ["pseudonym", "quelle", "beitritt", "zuordnung"]
+                + [f"pos{i}: {p['titel']}" for i, p in enumerate(auftrag["positionen"])]])
     for m in fortschrittsmatrix(db, auftrag_id, len(auftrag["positionen"])):
         zuordnung = 'Moodle/LTI' if m['quelle'] == 'lti' else 'Freies Üben ohne Identitätsnachweis'
-        w.writerow([m["pseudonym"], m["quelle"], m["created"], zuordnung]
-                   + [f"{z['status']} {json.dumps(z['zaehler'], ensure_ascii=False)}" for z in m["zellen"]])
+        w.writerow([_csv_zelle(x) for x in
+                    [m["pseudonym"], m["quelle"], m["created"], zuordnung]
+                    + [f"{z['status']} {json.dumps(z['zaehler'], ensure_ascii=False)}" for z in m["zellen"]]])
     return Response(buf.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f"attachment; filename=classroom-{auftrag_id}.csv",
                              **SECURITY_HEADERS})

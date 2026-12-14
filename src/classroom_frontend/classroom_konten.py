@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 import bcrypt
 from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from classroom_core import totp
+from classroom_core import security, totp
 from classroom_core.config import Settings
 from classroom_core.classroom_basis import (
     LOG,
@@ -154,7 +154,8 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
                 f" aria-label='Konto von {html.escape(user)}'>{ICON_KONTO}"
                 f"<span class='kmeta'>{html.escape(user)}</span></button>"
                 "<div class='submenu'><a href='/classroom/konto'>Passwort ändern</a>"
-                "<a href='/classroom/logout'>Abmelden</a></div></div>")
+                "<form method='post' action='/classroom/logout' class='logout-form'>"
+                "<button type='submit'>Abmelden</button></form></div></div>")
     else:
         nav += "<a href='/classroom/login'>Lehrkraft-Login</a>"
     return ("<!doctype html><html lang='de'><head><meta charset='utf-8'>"
@@ -186,7 +187,8 @@ def _cr_set_session(resp, app, username: str) -> None:
 
 
 def _ip(request: Request) -> str:
-    return request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
+    # X-Real-IP nur bei explizit vertrauenswürdigem Proxy (OM_TRUST_PROXY=1) — siehe core.security
+    return security.client_key(request)
 
 
 async def _body(request: Request):
@@ -237,7 +239,8 @@ async def cr_login(request: Request, app):
                                                                      lehrer["passwort_hash"] if lehrer else "")
     if not ok or _lehrer(db, username) != lehrer:
         _cr_bremse(app).fehlschlag(_ip(request))
-        LOG.warning("classroom login fehlgeschlagen: user=%s", username or "?")
+        LOG.warning("classroom login fehlgeschlagen: user=%s",
+                    re.sub(r"[\x00-\x1f\x7f]", "?", username or "?"))
         return JSONResponse({"detail": "Falscher Benutzername oder Passwort."}, status_code=401)
     secret = _cr_secret(db, username)
     if secret and code is None:
@@ -253,6 +256,7 @@ async def cr_login(request: Request, app):
     if secret and not _zweiter_faktor(db, username, code):
         _cr_bremse(app).fehlschlag(_ip(request))
         return JSONResponse({"detail": "Falscher Code."}, status_code=401)
+    _cr_bremse(app).erfolg(_ip(request))
     resp = JSONResponse({"ok": True, "user": username}) if json_mode else RedirectResponse("/classroom", status_code=303)
     _cr_set_session(resp, app, username)
     return resp
