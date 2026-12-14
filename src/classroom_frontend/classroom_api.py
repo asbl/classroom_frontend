@@ -1,0 +1,173 @@
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from classroom_core.config import Settings
+from classroom_core.stats import ERR_RE
+from classroom_core.classroom_basis import (
+    ClassroomError,
+    LOG,
+    MAX_PSEUDONYM,
+    MAX_ZAEHLER,
+    PSEUDONYM_RE,
+    SECURITY_HEADERS,
+    STATUS_WERTE,
+    ZAEHLER_KEYS,
+    _token_aus_request,
+    get_auftrag,
+    get_auftrag_by_code,
+    get_fortschritt,
+    get_pseudonym_id,
+    make_token,
+    put_fortschritt,
+    token_ablauf,
+    upsert_pseudonym,
+)
+from .classroom_katalog import (
+    position_url,
+)
+
+
+def auftrag_public(auftrag: dict) -> dict:
+    """Auftrag-View für Schüler:innen: URLs fertig gebaut, kein code_hash."""
+    return {"id": auftrag["id"], "titel": auftrag["titel"], "modus": auftrag["modus"],
+            "expires": auftrag["expires"],
+            "positionen": [{"titel": p["titel"], "href": position_url(p)} for p in auftrag["positionen"]]}
+
+
+# ---------------------------------------------------------------- API: Schüler
+
+async def api_beitreten(request: Request, settings: Settings, db: sqlite3.Connection) -> JSONResponse:
+    """POST /api/classroom/beitreten {code, pseudonym} — Beitritt per Code (GeoGebra-artig).
+    Legt das Pseudonym an (selbst gewählt, nie ein Name) und gibt das signierte Ticket zurück."""
+    try:
+        body = await request.json()
+    except (ValueError, RecursionError):
+        return JSONResponse({"detail": "Body ist kein JSON."}, status_code=400, headers=SECURITY_HEADERS)
+    if not isinstance(body, dict):
+        return JSONResponse({"detail": "JSON-Objekt erwartet."}, status_code=400, headers=SECURITY_HEADERS)
+    code = str(body.get("code") or "")
+    pseudonym = str(body.get("pseudonym") or "").strip()
+    auftrag = get_auftrag_by_code(db, settings, code)
+    if not auftrag or auftrag["modus"] == "lti":
+        return JSONResponse({"detail": "Unbekannter oder abgelaufener Code."}, status_code=404,
+                            headers=SECURITY_HEADERS)
+    if auftrag["expires"] < date.today().isoformat():
+        return JSONResponse({"detail": "Dieser Auftrag ist abgelaufen."}, status_code=410,
+                            headers=SECURITY_HEADERS)
+    if not (1 <= len(pseudonym) <= MAX_PSEUDONYM) or not PSEUDONYM_RE.match(pseudonym):
+        return JSONResponse({"detail": f"Pseudonym: 1–{MAX_PSEUDONYM} Zeichen "
+                                       "(Buchstaben, Ziffern, Leer- und einfache Satzzeichen). "
+                                       "Bitte kein Name."},
+                            status_code=400, headers=SECURITY_HEADERS)
+    pid = upsert_pseudonym(db, auftrag["id"], pseudonym, "code")
+    token = make_token(settings, auftrag["id"], pseudonym, token_ablauf(settings, auftrag["expires"]))
+    LOG.info("classroom beitritt: auftrag=%d pseudonym_id=%d quelle=code", auftrag["id"], pid)
+    return JSONResponse({"token": token, "pseudonym": pseudonym, "quelle": "code", "auftrag": auftrag_public(auftrag)},
+                        headers=SECURITY_HEADERS)
+
+
+def _auftrag_und_pseudonym(request: Request, settings: Settings, db: sqlite3.Connection) -> tuple[dict, int]:
+    """Ticket prüfen, Auftrag laden (Ablauf checken), Pseudonym-ID auflösen."""
+    data = _token_aus_request(request, settings)
+    auftrag = get_auftrag(db, data["a"])
+    if not auftrag or auftrag["expires"] < date.today().isoformat():
+        raise ClassroomError(410, "auftrag abgelaufen")
+    pid = get_pseudonym_id(db, auftrag["id"], data["p"], data["q"])
+    if pid is None:
+        raise ClassroomError(401, "pseudonym unbekannt")
+    return auftrag, pid
+
+
+async def api_auftrag(request: Request, settings: Settings, db: sqlite3.Connection) -> JSONResponse:
+    """GET /api/classroom/auftrag (Bearer cr-Ticket) — eigener Auftrag + eigener Fortschritt."""
+    try:
+        auftrag, pid = _auftrag_und_pseudonym(request, settings, db)
+    except ClassroomError as e:
+        return JSONResponse({"detail": e.code}, status_code=e.status, headers=SECURITY_HEADERS)
+    ticket = _token_aus_request(request, settings)
+    return JSONResponse({"pseudonym": ticket["p"], "quelle": ticket["q"],
+                         "auftrag": auftrag_public(auftrag),
+                         "fortschritt": get_fortschritt(db, pid)},
+                        headers=SECURITY_HEADERS)
+
+
+async def api_fortschritt_get(request: Request, settings: Settings, db: sqlite3.Connection) -> JSONResponse:
+    try:
+        auftrag, pid = _auftrag_und_pseudonym(request, settings, db)
+    except ClassroomError as e:
+        return JSONResponse({"detail": e.code}, status_code=e.status, headers=SECURITY_HEADERS)
+    return JSONResponse({"fortschritt": get_fortschritt(db, pid)}, headers=SECURITY_HEADERS)
+
+
+async def api_fortschritt_put(request: Request, settings: Settings, db: sqlite3.Connection) -> JSONResponse:
+    """PUT /api/classroom/fortschritt (Bearer cr-Ticket) {pos, status, zaehler?} — Aggregat-Upsert.
+    Es werden nur Status + Zähler gespeichert, nie Rohantworten."""
+    try:
+        auftrag, pid = _auftrag_und_pseudonym(request, settings, db)
+    except ClassroomError as e:
+        return JSONResponse({"detail": e.code}, status_code=e.status, headers=SECURITY_HEADERS)
+    try:
+        body = await request.json()
+    except (ValueError, RecursionError):
+        return JSONResponse({"detail": "Body ist kein JSON."}, status_code=400, headers=SECURITY_HEADERS)
+    if not isinstance(body, dict):
+        return JSONResponse({"detail": "JSON-Objekt erwartet."}, status_code=400, headers=SECURITY_HEADERS)
+    pos = body.get("pos")
+    status = body.get("status")
+    if type(pos) is not int or not 0 <= pos < len(auftrag["positionen"]):
+        return JSONResponse({"detail": "pos außerhalb des Auftrags."}, status_code=400,
+                            headers=SECURITY_HEADERS)
+    if not isinstance(status, str) or status not in STATUS_WERTE:
+        return JSONResponse({"detail": f"status muss einer von {sorted(STATUS_WERTE)} sein."},
+                            status_code=400, headers=SECURITY_HEADERS)
+    zaehler_in = body.get("zaehler", {})
+    if not isinstance(zaehler_in, dict):
+        return JSONResponse({"detail": "zaehler muss ein Objekt sein."}, status_code=400,
+                            headers=SECURITY_HEADERS)
+    zaehler = {}
+    for k, v in zaehler_in.items():
+        if k not in ZAEHLER_KEYS or type(v) is not int or not 0 <= v <= MAX_ZAEHLER:
+            return JSONResponse({"detail": f"zaehler nur mit {sorted(ZAEHLER_KEYS)} als Ganzzahl."},
+                                status_code=400, headers=SECURITY_HEADERS)
+        zaehler[k] = v
+    if 'bearbeitet' in zaehler and (set(zaehler) != ZAEHLER_KEYS or
+            zaehler['geloest'] + zaehler['falsch'] != zaehler['bearbeitet'] or
+            zaehler['selbst'] > zaehler['geloest']):
+        return JSONResponse({'detail': 'Inkonsistentes Rundenergebnis.'}, status_code=400, headers=SECURITY_HEADERS)
+    if 'fehler' in body:
+        fehler = body['fehler']
+        if ('bearbeitet' not in zaehler or not isinstance(fehler, dict) or len(fehler) > 40 or
+                any(not ERR_RE.fullmatch(typ) or type(count) is not int or count < 1
+                    for typ, count in fehler.items()) or sum(fehler.values()) > 10 * zaehler['bearbeitet']):
+            return JSONResponse({'detail': 'Ungültige Fehlerstatistik.'}, status_code=400, headers=SECURITY_HEADERS)
+        if fehler:
+            zaehler['fehler'] = fehler
+    put_fortschritt(db, pid, pos, status, zaehler)
+    return JSONResponse({"ok": True, "pos": pos, "status": status}, headers=SECURITY_HEADERS)
+
+
+# ---------------------------------------------------------------- LTI-Beitritt
+
+def lti_join(db: sqlite3.Connection, settings: Settings, *, pseudonym: str,
+             custom: dict) -> tuple[str, dict]:
+    """LTI-Launch mit custom.classroom=<Beitrittscode>: Pseudonym = LTI-HMAC, Quelle 'lti'.
+    Liefert (Ticket, Auftrag). Moodle-Name/-E-Mail/`sub` werden nicht verwendet."""
+    code = str((custom or {}).get("classroom") or "")
+    auftrag = get_auftrag_by_code(db, settings, code)
+    if not auftrag or auftrag["modus"] == "code":
+        raise ClassroomError(400, "classroom-parameter passt zu keinem LTI-Auftrag")
+    if auftrag["expires"] < date.today().isoformat():
+        raise ClassroomError(410, "auftrag abgelaufen")
+    upsert_pseudonym(db, auftrag["id"], pseudonym, "lti")
+    token = make_token(settings, auftrag["id"], pseudonym, token_ablauf(settings, auftrag["expires"]), "lti")
+    return token, auftrag
+
+
+def lti_auftrag_id(db: sqlite3.Connection, settings: Settings, custom: dict) -> int | None:
+    """Lehrkraft-Launch mit custom.classroom: Auftrag-ID für die Fortschrittsansicht."""
+    code = str((custom or {}).get("classroom") or "")
+    auftrag = get_auftrag_by_code(db, settings, code)
+    return auftrag["id"] if auftrag else None

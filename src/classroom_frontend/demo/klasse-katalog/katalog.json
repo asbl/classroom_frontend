@@ -1,0 +1,8 @@
+{
+  "addition.html": {
+    "app": "addition.html", "titel": "Kopfrechnen", "thema": "Addition",
+    "subject": "mathematik", "klassen": [1, 2], "bild": "",
+    "modi": [{"id": "bis20", "titel": "Bis 20", "frei": false,
+              "stufen": [{"id": "1", "titel": "Drei Aufgaben", "url": "apps/addition.html"}]}]
+  }
+}

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Classroom</title>
+  <link rel="stylesheet" href="/classroom.css">
+</head>
+<body>
+  <header class="top">
+    <span class="brand">Classroom</span>
+    <p id="status" role="status" class="status"></p>
+    <a class="lehrkraft-link" href="/classroom/login">Lehrkraft</a>
+    <button type="button" id="vergessen" class="vergessen" hidden>Code vergessen</button>
+  </header>
+
+  <main id="app">
+    <button type="button" id="erneut" hidden>Erneut versuchen</button>
+    <section id="beitritt" class="hero" hidden>
+      <h1>Auftrag beitreten</h1>
+      <p class="lead">Code von der Lehrkraft und ein Pseudonym — bitte <strong>nicht</strong> deinen Namen.</p>
+      <form id="beitritt-form" class="codeform">
+        <label for="code-input">Auftragscode</label>
+        <div class="eingabe">
+          <input id="code-input" name="code" placeholder="ABC123" autocomplete="off"
+                 autocapitalize="characters" spellcheck="false" inputmode="text" maxlength="8" required>
+        </div>
+        <label for="pseudonym-input">Dein Pseudonym</label>
+        <div class="eingabe">
+          <input id="pseudonym-input" name="pseudonym" placeholder="z. B. Tisch 3" autocomplete="off"
+                 spellcheck="false" maxlength="32" required>
+          <button type="submit">Los</button>
+        </div>
+        <p class="hinweis">Es werden nur Pseudonym und Fortschritt gespeichert — keine Namen, keine Antworten.</p>
+      </form>
+    </section>
+
+    <section id="auftrag" class="auftrag" hidden>
+      <h1 id="auftrag-titel"></h1>
+      <p id="zugang"></p>
+      <p>Runden melden ihr Ergebnis automatisch. Beim freien Üben kannst du den Status selbst setzen.</p>
+      <p class="lead">Angemeldet als <strong id="mein-pseudonym"></strong> · läuft ab: <span id="auftrag-ablauf"></span></p>
+      <ol id="positionen" class="positionen"></ol>
+    </section>
+
+    <dialog id="uebung">
+      <form method="dialog"><button>Zurück zum Auftrag</button> <span id="rundenstatus" aria-live="polite"></span></form>
+    </dialog>
+    <noscript>
+      <div class="karte leer"><h2>JavaScript ist aus</h2><p>Der Classroom-Auftrag braucht JavaScript. Bitte erlauben.</p></div>
+    </noscript>
+  </main>
+
+  <footer class="fuss"><span>Online-Material · Classroom</span></footer>
+
+  <script src="/classroom.js" defer></script>
+</body>
+</html>

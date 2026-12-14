@@ -1,0 +1,62 @@
+/* classroom.css — Schüleransicht des Classroom-Auftrags (statisch, CSP default-src 'self'). */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+  font: 16px/1.5 system-ui, sans-serif; color: #17191d; background: #f4f5f7;
+}
+.top {
+  display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap;
+  padding: 0.6rem 1rem; background: #17191d; color: #fff;
+}
+.brand { font-weight: 700; }
+.status { margin: 0; color: #c8cdd6; font-size: 0.9rem; flex: 1; }
+.vergessen {
+  background: none; border: 1px solid #6b7280; color: #e5e7eb; border-radius: 6px;
+  padding: 0.2rem 0.6rem; cursor: pointer;
+}
+.lehrkraft-link { color: #e5e7eb; border: 1px solid #6b7280; border-radius: 6px;
+  padding: 0.2rem 0.6rem; text-decoration: none; font-size: 0.9rem; }
+.lehrkraft-link:hover { background: #2a2e35; }
+main { flex: 1; width: 100%; max-width: 46rem; margin: 0 auto; padding: 1rem; }
+.hero h1, .auftrag h1 { margin: 0.5rem 0; }
+.lead { color: #4b5563; }
+.codeform {
+  background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 1rem;
+  display: grid; gap: 0.5rem; max-width: 26rem;
+}
+.codeform label { font-weight: 600; font-size: 0.9rem; }
+.eingabe { display: flex; gap: 0.5rem; }
+.eingabe input {
+  flex: 1; min-width: 0; padding: 0.5rem 0.6rem; font: inherit; font-size: 1.05rem;
+  border: 1px solid #cbd2d9; border-radius: 6px; letter-spacing: 0.08em;
+}
+.eingabe button, .pos-knopf {
+  border: 0; border-radius: 6px; padding: 0.5rem 0.9rem; background: #17191d; color: #fff;
+  font: inherit; cursor: pointer;
+}
+.hinweis { font-size: 0.85rem; color: #6b7280; margin: 0.2rem 0 0; }
+.fehler { color: #b91c1c; }
+.positionen { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: 0.6rem; }
+.position {
+  background: #fff; border: 1px solid #e5e7eb; border-left-width: 5px; border-radius: 8px;
+  padding: 0.7rem 0.9rem; display: grid; gap: 0.4rem;
+}
+.position.st-offen { border-left-color: #9ca3af; }
+.position.st-in_arbeit { border-left-color: #d97706; }
+.position.st-erledigt { border-left-color: #15803d; }
+.pos-kopf { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
+.pos-titel { font-weight: 650; text-decoration: none; color: inherit; }
+.pos-titel:hover { text-decoration: underline; }
+.pos-status { font-size: 0.8rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: #e5e7eb; }
+.st-in_arbeit .pos-status { background: #fef3c7; color: #92400e; }
+.st-erledigt .pos-status { background: #dcfce7; color: #166534; }
+.pos-zaehler { font-size: 0.8rem; color: #6b7280; }
+.pos-aktionen { display: flex; gap: 0.4rem; }
+.pos-knopf { background: #e5e7eb; color: #17191d; font-size: 0.85rem; padding: 0.3rem 0.6rem; }
+.pos-knopf.aktiv { background: #17191d; color: #fff; }
+.karte.leer { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 1rem; }
+.fuss { padding: 0.6rem 1rem; color: #6b7280; font-size: 0.85rem; }
+#uebung { width: 96vw; height: 94dvh; max-width: none; max-height: none; padding: .5rem; border: 0; }
+#uebung iframe { width: 100%; height: calc(100% - 3.5rem); border: 0; }
+#uebung::backdrop { background: #10192799; }

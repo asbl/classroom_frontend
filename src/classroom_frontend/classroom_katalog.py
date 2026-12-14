@@ -1,0 +1,419 @@
+from __future__ import annotations
+
+import html
+import json
+import re
+from urllib.parse import parse_qs, urlsplit
+from pathlib import Path
+from fastapi import Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from classroom_core.manifest import stunden_aliasse, stunden_id
+from classroom_core.stats import load_manifest
+from classroom_core.classroom_basis import (
+    ClassroomError,
+    DEFAULT_EXPIRES_DAYS,
+    KLASSE_RE,
+    MAX_EXPIRES_DAYS,
+    MAX_POSITIONEN,
+    MAX_TITEL,
+    list_auftraege,
+)
+from .classroom_konten import (
+    _cr_page,
+    _cr_user,
+    _lehrer,
+)
+
+
+# ---------------------------------------------------------------- Positionen aus Manifest
+
+def _app_titel(manifest: dict) -> dict:
+    titel = {}
+    varianten = {}
+    for stunde in manifest.get("stunden") or []:
+        for uebung in stunde.get("uebungen") or []:
+            if not uebung.get("set") or not uebung.get("url"):
+                continue
+            alternativ = (uebung.get("titel_alt") or "").strip() or (uebung.get("app_titel") or "").strip()
+            query = parse_qs(urlsplit(uebung["url"]).query)
+            modus = query.get("modus", [""])[0].replace("_", " ").replace("-", " ")
+            if modus and " · " not in alternativ and not uebung.get("titel_alt"):
+                name = alternativ or re.sub(r"^[a-z]+\d+_", "", (uebung.get("app") or "").removesuffix(".html"))
+                stufe = f" – Stufe {query['stufe'][0]}" if query.get("stufe") else ""
+                alternativ = f"{name[:1].upper() + name[1:] or 'Übung'} · {modus.capitalize()}{stufe}"
+            if alternativ:
+                titel[id(uebung)] = alternativ
+                continue
+            app = uebung.get("app") or ""
+            name = re.sub(r"^[a-z]+\d+_", "", app.removesuffix(".html")).replace("_", " ")
+            name = name[:1].upper() + name[1:] if name else "Übung"
+            sets = varianten.setdefault(name, {})
+            nummer = sets.setdefault(uebung["set"], len(sets) + 1)
+            titel[id(uebung)] = f"{name} · Übung {nummer}"
+    return titel
+
+
+def _appkatalog(webroot: str) -> dict:
+    index = Path(webroot) / "klasse-katalog" / "katalog.json"
+    try:
+        return json.loads(index.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+
+
+def _app_position(karten, teile):
+    if len(teile) == 4:
+        _, datei, modus, stufe = teile
+        karte = karten.get(datei)
+        for mode in karte["modi"] if karte else []:
+            if mode["id"] != modus:
+                continue
+            for level in mode["stufen"]:
+                if level["id"] == stufe:
+                    return {"klasse": "klasse-katalog", "set": "|".join(teile), "url": level["url"],
+                            "titel": f"{karte['titel']} · {mode['titel']} – {level['titel']}"}
+    raise ClassroomError(400, "Diese App, dieser Modus oder diese Stufe ist nicht verfügbar.")
+
+
+def positionen_aus_text(webroot: str, text: str) -> list[dict]:
+    """`app | Datei | Modus | Stufe` oder `Klasse | Stunde | Set | Titel(optional)`.
+    Die URL stammt ausschließlich aus dem jeweils veröffentlichten Katalog."""
+    out = []
+    karten = None
+    for zeile in (text or "").splitlines():
+        zeile = zeile.strip()
+        if not zeile or zeile.startswith("#"):
+            continue
+        teile = [t.strip() for t in zeile.split("|")]
+        if teile[0] == "app":
+            if karten is None:
+                karten = _appkatalog(webroot)
+            out.append(_app_position(karten, teile))
+            continue
+        if len(teile) < 3:
+            raise ClassroomError(400, f"Position unleserlich (klasse | stunde | set | titel?): {zeile[:60]!r}")
+        klasse, stunde_angabe, set_id = teile[0], teile[1], teile[2]
+        titel = teile[3] if len(teile) > 3 else ""
+        if not KLASSE_RE.fullmatch(klasse):
+            raise ClassroomError(400, f"Unbekannte Klasse: {klasse!r}")
+        manifest = load_manifest(webroot, klasse)
+        if not manifest:
+            raise ClassroomError(400, f"Kein veröffentlichtes Manifest für {klasse}.")
+        treffer = None
+        for stunde in manifest.get("stunden", []):
+            sid = stunden_id(stunde)
+            aliase = {sid, stunde.get("datum") or "", *stunden_aliasse(stunde)}
+            if stunde_angabe not in aliase:
+                continue
+            for u in stunde.get("uebungen") or []:
+                if u.get("set") == set_id and u.get("url"):
+                    treffer = (sid, u)
+                    break
+            if treffer:
+                break
+        if not treffer:
+            raise ClassroomError(400, f"Set {set_id!r} nicht in Stunde {stunde_angabe!r} von {klasse} gefunden.")
+        sid, u = treffer
+        out.append({"klasse": klasse, "stunde": sid, "set": set_id,
+                    "titel": titel or _app_titel(manifest)[id(u)], "url": u["url"]})
+    if not out:
+        raise ClassroomError(400, "Mindestens eine Position angeben.")
+    if len(out) > MAX_POSITIONEN:
+        raise ClassroomError(400, f"Maximal {MAX_POSITIONEN} Positionen pro Auftrag.")
+    return out
+
+
+def position_url(pos: dict) -> str:
+    from urllib.parse import parse_qsl, urlencode, urlsplit
+    u = pos["url"].lstrip("/")
+    if not u.startswith(pos["klasse"] + "/"):
+        u = f"{pos['klasse']}/{u}"
+    url = urlsplit("/" + u)
+    params = [(key, value) for key, value in parse_qsl(url.query, keep_blank_values=True)
+              if key not in {"set", "stunde"}]
+    return url._replace(query=urlencode(params)).geturl()
+
+
+def _katalog_thema(stunde: dict, uebung: dict) -> str:
+    alternativ = (uebung.get("thema_alt") or "").strip() or (uebung.get("app_thema") or "").strip()
+    if alternativ:
+        return alternativ
+    thema = (stunde.get("thema") or "").strip()
+    if thema.casefold() == "klausur":
+        return "Weitere Übungen"
+    return thema
+
+
+def _abgedeckt(karte, klasse, url):
+    query = parse_qs(urlsplit(url).query)
+    for mode in karte.get('modi', []):
+        if mode['id'] not in query.get('modus', []):
+            continue
+        for level in mode['stufen']:
+            if level['id'] in query.get('stufe', ['frei']) and klasse in {
+                    f'klasse-{nr:02d}' for nr in level.get('klassen', karte['klassen'])}:
+                return True
+    return False
+
+
+def katalog(webroot: str, apps=None) -> list[dict]:
+    """Öffentliche Karten nach Fachthema, ohne Unterrichts- oder Materialdaten."""
+    if apps is None:
+        apps = _appkatalog(webroot)
+    out = []
+    for mp in sorted(Path(webroot).glob("klasse-*/manifest.json")):
+        klasse = mp.parent.name
+        manifest = load_manifest(webroot, klasse)
+        if not manifest:
+            continue
+        themen = {}
+        titel = _app_titel(manifest)
+        for st in manifest.get("stunden", []) or []:
+            sid = stunden_id(st)
+            for u in st.get("uebungen") or []:
+                if not u.get("url") or not u.get("set"):
+                    continue
+                direkt = apps.get(u.get('app'), {})
+                if not (u.get('titel_alt') or u.get('thema_alt')) and _abgedeckt(direkt, klasse, u['url']):
+                    continue
+                thumb = u.get("thumb") or ""
+                thumb = f"/{klasse}/{thumb}" if thumb.startswith("apps/vorschau/") else None
+                thema = u.get('thema_alt') or u.get('app_thema') or direkt.get('thema') or _katalog_thema(st, u)
+                ueb = themen.setdefault(thema, {})
+                href = position_url({"klasse": klasse, "url": u["url"]})
+                ueb.setdefault((href, u["set"]), {"set": u["set"], "titel": titel[id(u)],
+                                                  "subject": u.get('subject') or direkt.get('subject'),
+                                                  "subtopic": u.get('subtopic') or direkt.get('subtopic'),
+                                                  "teilthema": direkt.get('teilthema') or u.get('subtopic'),
+                                                  "href": href, "thumb": thumb, "stunde": sid})
+        stunden = [{"thema": thema, "uebungen": list(karten.values())} for thema, karten in themen.items()]
+        if stunden:
+            out.append({"klasse": klasse, "stunden": stunden})
+    return out
+
+
+def _karte(varianten, klasse, checkbox):
+    thumb = varianten[0]["thumb"]
+    bild = (f"<img src='{html.escape(thumb)}' alt='' loading='lazy'>" if thumb
+            else "<span class='platzhalter' aria-hidden='true'></span>")
+    einzeln = len(varianten) == 1
+    teile = ["<div class='karte appkarte'>", "" if einzeln else bild]
+    for variante in varianten:
+        text = (bild if einzeln else "") + html.escape(variante["titel"])
+        if checkbox:
+            wert = html.escape(f"{klasse}|{variante['stunde']}|{variante['set']}")
+            teile.append(f"<label><input type='checkbox' name='pos' value='{wert}'>{text}</label>")
+            teile.append(f"<a target='_blank' rel='noopener' href='{html.escape(variante['href'])}'>Ausprobieren ↗</a>")
+        else:
+            teile.append(f"<a href='{html.escape(variante['href'])}'>{text}</a>")
+    teile.append(f"<span class='kmeta'>{html.escape(klasse)}</span>")
+    return "".join(teile) + "</div>"
+
+
+def _app_karte(karte, mode, checkbox):
+    datei = mode.get("bild") or karte["bild"]
+    bild = (f"<img src='/klasse-katalog/apps/{html.escape(datei)}' alt='' loading='lazy'>"
+            if datei else "<span class='platzhalter' aria-hidden='true'></span>")
+    klassen = ", ".join(map(str, mode.get('klassen', karte['klassen'])))
+    titel = html.escape(f"{karte['titel']} · {mode['titel']}")
+    aktion = "Frei üben" if mode["frei"] else "Stufe wählen"
+    kopf = f"{bild}<strong>{titel}</strong><span class='kmeta'>Klasse {klassen}</span>"
+    stufen = mode["stufen"]
+    if len(stufen) == 1:
+        # nur eine Stufe (z. B. Frei-Modus): direkt klickbare Karte statt einklappbarer Ebene
+        level = stufen[0]
+        href = f"/klasse-katalog/{html.escape(level['url'])}"
+        text = html.escape(level["titel"])
+        if checkbox:
+            wert = html.escape(f"app|{karte['app']}|{mode['id']}|{level['id']}")
+            aktion_html = (f"<label><input type='checkbox' name='pos' value='{wert}'>{text}</label>"
+                           f"<a target='_blank' rel='noopener' href='{href}'>Ausprobieren ↗</a>")
+        else:
+            aktion_html = f"<a href='{href}'>{text}</a>"
+        return f"<div class='karte appkarte'>{kopf}{aktion_html}</div>"
+    teile = [f"<details class='karte appkarte'><summary>{kopf}<span>{aktion}</span></summary>"]
+    for level in stufen:
+        text = html.escape(level["titel"])
+        if checkbox:
+            wert = html.escape(f"app|{karte['app']}|{mode['id']}|{level['id']}")
+            teile.append(f"<label><input type='checkbox' name='pos' value='{wert}'>{text}</label>")
+            teile.append(f"<a target='_blank' rel='noopener' href='/klasse-katalog/{html.escape(level['url'])}'>Ausprobieren ↗</a>")
+        else:
+            teile.append(f"<a href='/klasse-katalog/{html.escape(level['url'])}'>{text}</a>")
+    return "".join(teile) + "</details>"
+
+
+def _auswahl(request, app, checkbox=False):
+    root = app.state.settings.webroot
+    apps = _appkatalog(root)
+    kat = katalog(root, apps)
+    klasse_f = (request.query_params.get("klasse") or "").strip()
+    thema_f = (request.query_params.get("thema") or "").strip()
+    suche = (request.query_params.get("q") or "").strip().lower()
+    fach = request.query_params.get('subject', '')
+    teil = request.query_params.get('subtopic', '')
+    eintraege = list(apps.values()) + [uebung for paket in kat for stunde in paket['stunden']
+                                      for uebung in stunde['uebungen']]
+
+    def fachfilter(item):
+        return (not fach or item.get('subject') == fach) and (not teil or item.get('subtopic') == teil)
+
+    def auswahlfeld(key, beschriftung, optionen, aktuell):
+        optionen_html = ''.join(f"<option value='{html.escape(wert)}'{' selected' if wert == aktuell else ''}>"
+                                f"{html.escape(label)}</option>" for wert, label in sorted(optionen.items()))
+        return f"<select name='{key}' aria-label='{beschriftung}'><option value=''>{beschriftung}</option>{optionen_html}</select>"
+
+    fachwahl = auswahlfeld('subject', 'Alle Fächer', {item['subject']: item['subject'].capitalize()
+                           for item in eintraege if item.get('subject')}, fach)
+    teilwahl = auswahlfeld('subtopic', 'Alle Teilthemen', {item['subtopic']: item.get('teilthema') or item['subtopic']
+                           for item in eintraege if item.get('subtopic')}, teil)
+
+    klassen = sorted({k["klasse"] for k in kat} | {f"klasse-{nr:02d}" for karte in apps.values() for nr in karte["klassen"]})
+
+    def deckt_klasse(karte, klasse):
+        # wie im Karten-Loop: Klasse der App und mindestens eine Stufe, die sie abdeckt
+        if klasse not in {f"klasse-{nr:02d}" for nr in karte["klassen"]}:
+            return False
+        return any(klasse in {f"klasse-{nr:02d}" for nr in level.get("klassen", karte["klassen"])}
+                   for mode in karte["modi"] for level in mode["stufen"])
+
+    # Themen-Dropdown: nur Themen, für die es in der gewählten Klasse auch Übungen gibt
+    themen = {st["thema"] for k in kat if not klasse_f or k["klasse"] == klasse_f
+              for st in k["stunden"] if st["thema"]}
+    themen |= {karte["thema"] for karte in apps.values() if not klasse_f or deckt_klasse(karte, klasse_f)}
+    if thema_f:
+        themen.add(thema_f)   # aktiver Themen-Filter bleibt als Option sichtbar
+    themen = sorted(themen)
+
+    def sichtbar(k, st, u):
+        if not fachfilter(u):
+            return False
+        if klasse_f and k["klasse"] != klasse_f:
+            return False
+        if thema_f and st["thema"] != thema_f:
+            return False
+        if suche:
+            hay = " ".join([u["titel"], st["thema"]]).lower()
+            if suche not in hay:
+                return False
+        return True
+
+    teile = []
+    n = 0
+    # eine Ebene pro Thema: App-Karten und Klassenpaket-Karten landen im selben Block
+    bloecke = {}
+    for karte in sorted(apps.values(), key=lambda item: item["titel"].lower()):
+        if not fachfilter(karte):
+            continue
+        if klasse_f and klasse_f not in {f"klasse-{nr:02d}" for nr in karte["klassen"]}:
+            continue
+        if thema_f and karte["thema"] != thema_f:
+            continue
+        for mode in karte["modi"]:
+            stufen = [level for level in mode['stufen'] if not klasse_f or klasse_f in {
+                f'klasse-{nr:02d}' for nr in level.get('klassen', karte['klassen'])}]
+            if not stufen:
+                continue
+            begriffe = [karte["titel"], mode["titel"], karte["thema"]]
+            if not suche or suche in " ".join(begriffe).lower():
+                bloecke.setdefault(karte['thema'], []).append(('app', karte, dict(mode, stufen=stufen)))
+    for k in kat:
+        pakete = {}
+        for st in k["stunden"]:
+            ueb = [u for u in st["uebungen"] if sichtbar(k, st, u)]
+            if ueb:
+                pakete.setdefault(st["thema"] or "Übungen", []).extend(ueb)
+        for thema, ueb in pakete.items():
+            nach_bild = {}
+            for u in ueb:
+                nach_bild.setdefault(u["thumb"] or (u["href"], u["set"]), []).append(u)
+            for varianten in nach_bild.values():
+                bloecke.setdefault(thema, []).append(('paket', k["klasse"], varianten))
+    for thema, eintraege in sorted(bloecke.items()):
+        offen = ' open' if thema_f or suche or teil else ''
+        teile.append(f"<details class='themenblock'{offen}><summary>{html.escape(thema)} ({len(eintraege)})</summary><div class='karten'>")
+        for eintrag in eintraege:
+            if eintrag[0] == 'app':
+                _, karte, mode = eintrag
+                teile.append(_app_karte(karte, mode, checkbox))
+                n += 1
+            else:
+                _, klasse, varianten = eintrag
+                teile.append(_karte(varianten, klasse, checkbox))
+                n += len(varianten)
+        teile.append('</div></details>')
+    # Filter bleiben auf derselben zusammengeführten Ansicht; im Erstellungsmodus (neu=1) mitnehmen.
+    filter_html = (
+        "<form method='get' action='/classroom' class='filter'>"
+        + ("<input type='hidden' name='neu' value='1'>" if checkbox else "")
+        + f"<input name='q' aria-label='Suche' value='{html.escape(suche)}' placeholder='Titel, Aufgabentyp oder Thema …'>{fachwahl}"
+        "<select name='klasse' aria-label='Klasse'><option value=''>Alle Klassen</option>"
+        + "".join(f"<option value='{html.escape(kl)}'{' selected' if kl == klasse_f else ''}>Klasse {html.escape(kl.removeprefix('klasse-').lstrip('0'))}</option>"
+                  for kl in klassen)
+        + "</select>"
+        "<select name='thema' aria-label='Thema'><option value=''>Alle Themen</option>"
+        + "".join(f"<option{' selected' if t == thema_f else ''}>{html.escape(t)}</option>" for t in themen)
+        + "</select>"
+        f"{teilwahl}<button type='submit'>Filtern</button>"
+        f"<a href='/classroom'>Zurücksetzen</a><span class='kmeta'>{n} Übungen</span>"
+        + "</form>")
+    return filter_html, "".join(teile) or "<p>Keine Treffer.</p>"
+
+
+def _meine_auftraege_html(auftraege) -> str:
+    rows = "".join(
+        "<tr><td><a href='/classroom/auftraege/{id}'>{titel}</a></td><td>{modus}</td>"
+        "<td>{n}</td><td>{teilnehmer}</td><td>{expires}</td></tr>".format(
+            id=a["id"], titel=html.escape(a["titel"]), modus=html.escape(a["modus"]),
+            n=len(a["positionen"]), teilnehmer=a["teilnehmer"], expires=a["expires"])
+        for a in auftraege)
+    leer = "<tr><td colspan='5'>Noch keine Aufträge.</td></tr>"
+    return ("<section id='auftraege'><h2>Meine Aufträge</h2>"
+            "<table class='liste'><thead><tr><th>Titel</th><th>Modus</th><th>Positionen</th>"
+            f"<th>Teilnehmer</th><th>Läuft ab</th></tr></thead><tbody>{rows or leer}</tbody></table></section>")
+
+
+def _neu_auftrag_form(lehrer_id: int, karten: str) -> str:
+    return f"""
+      <form method='post' action='/classroom/auftraege' data-korb='{lehrer_id}'>
+        <fieldset><legend>Übungen auswählen</legend>{karten}</fieldset>
+        <aside id='auswahl'>
+        <h2>Neuer Auftrag</h2>
+        <p id='korb-hinweis' role='status'>Ohne JavaScript zuerst filtern, dann Übungen wählen.</p>
+        <ol id='korb'></ol>
+        <label><span>Titel</span><input name='titel' maxlength='{MAX_TITEL}' required></label>
+        <label><span>Modus</span><select name='modus'>
+          <option value='code'>Freies Üben · Code und Pseudonym</option>
+          <option value='lti'>Verbindliche Zuordnung · nur Moodle/LTI</option>
+          <option value='beide'>Gemischt · Code und Moodle/LTI</option></select></label>
+        <label><span>Löschfrist (Tage, max. {MAX_EXPIRES_DAYS})</span>
+          <input name='tage' inputmode='numeric' value='{DEFAULT_EXPIRES_DAYS}'></label>
+        <p><button type='submit'>Auftrag anlegen</button></p>
+        </aside>
+      </form>"""
+
+
+def katalog_page(request: Request, app) -> HTMLResponse:
+    """Vorschau für Gäste, integrierte Auswahl und eigene Aufträge für Lehrkräfte."""
+    user = _cr_user(request, app)
+    account = _lehrer(app.state.db, user) if user else None
+    eingeloggt = bool(account and account["aktiv"])
+    neu = bool(request.query_params.get("neu"))
+    if neu and not eingeloggt:
+        return RedirectResponse("/classroom/login", status_code=303)
+    if eingeloggt:
+        request.state.lehrer_id = account["id"]
+    filter_html, karten = _auswahl(request, app, checkbox=eingeloggt)
+    if eingeloggt:
+        auftraege = list_auftraege(app.state.db, account["id"])
+        # kompakte Umschaltung statt dominanter Tab-Leiste; Aufträge siehe Anker #auftraege
+        body = ("<nav class='seitenwechsel' aria-label='Ansicht'><a href='#katalog'>Übungskatalog</a>"
+                f"<a href='#auftraege'>Meine Aufträge ({len(auftraege)})</a></nav>"
+                + _meine_auftraege_html(auftraege)
+                + "<section id='katalog'><h1>Übungskatalog</h1>" + filter_html
+                + "<a class='korb-link' href='#auswahl'>Zum Auftrag</a>" + _neu_auftrag_form(account['id'], karten)
+                + "</section><script src='/classroom-katalog.js' defer></script>")
+    else:
+        body = '<h1>Übungskatalog</h1>' + filter_html + karten
+    body += "<script src='/classroom-filter.js' defer></script>"
+    return HTMLResponse(_cr_page("Katalog", body, request, app))
