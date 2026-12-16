@@ -13,6 +13,9 @@
   function istVertrag(d) {
     return !!d && typeof d === 'object' && d.protocol === 'classroom.player/1';
   }
+  function istXapi(d) {
+    return !!d && typeof d === 'object' && !!d.verb && typeof d.verb === 'object' && !!d.object;
+  }
 
   const host = {
     aktiv: null,   // { frame, attempt_id, listener, api }
@@ -33,6 +36,7 @@
         const d = event.data;
         if (istLegacy(d)) host._senden(zustand, '/api/player/legacy', { attempt_id: zustand.attemptId, messages: [d] });
         else if (istVertrag(d)) host._senden(zustand, '/api/player/events', { attempt_id: zustand.attemptId, events: [d] });
+        else if (istXapi(d)) host._senden(zustand, '/api/player/xapi', { attempt_id: zustand.attemptId, statements: [d] });
       };
       g.addEventListener('message', zustand.listener);
       host.aktiv = zustand;

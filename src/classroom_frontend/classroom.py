@@ -66,6 +66,7 @@ from .classroom_auftraege import (
     auftrag_delete,
     auftrag_detail,
     auftrag_export_csv,
+    auftrag_player_api,
     auftrag_rotate,
 )
 
@@ -171,6 +172,10 @@ def register_classroom(app) -> None:
     @app.get("/classroom/auftraege/{auftrag_id}/export.csv")
     async def _export(request: Request, auftrag_id: int):
         return auftrag_export_csv(request, app, auftrag_id)
+
+    @app.get("/classroom/api/player/{auftrag_id}")
+    async def _player_api(request: Request, auftrag_id: int):
+        return auftrag_player_api(request, app, auftrag_id)
 
     @app.post("/classroom/auftraege/{auftrag_id}/loeschen")
     async def _delete(request: Request, auftrag_id: int):

@@ -5,7 +5,7 @@ import json
 from collections import Counter
 from classroom_core.stats import haeufigste_fehler
 from fastapi import Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from classroom_core.classroom_basis import (
     ClassroomError,
     LOG,
@@ -114,6 +114,41 @@ def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
         <tbody>{''.join(zeilen) or "<tr><td colspan='%d'>Noch keine Teilnahmen.</td></tr>" % (len(pos) + 1)}</tbody></table>
       <p><a href='/classroom#auftraege'>Zur Übersicht</a></p>"""
     return HTMLResponse(_cr_page(auftrag["titel"], body, request, app))
+
+
+def auftrag_player_api(request: Request, app, auftrag_id: int) -> JSONResponse:
+    """GET /classroom/api/player/{auftrag_id} — Player-Vertrag-Events (Phase 4).
+
+    Pro Pseudonym und Position (aus activity_id "<auftrag>:<pos>") der jeweils
+    neueste Stand je Ereignistyp aus player_events. Nur eigene Aufträge (_cr_require).
+    """
+    denied = _cr_require(request, app, auftrag_id)
+    if denied:
+        return denied
+    db: sqlite3.Connection = app.state.db
+    auftrag = get_auftrag(db, auftrag_id)
+    if not auftrag:
+        return JSONResponse({"detail": "Auftrag nicht gefunden."}, status_code=404)
+    rows = db.execute(
+        "SELECT pn.pseudonym, pa.activity_id, pe.type, pe.data, pe.received"
+        " FROM player_events pe"
+        " JOIN player_attempts pa ON pa.attempt_id = pe.attempt_id"
+        " JOIN classroom_pseudonyme pn ON pn.id = pa.pseudonym_id"
+        " WHERE pn.auftrag_id = ? ORDER BY pe.received, pe.rowid",
+        (auftrag_id,)).fetchall()
+    staende = {}
+    for pseudonym, activity_id, typ, data, received in rows:
+        pos = activity_id.rsplit(":", 1)[-1]
+        key = (pseudonym, pos)
+        staende.setdefault(key, {"pseudonym": pseudonym, "pos": int(pos) if pos.isdigit() else pos,
+                                 "latest": {}, "received": received})
+        staende[key]["latest"][typ] = json.loads(data)
+        staende[key]["received"] = received
+    return JSONResponse({
+        "auftrag_id": auftrag_id, "titel": auftrag["titel"],
+        "positionen": [{"pos": i, "titel": p.get("titel", "")} for i, p in enumerate(auftrag["positionen"])],
+        "items": sorted(staende.values(), key=lambda s: (str(s["pos"]), s["pseudonym"])),
+    })
 
 
 def _ergebnis(zaehler):
