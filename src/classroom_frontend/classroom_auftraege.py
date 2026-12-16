@@ -136,11 +136,11 @@ def auftrag_player_api(request: Request, app, auftrag_id: int) -> JSONResponse:
         " JOIN classroom_pseudonyme pn ON pn.id = pa.pseudonym_id"
         " WHERE pn.auftrag_id = ? ORDER BY pe.received, pe.rowid",
         (auftrag_id,)).fetchall()
+    from classroom_core.player import pos_aus_activity
     staende = {}
     for pseudonym, activity_id, typ, data, received in rows:
-        pos = activity_id.rsplit(":", 1)[-1]
-        key = (pseudonym, pos)
-        staende.setdefault(key, {"pseudonym": pseudonym, "pos": int(pos) if pos.isdigit() else pos,
+        key = (pseudonym, activity_id)
+        staende.setdefault(key, {"pseudonym": pseudonym, "pos": pos_aus_activity(activity_id),
                                  "latest": {}, "received": received})
         staende[key]["latest"][typ] = json.loads(data)
         staende[key]["received"] = received
