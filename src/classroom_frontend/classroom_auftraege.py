@@ -112,15 +112,70 @@ def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
         <button type='submit'>Auftrag löschen</button></form>
       <table class='liste matrix'><thead><tr><th>Pseudonym</th>{kopf}</tr></thead>
         <tbody>{''.join(zeilen) or "<tr><td colspan='%d'>Noch keine Teilnahmen.</td></tr>" % (len(pos) + 1)}</tbody></table>
+      {_player_html(db, auftrag)}
       <p><a href='/classroom#auftraege'>Zur Übersicht</a></p>"""
     return HTMLResponse(_cr_page(auftrag["titel"], body, request, app))
+
+
+def player_uebersicht(db: sqlite3.Connection, auftrag_id: int) -> list[dict]:
+    """Neuester Player-Event-Stand je Pseudonym und Position (aus activity_id <auftrag>:<pos>)."""
+    from classroom_core.player import pos_aus_activity
+    rows = db.execute(
+        "SELECT pn.pseudonym, pa.activity_id, pe.type, pe.data, pe.received"
+        " FROM player_events pe"
+        " JOIN player_attempts pa ON pa.attempt_id = pe.attempt_id"
+        " JOIN classroom_pseudonyme pn ON pn.id = pa.pseudonym_id"
+        " WHERE pn.auftrag_id = ? ORDER BY pe.received, pe.rowid",
+        (auftrag_id,)).fetchall()
+    staende = {}
+    for pseudonym, activity_id, typ, data, received in rows:
+        key = (pseudonym, activity_id)
+        staende.setdefault(key, {"pseudonym": pseudonym, "pos": pos_aus_activity(activity_id),
+                                 "latest": {}, "received": received})
+        staende[key]["latest"][typ] = json.loads(data)
+        staende[key]["received"] = received
+    return sorted(staende.values(), key=lambda s: (str(s["pos"]), s["pseudonym"]))
+
+
+def _player_html(db: sqlite3.Connection, auftrag: dict) -> str:
+    """Abschnitt Player-Events (classroom.player/1) für die Auftragsdetailseite."""
+    items = player_uebersicht(db, auftrag["id"])
+    if not items:
+        return ""
+    titel = {i: p.get("titel", f"Position {i}") for i, p in enumerate(auftrag["positionen"])}
+    zeilen = []
+    for item in items:
+        latest = item["latest"]
+        teile = []
+        if "scored" in latest:
+            s = latest["scored"]
+            teile.append(f"{s.get('earned', 0):g}/{s.get('maximum', 0):g} Punkte")
+        if "completed" in latest:
+            c = latest["completed"]
+            teile.append("abgeschlossen" + (" (bestanden)" if c.get("passed") else " (nicht bestanden)" if c.get("passed") is False else ""))
+        if "progressed" in latest:
+            teile.append(f"Fortschritt {round(100 * latest['progressed'].get('fraction', 0))} %")
+        if "submitted" in latest:
+            teile.append("abgegeben")
+        stand = " · ".join(teile) if teile else "gestartet"
+        pos = item["pos"]
+        zeilen.append(
+            f"<tr><td>{html.escape(item['pseudonym'])}</td>"
+            f"<td>{html.escape(titel.get(pos, str(pos)))}</td>"
+            f"<td>{html.escape(stand)}</td>"
+            f"<td>{html.escape(item['received'])}</td></tr>"
+        )
+    return ("<h2>Player-Events (classroom.player/1)</h2>"
+            "<table class='liste'><thead><tr><th>Pseudonym</th><th>Position</th>"
+            "<th>Letzter Stand</th><th>Empfangen</th></tr></thead>"
+            f"<tbody>{''.join(zeilen)}</tbody></table>")
 
 
 def auftrag_player_api(request: Request, app, auftrag_id: int) -> JSONResponse:
     """GET /classroom/api/player/{auftrag_id} — Player-Vertrag-Events (Phase 4).
 
-    Pro Pseudonym und Position (aus activity_id "<auftrag>:<pos>") der jeweils
-    neueste Stand je Ereignistyp aus player_events. Nur eigene Aufträge (_cr_require).
+    Pro Pseudonym und Position der jeweils neueste Stand je Ereignistyp.
+    Nur eigene Aufträge (_cr_require).
     """
     denied = _cr_require(request, app, auftrag_id)
     if denied:
@@ -129,25 +184,10 @@ def auftrag_player_api(request: Request, app, auftrag_id: int) -> JSONResponse:
     auftrag = get_auftrag(db, auftrag_id)
     if not auftrag:
         return JSONResponse({"detail": "Auftrag nicht gefunden."}, status_code=404)
-    rows = db.execute(
-        "SELECT pn.pseudonym, pa.activity_id, pe.type, pe.data, pe.received"
-        " FROM player_events pe"
-        " JOIN player_attempts pa ON pa.attempt_id = pe.attempt_id"
-        " JOIN classroom_pseudonyme pn ON pn.id = pa.pseudonym_id"
-        " WHERE pn.auftrag_id = ? ORDER BY pe.received, pe.rowid",
-        (auftrag_id,)).fetchall()
-    from classroom_core.player import pos_aus_activity
-    staende = {}
-    for pseudonym, activity_id, typ, data, received in rows:
-        key = (pseudonym, activity_id)
-        staende.setdefault(key, {"pseudonym": pseudonym, "pos": pos_aus_activity(activity_id),
-                                 "latest": {}, "received": received})
-        staende[key]["latest"][typ] = json.loads(data)
-        staende[key]["received"] = received
     return JSONResponse({
         "auftrag_id": auftrag_id, "titel": auftrag["titel"],
         "positionen": [{"pos": i, "titel": p.get("titel", "")} for i, p in enumerate(auftrag["positionen"])],
-        "items": sorted(staende.values(), key=lambda s: (str(s["pos"]), s["pseudonym"])),
+        "items": player_uebersicht(db, auftrag_id),
     })
 
 

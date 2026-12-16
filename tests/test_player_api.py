@@ -79,3 +79,29 @@ def test_player_flow_komplett(classroom):
         with TestClient(create_app(), base_url="https://testserver") as client2:
             assert client2.get(f"/classroom/api/player/{auftrag['id']}",
                                follow_redirects=False).status_code in (303, 401)
+
+
+def test_player_events_auf_detailseite(classroom):
+    settings = Settings.from_env()
+    create_owner(settings, "admin", ADMIN_PASSWORT)
+    with TestClient(create_app(), base_url="https://testserver") as client:
+        db = client.app.state.db
+        auftrag, code = create_auftrag(
+            db, settings, lehrer_id=1, titel="Woche 2", modus="code",
+            positionen=[{"klasse": "klasse-05", "stunde": "s1", "set": "s1",
+                         "url": "apps/a1_test.html", "titel": "Test-App"}],
+            expires="2099-12-31")
+        ticket = client.post("/api/classroom/beitreten", json={"code": code, "pseudonym": "Hase"}).json()["token"]
+        auth = {"Authorization": "Bearer " + ticket}
+        launch = client.post("/api/player/attempts", headers=auth,
+                             json={"pos": 0, "href": "/klasse-05/apps/a1_test.html"}).json()
+        client.post("/api/player/legacy", headers=auth, json={
+            "attempt_id": launch["attempt_id"],
+            "messages": [dict(type="ggs-lernapp-result", version=1, app="a1", mode="blitz", level=1,
+                              correct=5, total=8, withHelp=3, errors={}, durationMs=9000)]})
+        client.post("/classroom/login", data={"username": "admin", "password": ADMIN_PASSWORT})
+        seite = client.get(f"/classroom/auftraege/{auftrag['id']}")
+        assert seite.status_code == 200
+        assert "Player-Events" in seite.text
+        assert "Hase" in seite.text and "Test-App" in seite.text
+        assert "5/8 Punkte" in seite.text and "abgeschlossen" in seite.text
