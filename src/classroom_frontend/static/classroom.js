@@ -173,8 +173,12 @@
     };
     frame.src = url.href;
     dialog.append(frame);
-    dialog.addEventListener('close', () => frame.remove(), { once: true });
+    dialog.addEventListener('close', () => { if (g.PlayerHost) g.PlayerHost.stop(); frame.remove(); }, { once: true });
     dialog.showModal();
+    if (g.PlayerHost) {
+      g.PlayerHost.start(frame, api, index, url.pathname,
+        (t) => { $('rundenstatus').textContent = t; });
+    }
     if (stand === 'offen' && !aktiv.offen.some(item => item.pos === index)) meldung(index, 'in_arbeit');
   }
 
