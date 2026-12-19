@@ -30,7 +30,11 @@
       });
       if (!res || !res.ok) { onStatus && onStatus('Versuch konnte nicht gestartet werden.'); return null; }
       const launch = await res.json();
-      const zustand = { frame, attemptId: launch.attempt_id, api, onStatus };
+      const zustand = { frame, attemptId: launch.attempt_id, api, onStatus, queue: [], sendet: false, nochEinmal: false };
+      zustand.beacon = () => { if (zustand.queue.length) host._flush(zustand, true); };
+      g.addEventListener('pagehide', zustand.beacon);
+      zustand.online = () => host._flush(zustand, false);
+      g.addEventListener('online', zustand.online);
       zustand.listener = (event) => {
         if (event.origin !== g.location.origin || event.source !== frame.contentWindow) return;
         const d = event.data;
@@ -44,21 +48,47 @@
     },
 
     async _senden(zustand, path, body) {
-      try {
-        await zustand.api(path, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        });
-      } catch (e) { /* offline: die App puffert lokal, der nächste Start meldet nach. */ }
+      zustand.queue.push({ path, body });
+      await host._flush(zustand, false);
     },
 
-    /** Beendet den Versuch: Listener abmelden, Verbindung zum iframe schließen. */
+    /** Sendet die Warteschlange; bei keepalive (pagehide) überlebt der Request das Tab-Ende.
+     *  Fehlgeschlagene Nachrichten bleiben in der Queue und werden beim nächsten
+     *  Flush (neue Nachricht, 'online', Sichtbarkeit) erneut versucht. */
+    async _flush(zustand, keepalive) {
+      if (zustand.sendet) { zustand.nochEinmal = true; return; }
+      zustand.sendet = true;
+      try {
+        while (zustand.queue.length) {
+          const item = zustand.queue[0];
+          try {
+            const res = await zustand.api(item.path, {
+              method: 'POST',
+              keepalive: keepalive,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(item.body)
+            });
+            if (!res || (res.status >= 500)) break;   // Serverfehler: später erneut
+            zustand.queue.shift();                    // 4xx: fachlich abgelehnt, nicht wiederholen
+          } catch (e) {
+            break;                                    // offline: Queue behalten
+          }
+        }
+      } finally {
+        zustand.sendet = false;
+        if (zustand.nochEinmal) { zustand.nochEinmal = false; await host._flush(zustand, keepalive); }
+      }
+    },
+
+    /** Beendet den Versuch: Listener abmelden, Queue mit keepalive leer senden. */
     stop() {
       const aktiv = host.aktiv;
       if (!aktiv) return;
       g.removeEventListener('message', aktiv.listener);
+      g.removeEventListener('pagehide', aktiv.beacon);
+      g.removeEventListener('online', aktiv.online);
       host.aktiv = null;
+      if (aktiv.queue.length) host._flush(aktiv, true);
     }
   };
 
