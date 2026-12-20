@@ -71,7 +71,7 @@ from .classroom_auftraege import (
     auftrag_rotate,
 )
 from .classroom_spiele import spiele_page, spiele_start
-from .classroom_plugins import plugins_page, installieren_post, entfernen_post, start_post
+from .classroom_plugins import plugins_page, installieren_post, entfernen_post, start_post, karten_page
 from .classroom_deeplink import deep_link_page  # classroom_core.lti ruft classroom.deep_link_page
 from .classroom_zugang import zugang_lehrkraft
 
@@ -130,6 +130,10 @@ def register_classroom(app) -> None:
     @app.post("/classroom/plugins/entfernen")
     async def _plugins_entfernen(request: Request):
         return await entfernen_post(request, app)
+
+    @app.get("/classroom/plugins/{plugin_id}/overview")
+    async def _plugins_karten(request: Request, plugin_id: str):
+        return await karten_page(request, app, plugin_id)
 
     @app.post("/classroom/plugins/{plugin_id}/start")
     async def _plugins_start(request: Request, plugin_id: str):

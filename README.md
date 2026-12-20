@@ -24,6 +24,32 @@ python -m pip install -e '.[test]'
 python -m pytest
 ```
 
+Der optionale Integrationstest startet beide Referenzdienste auf lokalen
+Loopback-Ports mit Testdaten. Er prüft Installation, Status, Raumstart als
+Lehrkraft, einmalige Ticketnutzung und Entfernung. Ohne die beiden Verzeichnisse
+überspringt pytest diesen Test. Die Pfade müssen auf vertrauenswürdige lokale
+Quellordner mit `app.py` bzw. `server.py` zeigen.
+
+```sh
+DUNGEONMASTER_DIR=/pfad/zu/dungeonmaster \
+LIVESPIELE_DIR=/pfad/zu/spiele-fernsteuerung \
+python -m pytest tests/test_plugins_page.py -k beide_referenzdienste
+```
+
+## Live-Spiele
+
+Für den Marketplace den Spiele-Dienst mit eigenem `FERN_PLUGIN_TOKEN` und
+`FERN_PLUGIN_BASE_URL` (öffentliche HTTPS-Adresse einschließlich Basispfad)
+betreiben. Als Admin das Manifest unter
+`<Basis-URL>/.well-known/classroom-plugin.json` mit diesem Token installieren.
+Das Formular unter `/classroom/spiele` übergibt dann Spiel, Raum, Gruppenanzahl
+und Kandidatenmodus an das Plugin `lernspiele`. Erst die erfolgreiche Reservierung
+liefert das einmalige Ticket. Bei einem Fehler erfolgt kein zweiter Startversuch
+über den alten Broker. Ohne installiertes Launch-Plugin bleibt der bisherige
+Broker verfügbar, wenn seine drei Einstellungen gesetzt sind.
+
+## Neue Installation
+
 Für eine neue, leere Installation unter Linux in derselben Shell:
 
 ```sh

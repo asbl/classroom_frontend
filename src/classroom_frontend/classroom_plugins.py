@@ -8,6 +8,7 @@
                                        lädt und prüft das Manifest (Protokoll, gleiche
                                        Herkunft, SSRF-Schutz) und speichert die Instanz.
 - POST /classroom/plugins/entfernen    — nur Admins.
+- GET  /classroom/plugins/{id}/overview — Kartenfortschritt für angemeldete Lehrkräfte.
 
 Das API-Token wird niemals in HTML ausgegeben; der Live-Status wird serverseitig mit
 dem verschlüsselt gespeicherten Token beim entfernten Plugin abgefragt.
@@ -114,6 +115,9 @@ async def plugins_page(request: Request, app, meldung: str = "", fehler: str = "
         statusse = await asyncio.gather(*(_status_fuer(app, e) for e in installiert))
         for eintrag, (status_text, klasse) in zip(installiert, statusse):
             aktionen = ""
+            if "overview" in eintrag["capabilities"]:
+                aktionen += (f"<a href='/classroom/plugins/{quote(eintrag['id'])}/overview'>"
+                             "Kartenübersicht</a> ")
             if "launch" in eintrag.get("capabilities", ()):
                 # Jede eingeloggte Lehrkraft darf launch-fähige Plugins starten.
                 aktionen += (f"<form method='post' class='inline' "
@@ -167,6 +171,52 @@ async def plugins_page(request: Request, app, meldung: str = "", fehler: str = "
                         headers={"Cache-Control": "no-store"})
 
 
+def _karten_tabelle(karten: list[core.Kartenstand]) -> str:
+    if not karten:
+        return "<p>Noch keine Karten vorhanden.</p>"
+    offen = sum(k.stand == "noch nicht gestartet" for k in karten)
+    fertig = sum(k.fertig for k in karten)
+    aktiv = len(karten) - offen - fertig
+    zeilen = []
+    for nummer, karte in enumerate(karten, 1):
+        hp = "–" if karte.stand == "noch nicht gestartet" else f"{karte.hp} / {karte.hp_max}"
+        zeilen.append(f"<tr><th scope='row'>{nummer}</th><td>{html.escape(karte.gruppe)}</td>"
+                      f"<td>{html.escape(karte.stand)}</td><td>{hp}</td></tr>")
+    return (f"<p><strong>{len(karten)} Karten</strong> · {offen} noch nicht gestartet · "
+            f"{aktiv} im Spiel · {fertig} fertig</p>"
+            "<table><caption>Karten in Druckreihenfolge</caption>"
+            "<thead><tr><th scope='col'>Karte</th><th scope='col'>Gruppe</th>"
+            "<th scope='col'>Fortschritt</th><th scope='col'>Trefferpunkte</th></tr></thead>"
+            "<tbody>" + "".join(zeilen) + "</tbody></table>")
+
+
+async def karten_page(request: Request, app, plugin_id: str) -> HTMLResponse:
+    verweis = _cr_require(request, app)
+    if verweis is not None:
+        return verweis
+    eintrag = await asyncio.to_thread(core.eintrag, app.state.db, plugin_id)
+    inhalt = "<p><a href='/classroom/plugins'>Zurück zum Marketplace</a></p>"
+    status = 200
+    if not eintrag or "overview" not in eintrag["capabilities"]:
+        status = 404
+        inhalt += "<h1>Keine Kartenübersicht verfügbar</h1>"
+    else:
+        inhalt += (f"<h1>Kartenübersicht für {html.escape(eintrag['name'])}</h1>"
+                   f"<a href='/classroom/plugins/{quote(plugin_id)}/overview'>Aktualisieren</a>")
+        settings = app.state.settings
+        try:
+            token = await asyncio.to_thread(core.token_fuer, app.state.db, settings, plugin_id)
+            daten = await asyncio.to_thread(core.uebersicht_laden, eintrag["api_base"], token,
+                                            allow_private=settings.plugin_allow_private)
+            inhalt += _karten_tabelle(daten.cards)
+        except (PluginFehler, ValueError):
+            status = 502
+            inhalt += ("<p class='fehler'>Die Karten konnten nicht geladen werden. "
+                       "Bitte erneut versuchen oder die Plugin-Verbindung prüfen lassen.</p>")
+    return HTMLResponse(_cr_page("Kartenübersicht", inhalt, request, app),
+                        status_code=status, headers={"Cache-Control": "no-store"})
+
+
 async def installieren_post(request: Request, app) -> HTMLResponse:
     verweis = _cr_require(request, app)
     if verweis is not None:
@@ -213,7 +263,7 @@ async def entfernen_post(request: Request, app) -> HTMLResponse:
     return RedirectResponse("/classroom/plugins?meldung=" + quote(meldung), status_code=303)
 
 
-async def start_post(request: Request, app, plugin_id: str) -> HTMLResponse:
+async def start_post(request: Request, app, plugin_id: str, *, optionen: dict | None = None):
     """POST /classroom/plugins/<id>/start: Launch anfordern und Lehrkraft umleiten.
 
     Jede eingeloggte Lehrkraft darf starten (wie beim bisherigen Spiele-Broker);
@@ -233,8 +283,8 @@ async def start_post(request: Request, app, plugin_id: str) -> HTMLResponse:
     try:
         token = await asyncio.to_thread(core.token_fuer, app.state.db, settings, plugin_id)
         launch = await asyncio.to_thread(
-            core.launch_anfordern, eintrag["api_base"], token, user,
+            core.launch_anfordern, eintrag["api_base"], token, user, optionen=optionen,
             allow_private=settings.plugin_allow_private)
     except (PluginFehler, ValueError) as exc:
         return await plugins_page(request, app, fehler=f"Start fehlgeschlagen: {exc}")
-    return RedirectResponse(launch.launch_url, status_code=303)
+    return RedirectResponse(launch.launch_url, status_code=303, headers={"Cache-Control": "no-store"})

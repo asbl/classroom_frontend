@@ -21,6 +21,8 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 
 from .classroom_konten import _cr_page, _cr_require, _cr_user
+from .classroom_plugins import start_post
+from classroom_core import plugins
 from classroom_core.totp import qr_svg
 
 RAUM_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_]|-){0,39}")
@@ -63,7 +65,14 @@ def _fehler(request: Request, app, text: str, status: int = 400) -> HTMLResponse
                         headers={"Cache-Control": "no-store"})
 
 
+def _spiele_plugin(app):
+    eintrag = plugins.eintrag(app.state.db, "lernspiele")
+    return eintrag if eintrag and "launch" in eintrag["capabilities"] else None
+
+
 def spiele_page(request: Request, app) -> HTMLResponse:
+    plugin = _spiele_plugin(app)
+    pad = html.escape(plugin["join_url"], quote=True) if plugin else "/spiele/pad"
     settings = app.state.settings
     code = str(request.query_params.get("code") or "").strip()
     if not re.fullmatch(r"[0-9]{4,6}", code):
@@ -78,7 +87,7 @@ def spiele_page(request: Request, app) -> HTMLResponse:
 <p>Gemeinsam rechnen mit Beamer, Handys und optional einem Bluetooth-Controller — ohne App-Installation.</p>
 <h2>Schüler: einem Spiel beitreten</h2>
 <p>Den vier- oder sechsstelligen Code und den Raumnamen nennt die Lehrkraft. Wähle dasselbe Spiel wie am Beamer.</p>
-<form method="get" action="/spiele/pad">
+<form method="get" action="{pad}">
   <label>Spiel<select name="spiel" required>{_optionen()}</select></label>
   <label>Beitrittscode<input name="code" value="{html.escape(code)}" inputmode="numeric"
     pattern="[0-9]{{4,6}}" maxlength="6" autocomplete="off" required></label>
@@ -96,7 +105,7 @@ def spiele_page(request: Request, app) -> HTMLResponse:
 <p>Danach oben wieder <strong>Live-Spiele</strong> wählen. Hier kannst du dann den Raum vorbereiten
 und die Konsole sowie alle Spiele öffnen.</p>
 """
-    elif not _konfiguriert(settings):
+    elif not plugin and not _konfiguriert(settings):
         lehrkraft = """
 <h2>Lehrkraft</h2>
 <p class="fehler">Die Live-Spiele sind auf diesem Server noch nicht verbunden.
@@ -250,7 +259,8 @@ async def spiele_start(request: Request, app) -> HTMLResponse:
     if denied:
         return denied
     settings = app.state.settings
-    if not _konfiguriert(settings):
+    plugin = _spiele_plugin(app)
+    if not plugin and not _konfiguriert(settings):
         return _fehler(request, app, "Die Live-Spiele sind nicht konfiguriert.", 503)
     form = await request.form()
     raum = str(form.get("raum") or "klasse").strip()
@@ -278,6 +288,11 @@ async def spiele_start(request: Request, app) -> HTMLResponse:
     benutzer = _cr_user(request, app) or ""
     if not benutzer:
         return _fehler(request, app, "Bitte zuerst als Lehrkraft anmelden.", 401)
+    if plugin:
+        return await start_post(request, app, plugin["id"], optionen={
+            "raum": raum, "spiel": spiel, "modus": modus,
+            "gruppen": gruppen, "kandidat": kandidat,
+        })
     owner = _owner_id(settings, benutzer)
     legacy = modus == "gemeinsam"
     try:

@@ -78,6 +78,8 @@ class _Request:
 
 
 def _start(monkeypatch, form, host="classroom.example.org", user="lehrkraft", codes=None):
+    # Dieser Test prüft den Broker ohne installiertes Spiele-Plugin.
+    monkeypatch.setattr(spiele, "_spiele_plugin", lambda app: None)
     monkeypatch.setattr(spiele, "_cr_require", lambda request, app: None)
     monkeypatch.setattr(spiele, "_cr_page", lambda title, body, request, app: body)
     monkeypatch.setattr(spiele, "_cr_user", lambda request, app: request.user)

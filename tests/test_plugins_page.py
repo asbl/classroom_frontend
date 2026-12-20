@@ -7,8 +7,13 @@ Test-IP gefakt (plugin.example.org löst real nicht auf).
 
 from contextlib import contextmanager
 
+import http.client
+import multiprocessing
 import os
+from pathlib import Path
 import socket
+import sys
+from urllib.parse import urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -39,9 +44,15 @@ def umgebung(tmp_path, monkeypatch):
     monkeypatch.setenv("TEACHER_PASSWORD_HASH", "test-hash")
     monkeypatch.setenv("PUBLISH_KEY", "test-key")
     monkeypatch.setenv("OM_PLUGIN_ALLOW_PRIVATE", "1")  # Loopback für Entwicklungstests
-    # DNS faken: Alle Test-Hosts lösen auf eine öffentliche Adresse auf.
-    monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, *a, **kw: [
-        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))])
+    # Beispieldomains simulieren, lokale Testdienste real auflösen.
+    original = socket.getaddrinfo
+
+    def aufloesen(host, port, *args, **kwargs):
+        if host.endswith(".example.org"):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+        return original(host, port, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", aufloesen)
     settings = Settings.from_env()
     instances.provision(settings, tmp_path / "initial", split=False)
     monkeypatch.setenv("OM_DATA_DIR", str(tmp_path / "initial" / "classroom"))
@@ -85,14 +96,160 @@ def _admin_client(umgebung):
         yield client
 
 
+def _als_lehrkraft_anmelden(client):
+    db = client.app.state.db
+    with db:
+        db.execute("INSERT INTO classroom_lehrer(username, passwort_hash, rolle, created)"
+                   " VALUES ('lehrkraft', ?, 'lehrer', '2026-01-01')",
+                   (_hash_pass(LEHRER_PASSWORT),))
+    client.post("/classroom/logout")
+    client.post("/classroom/login", data={"username": "lehrkraft", "password": LEHRER_PASSWORT})
+
+
+def _dienst(ordner, art, daten, kanal):
+    """Eigener Prozess je Dienst, da beide ein Modul namens plugin importieren."""
+    from http.server import ThreadingHTTPServer
+
+    sys.path.insert(0, str(ordner))
+    with ThreadingHTTPServer(("127.0.0.1", 0), None) as httpd:
+        basis = f"http://127.0.0.1:{httpd.server_port}"
+        if art == "dungeon":
+            from app import baue_handler
+            from kampagne import Kampagne, neue_codes
+
+            spiel = Kampagne(daten / "test.json", neue_codes(4, 123), [], "test")
+            httpd.RequestHandlerClass = baue_handler(
+                spiel, "", plugin_token=TOKEN, plugin_basis_url=basis)
+        else:
+            for key in list(os.environ):
+                if key.startswith("FERN_"):
+                    del os.environ[key]
+            os.environ.update(FERN_PLUGIN_TOKEN=TOKEN, FERN_PLUGIN_BASE_URL=basis,
+                              FERN_REQUIRE_OWNER="1", FERN_COOKIE_SECURE="1")
+            from server import Handler
+            httpd.RequestHandlerClass = Handler
+        kanal.send(basis)
+        httpd.serve_forever()
+
+
+@contextmanager
+def _lokal(art, ordner, daten):
+    ctx = multiprocessing.get_context("spawn")
+    empfang, sender = ctx.Pipe(duplex=False)
+    with empfang, sender:
+        prozess = ctx.Process(target=_dienst, args=(Path(ordner).resolve(), art, daten, sender))
+        prozess.start()
+        try:
+            sender.close()
+            assert empfang.poll(10), f"{art} startet nicht"
+            yield empfang.recv()
+        finally:
+            prozess.terminate()
+            prozess.join()
+            prozess.close()
+
+
+@pytest.mark.skipif(not (os.getenv("DUNGEONMASTER_DIR") and os.getenv("LIVESPIELE_DIR")),
+                    reason="Lokale Referenzdienste nicht konfiguriert")
+def test_beide_referenzdienste(umgebung):
+    with (_lokal("dungeon", os.environ["DUNGEONMASTER_DIR"], umgebung) as dungeon,
+          _lokal("spiele", os.environ["LIVESPIELE_DIR"], umgebung) as spiele,
+          _admin_client(umgebung) as client):
+        for basis in (dungeon, spiele):
+            manifest = basis + "/.well-known/classroom-plugin.json"
+            antwort = client.post("/classroom/plugins/installieren",
+                                  data={"manifest_url": manifest, "token": TOKEN},
+                                  follow_redirects=False)
+            assert antwort.status_code == 303
+        _als_lehrkraft_anmelden(client)
+        seite = client.get("/classroom/plugins").text
+        assert "Plugin installieren" not in seite
+        assert "0 gestartet, 0 fertig von 4" in seite
+        assert "bingo" in seite and TOKEN not in seite
+        assert "/classroom/plugins/dungeonmaster/overview" in seite
+        assert "/classroom/plugins/lernspiele/overview" not in seite
+        assert client.get("/classroom/plugins/lernspiele/overview").status_code == 404
+        karten = client.get("/classroom/plugins/dungeonmaster/overview")
+        assert karten.status_code == 200 and "4 noch nicht gestartet" in karten.text
+        assert karten.text.count("<th scope='row'>") == 4
+        assert TOKEN not in karten.text
+        spiele_seite = client.get("/classroom/spiele").text
+        assert f'action="{spiele}/pad"' in spiele_seite
+        assert 'action="/classroom/spiele/start"' in spiele_seite
+        gruppen = client.post("/classroom/spiele/start", follow_redirects=False, data={
+            "spiel": "bingo", "raum": "probe", "modus": "gruppen", "gruppen": "2"})
+        assert gruppen.status_code == 303 and gruppen.headers["cache-control"] == "no-store"
+        link = urlsplit(gruppen.headers["location"])
+        assert link.netloc == urlsplit(spiele).netloc
+        gruppe = http.client.HTTPConnection(link.hostname, link.port, timeout=5)
+        try:
+            gruppe.request("GET", link.path + "?" + link.query)
+            html = gruppe.getresponse().read()
+            assert b"probe-g01" in html and b"probe-g02" in html and b"spiel=bingo" in html
+        finally:
+            gruppe.close()
+        antwort = client.post("/classroom/plugins/lernspiele/start", follow_redirects=False)
+        assert antwort.status_code == 303
+        ziel = urlsplit(antwort.headers["location"])
+        assert ziel.netloc == urlsplit(spiele).netloc and ziel.path == "/plugin/launch"
+        verbindung = http.client.HTTPConnection(ziel.hostname, ziel.port, timeout=5)
+        try:
+            verbindung.request("GET", ziel.path + "?" + ziel.query)
+            raum = verbindung.getresponse()
+            assert raum.status == 200 and b"Raum bereit" in raum.read()
+            cookie = raum.getheader("Set-Cookie", "")
+            assert all(teil in cookie for teil in ("fern_admin=", "HttpOnly", "Secure"))
+            verbindung.request("GET", ziel.path + "?" + ziel.query)
+            assert verbindung.getresponse().status == 403
+        finally:
+            verbindung.close()
+        client.post("/classroom/logout")
+        client.post("/classroom/login", data={"username": "admin", "password": ADMIN_PASSWORT})
+        for plugin_id in ("dungeonmaster", "lernspiele"):
+            client.post("/classroom/plugins/entfernen", data={"plugin_id": plugin_id})
+        assert "Noch keine Plugins installiert" in client.get("/classroom/plugins").text
+
+
 def test_anonymous_wird_zum_login_geleitet(umgebung):
     create_owner(Settings.from_env(), "admin", ADMIN_PASSWORT)  # App startet nur mit Admin-Konto
     with TestClient(create_app(), base_url="https://testserver") as client:
         antwort = client.get("/classroom/plugins", follow_redirects=False)
         assert antwort.status_code == 303
         assert "/classroom/login" in antwort.headers["location"]
+        antwort = client.get("/classroom/plugins/dungeonmaster/overview", follow_redirects=False)
+        assert antwort.status_code == 303 and antwort.headers["location"] == "/classroom/login"
         assert client.post("/classroom/plugins/installieren",
                            data={"manifest_url": MANIFEST_URL, "token": TOKEN}).status_code == 401
+
+
+def test_kartenansicht_aktualisierung_und_fehler(umgebung, netz, monkeypatch):
+    pfad = "/classroom/plugins/dungeonmaster/overview"
+    karten = []
+
+    def abruf(api_base, token, **kwargs):
+        assert api_base == _manifest().api_base and token == TOKEN
+        return core.Kartenuebersicht(protocol=core.PROTOCOL, cards=karten)
+
+    monkeypatch.setattr(core, "uebersicht_laden", abruf)
+    with _admin_client(umgebung) as client:
+        assert client.get(pfad).status_code == 404
+        client.post("/classroom/plugins/installieren", data={"manifest_url": MANIFEST_URL, "token": TOKEN})
+        assert "Noch keine Karten" in client.get(pfad).text
+        karten.extend([
+            dict(gruppe="A", stand="Station 3", hp=12, hp_max=20, fertig=False,
+                 tan="Geheimtext", name="Geheimtext", antwort="Geheimtext", code="Geheimtext"),
+            dict(gruppe="B", stand="fertig", hp=0, hp_max=18, fertig=True),
+        ])
+        antwort = client.get(pfad)
+        assert antwort.status_code == 200 and "no-store" in antwort.headers["cache-control"]
+        assert "1 im Spiel" in antwort.text and "1 fertig" in antwort.text
+        assert "Station 3" in antwort.text and "12 / 20" in antwort.text
+        assert "Geheimtext" not in antwort.text and TOKEN not in antwort.text
+        with client.app.state.db as db:
+            db.execute("UPDATE classroom_plugins SET token_enc='defekt'")
+        fehler = client.get(pfad)
+        assert fehler.status_code == 502 and "erneut versuchen" in fehler.text
+        assert "Station 3" not in fehler.text and "defekt" not in fehler.text
 
 
 def test_admin_installiert_und_sieht_status(umgebung, netz):
@@ -123,14 +280,7 @@ def test_admin_installiert_und_sieht_status(umgebung, netz):
 
 def test_nur_admins_duerfen_installieren(umgebung, netz):
     with _admin_client(umgebung) as client:
-        # Zweite Lehrkraft (keine Admin-Rolle) direkt in der DB anlegen.
-        db = client.app.state.db
-        with db:
-            db.execute("INSERT INTO classroom_lehrer(username, passwort_hash, rolle, created)"
-                       " VALUES ('lehrkraft', ?, 'lehrer', '2026-01-01')",
-                       (_hash_pass(LEHRER_PASSWORT),))
-        client.post("/classroom/logout")
-        client.post("/classroom/login", data={"username": "lehrkraft", "password": LEHRER_PASSWORT})
+        _als_lehrkraft_anmelden(client)
 
         # Die Lehrkraft sieht die Seite, aber ohne Installationsdialog.
         seite = client.get("/classroom/plugins")
@@ -187,6 +337,30 @@ def _launch_manifest():
         "capabilities": ["status", "launch"],
     }
     return core.Manifest.model_validate(daten)
+
+
+def test_spieleformular_startet_installiertes_plugin(umgebung, monkeypatch):
+    manifest = _launch_manifest().model_copy(update={"id": "lernspiele"})
+    monkeypatch.setattr(core, "manifest_laden", lambda url, **kw: manifest)
+    aufrufe = []
+
+    def launch(api_base, token, user, **kwargs):
+        assert token == TOKEN and user == "lehrkraft"
+        aufrufe.append(kwargs["optionen"])
+        return core.Launch(protocol=core.PROTOCOL, expires_in=60,
+                           launch_url="https://plugin.example.org/start")
+
+    monkeypatch.setattr(core, "launch_anfordern", launch)
+    with _admin_client(umgebung) as client:
+        client.post("/classroom/plugins/installieren",
+                    data={"manifest_url": MANIFEST_URL, "token": TOKEN}, follow_redirects=False)
+        _als_lehrkraft_anmelden(client)
+        result = client.post("/classroom/spiele/start", follow_redirects=False, data={
+            "modus": "gruppen", "gruppen": "2", "raum": "raum", "spiel": "quiz", "kandidat": "1"})
+        assert result.status_code == 303 and result.headers["location"] == "https://plugin.example.org/start"
+        assert aufrufe == [dict(modus="gruppen", gruppen=2, raum="raum", spiel="quiz", kandidat=True)]
+        assert client.post("/classroom/spiele/start", data={"spiel": "unbekannt"}).status_code == 400
+        assert len(aufrufe) == 1
 
 
 def test_start_button_und_launch(umgebung, monkeypatch):
