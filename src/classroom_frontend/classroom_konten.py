@@ -15,6 +15,7 @@ from classroom_core import security, totp
 from classroom_core.config import Settings
 from classroom_core.classroom_basis import (
     LOG,
+    asset_version,
 )
 
 
@@ -23,7 +24,7 @@ from classroom_core.classroom_basis import (
 
 CR_SESSION_COOKIE = "om_cr_session"
 CR_PENDING_COOKIE = "om_cr_2fa"
-CR_SESSION_HOURS = 8
+CR_SESSION_DAYS = 30   # Anmeldung bleibt bis zu 30 Tage bestehen (auch über Neustarts)
 CR_PENDING_MINUTES = 5
 CR_PENDING_VERSUCHE = 5
 USERNAME_RE = re.compile(r"^[a-z0-9_.-]{2,32}$")
@@ -40,12 +41,37 @@ def _cr_sessions(app) -> dict:
     return app.state.cr_sessions
 
 
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _cr_session(app, token: str) -> dict | None:
+    """Sitzung aus dem Speicher oder, z. B. nach einem Neustart, aus der Datenbank."""
+    s = _cr_sessions(app).get(token)
+    if s is None:
+        row = app.state.db.execute("SELECT username, exp FROM classroom_sessions WHERE token_hash = ?",
+                                   (_token_hash(token),)).fetchone()
+        if row:
+            try:
+                s = {"user": row[0], "exp": datetime.fromisoformat(row[1])}
+            except ValueError:
+                return None
+            _cr_sessions(app)[token] = s
+    return s
+
+
 def _sitzungen_bereinigen(app, username=None, behalten=None):
     jetzt = datetime.now(timezone.utc)
     for speicher in (_cr_sessions(app), getattr(app.state, 'cr_pending', {})):
         for token, daten in list(speicher.items()):
             if daten['exp'] <= jetzt or (daten['user'] == username and token != behalten):
                 speicher.pop(token)
+    db = app.state.db
+    with db:
+        db.execute("DELETE FROM classroom_sessions WHERE exp <= ?", (jetzt.isoformat(),))
+        if username:
+            db.execute("DELETE FROM classroom_sessions WHERE username = ? AND token_hash != ?",
+                       (username, _token_hash(behalten or "")))
 
 
 def _cr_bremse(app) -> totp.Bremse:
@@ -59,7 +85,7 @@ def _cr_user(request: Request, app) -> str | None:
     token = request.cookies.get(CR_SESSION_COOKIE)
     if not token:
         return None
-    s = _cr_sessions(app).get(token)
+    s = _cr_session(app, token)
     if not s or s["exp"] < datetime.now(timezone.utc):
         _cr_sessions(app).pop(token, None)
         return None
@@ -70,10 +96,15 @@ def _cr_require(request: Request, app, auftrag_id=None):
     account = _lehrer(app.state.db, _cr_user(request, app) or "")
     if account and account["aktiv"]:
         request.state.lehrer_id = account["id"]
-        if auftrag_id is not None and not app.state.db.execute(
-                "SELECT 1 FROM classroom_auftraege WHERE id=? AND lehrer_id=?",
-                (auftrag_id, account["id"])).fetchone():
-            return HTMLResponse("Auftrag nicht gefunden.", status_code=404)
+        if auftrag_id is not None:
+            row = app.state.db.execute(
+                "SELECT a.lehrer_id, l.rolle FROM classroom_auftraege a"
+                " JOIN classroom_lehrer l ON l.id = a.lehrer_id WHERE a.id=?",
+                (auftrag_id,)).fetchone()
+            # Eigentümer sieht den Auftrag; Admins zusätzlich Deep-Linking-Aufträge
+            # (deren System-Konto lti:* niemand einloggen kann). Fremde Aufträge bleiben 404.
+            if not row or (row[0] != account["id"] and not (account["rolle"] == "admin" and row[1] == "lti")):
+                return HTMLResponse("Auftrag nicht gefunden.", status_code=404)
         return None
     if request.method == "GET":
         return RedirectResponse("/classroom/login", status_code=303)
@@ -138,7 +169,7 @@ ICON_KONTO = ("<svg viewBox='0 0 16 16' aria-hidden='true'><g fill='none' stroke
 def _cr_page(title: str, body: str, request: Request, app) -> str:
     # Kein Inline-<style>/<script> (nginx-CSP default-src 'self'); Styles in /classroom-katalog.css.
     user = _cr_user(request, app)
-    nav = "<a href='/classroom'>Katalog</a>"
+    nav = "<a href='/classroom'>Katalog</a><a href='/classroom/spiele'>Live-Spiele</a><a href='/classroom/plugins'>Plugins</a>"
     if user:
         nav += "<a href='/classroom#auftraege'>Aufträge</a>"
         # Zahnrad: Verwaltung (Lehrer-Zugänge nur für Admins, Schüler-Zugänge = Aufträge/Beitrittscodes)
@@ -161,7 +192,7 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
     return ("<!doctype html><html lang='de'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width, initial-scale=1'>"
             f"<title>{html.escape(title)} · Classroom</title>"
-            "<link rel='stylesheet' href='/classroom-katalog.css'></head><body>"
+            f"<link rel='stylesheet' href='/classroom-katalog.css?v={asset_version()}'></head><body>"
             "<header class='top'><a class='brand' href='/classroom'>Classroom</a>"
             f"<nav>{nav}</nav></header><main class='wrap'>" + body + "</main></body></html>")
 
@@ -180,10 +211,13 @@ CR_LOGIN_FORM = """
 
 def _cr_set_session(resp, app, username: str) -> None:
     token = secrets.token_urlsafe(32)
-    _cr_sessions(app)[token] = {"user": _norm_user(username),
-                                "exp": datetime.now(timezone.utc) + timedelta(hours=CR_SESSION_HOURS)}
+    exp = datetime.now(timezone.utc) + timedelta(days=CR_SESSION_DAYS)
+    _cr_sessions(app)[token] = {"user": _norm_user(username), "exp": exp}
+    with app.state.db:
+        app.state.db.execute("INSERT INTO classroom_sessions(token_hash, username, exp) VALUES (?,?,?)",
+                             (_token_hash(token), _norm_user(username), exp.isoformat()))
     resp.set_cookie(CR_SESSION_COOKIE, token, httponly=True, samesite="lax", secure=True,
-                    max_age=CR_SESSION_HOURS * 3600)
+                    max_age=CR_SESSION_DAYS * 86400)
 
 
 def _ip(request: Request) -> str:
@@ -318,7 +352,7 @@ def cr_einrichten_page(request: Request, app) -> HTMLResponse:
             </form>"""
         return HTMLResponse(_cr_page('Zwei-Faktor', body, request, app))
     secret = totp.new_secret()
-    session = _cr_sessions(app)[request.cookies[CR_SESSION_COOKIE]]
+    session = _cr_session(app, request.cookies[CR_SESSION_COOKIE])
     session['setup'] = (secret, time.time() + 600)
     body = f"""
       <h1>Zwei-Faktor für {html.escape(user)}</h1>
@@ -339,7 +373,7 @@ async def cr_einrichten(request: Request, app) -> HTMLResponse:
         return denied
     form = await request.form()
     db = app.state.db
-    session = _cr_sessions(app)[request.cookies[CR_SESSION_COOKIE]]
+    session = _cr_session(app, request.cookies[CR_SESSION_COOKIE])
     secret, ende = session.get('setup', ('', 0))
     code = str(form.get('code') or '').replace(' ', '')
     aktiv = bool(_cr_secret(db, user))
@@ -371,8 +405,11 @@ async def cr_einrichten(request: Request, app) -> HTMLResponse:
 def cr_logout(request: Request, app) -> HTMLResponse:
     token = request.cookies.get(CR_SESSION_COOKIE) or ""
     _cr_sessions(app).pop(token, None)
+    with app.state.db:
+        app.state.db.execute("DELETE FROM classroom_sessions WHERE token_hash = ?", (_token_hash(token),))
     resp = RedirectResponse("/classroom", status_code=303)
     resp.delete_cookie(CR_SESSION_COOKIE, path="/")
+    resp.delete_cookie("fern_admin", path="/spiele", secure=True, httponly=True, samesite="lax")
     return resp
 
 

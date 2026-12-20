@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "classroom-frontend"
-version = "0.1.0"
+version = "0.2.0"
 requires-python = ">=3.12"
 readme = "README.md"
 license = "Apache-2.0"
-dependencies = ["classroom-core==0.1.0", "uvicorn", "fastapi", "bcrypt", "python-multipart"]
+dependencies = ["classroom-core==0.2.0", "uvicorn", "fastapi", "bcrypt", "httpx", "python-multipart"]
 
 [project.optional-dependencies]
 test = ["pytest", "httpx"]

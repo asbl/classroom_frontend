@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import json
+import time
 from collections import Counter
 from classroom_core.stats import haeufigste_fehler
 from fastapi import Request
@@ -9,6 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from classroom_core.classroom_basis import (
     ClassroomError,
     LOG,
+    asset_version,
     MAX_TITEL,
     SECURITY_HEADERS,
     create_auftrag,
@@ -42,6 +44,7 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
         return denied
     settings: Settings = app.state.settings
     db: sqlite3.Connection = app.state.db
+    _v = asset_version()
     form = await request.form()
     titel = str(form.get("titel") or "").strip()[:MAX_TITEL]
     modus = str(form.get("modus") or "code")
@@ -63,7 +66,7 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
         zugang += f' Moodle/LTI: Zuordnung über das Schulkonto mit <code>classroom={html.escape(code)}</code>.'
     body = f"""
       <h1 data-geleert='{request.state.lehrer_id}'>Auftrag angelegt</h1>
-      <script src='/classroom-katalog.js' defer></script>
+      <script src='/classroom-katalog.js?v={_v}' defer></script>
       <p><strong>{html.escape(titel)}</strong> — Beitrittscode (nur als Hash gespeichert):</p>
       <p class='code-anzeige'><code>{html.escape(code)}</code></p>
       <p>{zugang}</p>
@@ -71,6 +74,72 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
          <a class='knopf' href='/classroom#auftraege'>Zur Übersicht</a></p>"""
     LOG.info("classroom auftrag angelegt: id=%d modus=%s positionen=%d", auftrag["id"], modus, len(positionen))
     return HTMLResponse(_cr_page("Auftrag angelegt", body, request, app))
+
+
+def _zelle_html(z: dict) -> str:
+    return (f"<td class='st-{html.escape(z['status'])}'>{html.escape(z['status'].replace('_', ' '))}"
+            + (f" <span class='zahl'>{_ergebnis(z['zaehler'])}</span>" if z["zaehler"] else "")
+            + "</td>")
+
+
+def _matrix_daten(db: sqlite3.Connection, auftrag: dict, nrps: frozenset | None = None) -> dict:
+    """Eine Datenquelle für HTML-Render (initial) und matrix.json (Auto-Update per Poll):
+    pro Zeile bereits gerendertes HTML, damit beide Ansichten identisch aussehen.
+    `nrps`: Pseudonyme aller Kurs-Learner (NRPS) — davon fehlende erscheinen als
+    „nicht begonnen“ (nur Anzeige, nichts wird persistiert)."""
+    pos = auftrag["positionen"]
+    fehler = Counter()
+    zeilen = []
+    for m in fortschrittsmatrix(db, auftrag["id"], len(pos)):
+        for cell in m['zellen']:
+            fehler.update(cell['zaehler'].get('fehler', {}))
+        zellen_html = "".join(_zelle_html(z) for z in m["zellen"])
+        zeilen.append({
+            "kopf": f"<td>{html.escape(m['pseudonym'])} <span class='quelle'>{html.escape(m['quelle'])}</span></td>",
+            "zellen_html": zellen_html,
+            "zellen": m["zellen"],
+            "pseudonym": m["pseudonym"],
+            "quelle": m["quelle"],
+            "nicht_begonnen": False,
+        })
+    if nrps:
+        schon = {z["pseudonym"] for z in zeilen if z["quelle"] == "lti"}
+        for p in sorted(nrps - schon):
+            zellen_html = "".join(_zelle_html({"status": "offen", "zaehler": {}}) for _ in pos)
+            zeilen.append({
+                "kopf": (f"<td>{html.escape(p)} "
+                         "<span class='quelle'>lti · nicht begonnen</span></td>"),
+                "zellen_html": zellen_html,
+                "zellen": [{"status": "offen", "zaehler": {}} for _ in pos],
+                "pseudonym": p,
+                "quelle": "lti",
+                "nicht_begonnen": True,
+            })
+        zeilen.sort(key=lambda z: (z["nicht_begonnen"], z["pseudonym"]))
+    ranking_html = ''.join(f'<li>{html.escape(typ)}: {count}</li>' for typ, count in haeufigste_fehler(fehler))
+    return {
+        "titel": auftrag["titel"],
+        "positionen": [p["titel"] for p in pos],
+        "zeilen": zeilen,
+        "ranking_html": ranking_html,
+        "leer": not zeilen,
+        "n_spalten": len(pos) + 1,
+        "ts": time.time(),
+    }
+
+
+def _nrps_pseudonyme(request: Request, app, auftrag: dict) -> frozenset | None:
+    """NRPS-Pseudonyme nur für Deep-Linking-Aufträge mit gespeicherter memberships_url."""
+    if not (auftrag.get("lti_ref") and auftrag.get("lti_memberships_url")):
+        return None
+    from .classroom_nrps import NrpsCache, lti_pseudonyme_set
+    cache = getattr(app.state, "nrps_cache", None)
+    if cache is None:
+        cache = app.state.nrps_cache = NrpsCache()
+    try:
+        return lti_pseudonyme_set(app.state.settings, auftrag, cache)
+    except Exception:   # NRPS-Ausfall darf die Matrix nie blockieren
+        return None
 
 
 def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
@@ -82,36 +151,29 @@ def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
     auftrag = get_auftrag(db, auftrag_id)
     if not auftrag:
         return HTMLResponse(_cr_page("Fehler", "<p>Auftrag nicht gefunden.</p>", request, app), status_code=404)
-    pos = auftrag["positionen"]
-    kopf = "".join(f"<th>{html.escape(p['titel'])}</th>" for p in pos)
-    zeilen = []
-    fehler = Counter()
-    for m in fortschrittsmatrix(db, auftrag_id, len(pos)):
-        for cell in m['zellen']:
-            fehler.update(cell['zaehler'].get('fehler', {}))
-        zellen = "".join(
-            f"<td class='st-{html.escape(z['status'])}'>{html.escape(z['status'].replace('_', ' '))}"
-            + (f" <span class='zahl'>{_ergebnis(z['zaehler'])}</span>"
-               if z["zaehler"] else "")
-            + "</td>" for z in m["zellen"])
-        zeilen.append(f"<tr><td>{html.escape(m['pseudonym'])} <span class='quelle'>{html.escape(m['quelle'])}</span></td>{zellen}</tr>")
-    ranking = ''.join(f'<li>{html.escape(typ)}: {count}</li>' for typ, count in haeufigste_fehler(fehler))
+    daten = _matrix_daten(db, auftrag, _nrps_pseudonyme(request, app, auftrag))
+    kopf = "".join(f"<th>{html.escape(t)}</th>" for t in daten["positionen"])
+    zeilen = "".join(f"<tr>{z['kopf']}{z['zellen_html']}</tr>" for z in daten["zeilen"])
+    _v = asset_version()
     body = f"""
       <h1>{html.escape(auftrag['titel'])}</h1>
       <p>Alle erfassten Runden · Median der Rundenmittel je Aufgabe · Stand beim Seitenaufruf</p>
       {analyse_html(auftragsgruppen(db, auftrag_id, auftrag['positionen'], lokal=True))}
       {auftragsmatrix_html(db, auftrag_id, auftrag['positionen'])}
-      {'<h2>Häufige Fehler in den letzten Runden</h2><ul>' + ranking + '</ul>' if ranking else ''}
+      <div id='fehler-ranking'>{'<h2>Häufige Fehler in den letzten Runden</h2><ul>' + daten['ranking_html'] + '</ul>' if daten['ranking_html'] else ''}</div>
       <p>Code: freies Üben ohne Identitätsnachweis. LTI: Zuordnung über Moodle.
          Die Zähler zeigen die letzte abgeschlossene Runde. Der Status ist auch manuell änderbar.</p>
       <p>Modus: {html.escape(auftrag['modus'])} · läuft ab: {auftrag['expires']} ·
-         <a href='/classroom/auftraege/{auftrag_id}/export.csv'>CSV-Export</a> (nur Pseudonyme)</p>
+         <a href='/classroom/auftraege/{auftrag_id}/export.csv'>CSV-Export</a> (nur Pseudonyme) ·
+         <span id='matrix-stand'>aktualisiert bei Seitenaufruf</span></p>
+      {"<p class='kmeta'>Kursmitglieder ohne bisherigen Start erscheinen als „nicht begonnen“ (NRPS-Teilnehmerliste des Moodle-Kurses; wird nicht gespeichert).</p>" if auftrag.get('lti_memberships_url') else ''}
       <form method='post' action='/classroom/auftraege/{auftrag_id}/code-neu' class='inline'>
         <button type='submit'>Beitrittscode erneuern</button></form>
       <form method='post' action='/classroom/auftraege/{auftrag_id}/loeschen' class='inline'>
         <button type='submit'>Auftrag löschen</button></form>
-      <table class='liste matrix'><thead><tr><th>Pseudonym</th>{kopf}</tr></thead>
-        <tbody>{''.join(zeilen) or "<tr><td colspan='%d'>Noch keine Teilnahmen.</td></tr>" % (len(pos) + 1)}</tbody></table>
+      <table class='liste matrix' id='matrix-tabelle'><thead><tr><th>Pseudonym</th>{kopf}</tr></thead>
+        <tbody id='matrix-body'>{zeilen or "<tr><td colspan='%d'>Noch keine Teilnahmen.</td></tr>" % daten["n_spalten"]}</tbody></table>
+      <script src='/classroom-katalog.js?v={_v}' defer data-url='/classroom/auftraege/{auftrag_id}/matrix.json'></script>
       {_player_html(db, auftrag)}
       <p><a href='/classroom#auftraege'>Zur Übersicht</a></p>"""
     return HTMLResponse(_cr_page(auftrag["titel"], body, request, app))
@@ -189,6 +251,27 @@ def auftrag_player_api(request: Request, app, auftrag_id: int) -> JSONResponse:
         "positionen": [{"pos": i, "titel": p.get("titel", "")} for i, p in enumerate(auftrag["positionen"])],
         "items": player_uebersicht(db, auftrag_id),
     })
+
+
+def auftrag_matrix_json(request: Request, app, auftrag_id: int) -> JSONResponse:
+    """Auto-Update der Fortschrittsmatrix: liefert dieselben Daten wie die Detailseite
+    als JSON (nur Pseudonyme, keine Identitätsdaten)."""
+    denied = _cr_require(request, app, auftrag_id)
+    if denied:
+        return denied
+    db: sqlite3.Connection = app.state.db
+    auftrag = get_auftrag(db, auftrag_id)
+    if not auftrag:
+        return JSONResponse({"detail": "Auftrag nicht gefunden."}, status_code=404, headers=SECURITY_HEADERS)
+    daten = _matrix_daten(db, auftrag, _nrps_pseudonyme(request, app, auftrag))
+    return JSONResponse({
+        "titel": daten["titel"],
+        "zeilen": [{"kopf": z["kopf"], "zellen_html": z["zellen_html"]} for z in daten["zeilen"]],
+        "ranking_html": daten["ranking_html"],
+        "leer": daten["leer"],
+        "n_spalten": daten["n_spalten"],
+        "ts": daten["ts"],
+    }, headers=SECURITY_HEADERS)
 
 
 def _ergebnis(zaehler):
