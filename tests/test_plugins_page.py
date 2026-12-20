@@ -1,12 +1,14 @@
 """Tests für die Marketplace-Seite /classroom/plugins (Admin-Installation, Lehrer-Status).
 
-Netzzugriffe werden über Monkeypatch auf classroom_core.plugins ersetzt; durch
-OM_PLUGIN_ALLOW_PRIVATE=1 entfällt auch die DNS-Auflösung in der URL-Prüfung.
+Netzzugriffe werden über Monkeypatch auf classroom_core.plugins ersetzt; die
+DNS-Auflösung in der URL-Prüfung wird über socket.getaddrinfo auf eine öffentliche
+Test-IP gefakt (plugin.example.org löst real nicht auf).
 """
 
 from contextlib import contextmanager
 
 import os
+import socket
 
 import pytest
 from fastapi.testclient import TestClient
@@ -36,7 +38,10 @@ def umgebung(tmp_path, monkeypatch):
     monkeypatch.setenv("CODE_PEPPER", "test-pepper")
     monkeypatch.setenv("TEACHER_PASSWORD_HASH", "test-hash")
     monkeypatch.setenv("PUBLISH_KEY", "test-key")
-    monkeypatch.setenv("OM_PLUGIN_ALLOW_PRIVATE", "1")  # keine DNS-Auflösung in Tests
+    monkeypatch.setenv("OM_PLUGIN_ALLOW_PRIVATE", "1")  # Loopback für Entwicklungstests
+    # DNS faken: Alle Test-Hosts lösen auf eine öffentliche Adresse auf.
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, *a, **kw: [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))])
     settings = Settings.from_env()
     instances.provision(settings, tmp_path / "initial", split=False)
     monkeypatch.setenv("OM_DATA_DIR", str(tmp_path / "initial" / "classroom"))
