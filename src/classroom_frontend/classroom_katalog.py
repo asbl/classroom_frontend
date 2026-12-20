@@ -394,6 +394,43 @@ def _neu_auftrag_form(lehrer_id: int, karten: str) -> str:
       </form>"""
 
 
+def _material_links(webroot, filters):
+    """Freigegebene Lesefassungen für Lehrkräfte, getrennt von bewertbaren Übungen."""
+    groups = []
+    for path in sorted(Path(webroot).glob("klasse-*/manifest.json")):
+        klasse = path.parent.name
+        if not KLASSE_RE.fullmatch(klasse) or (filters.get("klasse") and filters["klasse"] != klasse):
+            continue
+        manifest = load_manifest(webroot, klasse) or {}
+        links = {}
+        for hour in manifest.get("stunden", []):
+            if filters.get("thema") and filters["thema"] != hour.get("thema"):
+                continue
+            for item in hour.get("material", []):
+                if item.get("kind") not in ("presentation", "qmd") or not item.get("url"):
+                    continue
+                if any(filters.get(key) and filters[key] != item.get(key) for key in ("subject", "subtopic")):
+                    continue
+                title = item.get("titel") or item["name"]
+                if filters.get("q", "").strip().casefold() not in title.casefold():
+                    continue
+                url = item["url"]
+                parsed = urlsplit(url)
+                external = parsed.scheme in ("http", "https") and bool(parsed.netloc)
+                if (parsed.scheme or parsed.netloc) and not external:
+                    continue
+                if not external and (url.startswith("/") or ".." in parsed.path.split("/")):
+                    continue
+                href = url if external else f"/{klasse}/{url}"
+                action = "Präsentieren" if item["kind"] == "presentation" else "Lesen"
+                links[url] = f'<li><a href="{html.escape(href)}">{html.escape(title)} · {action}</a></li>'
+        if links:
+            groups.append(f"<h3>Klasse {int(klasse[-2:])}</h3><ul>{''.join(links.values())}</ul>")
+    if not groups:
+        return ""
+    return "<details><summary>Folien und Dokumente</summary>" + "".join(groups) + "</details>"
+
+
 def katalog_page(request: Request, app) -> HTMLResponse:
     """Vorschau für Gäste, integrierte Auswahl und eigene Aufträge für Lehrkräfte."""
     user = _cr_user(request, app)
@@ -406,6 +443,7 @@ def katalog_page(request: Request, app) -> HTMLResponse:
         request.state.lehrer_id = account["id"]
     filter_html, karten = _auswahl(request, app, checkbox=eingeloggt)
     if eingeloggt:
+        karten = _material_links(app.state.settings.webroot, request.query_params) + karten
         auftraege = list_auftraege(app.state.db, account["id"])
         # kompakte Umschaltung statt dominanter Tab-Leiste; Aufträge siehe Anker #auftraege
         body = ("<nav class='seitenwechsel' aria-label='Ansicht'><a href='#katalog'>Übungskatalog</a>"
