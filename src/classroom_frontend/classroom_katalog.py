@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from classroom_core.manifest import stunden_aliasse, stunden_id
+from classroom_core.catalog import webroot_reader
 from classroom_core.stats import load_manifest
 from classroom_core.classroom_basis import (
     ClassroomError,
@@ -54,7 +55,8 @@ def _app_titel(manifest: dict) -> dict:
     return titel
 
 
-# Datei-Cache nach (mtime, size): Publish/Tests schreiben ein Manifest neu, dann greift der neue Stand.
+# Datei-Cache des App-Katalogs nach (mtime, size). Klassenmanifeste liest ausschließlich der
+# Inhaltskatalog von classroom_core (load_manifest / webroot_reader, ADR 0001).
 _json_cache: dict[str, tuple] = {}
 
 
@@ -73,11 +75,6 @@ def _gelesen(path: Path):
         return None
     _json_cache[str(path)] = (key, data)
     return data
-
-
-def _manifest_gelesen(webroot: str, klasse: str):
-    data = _gelesen(Path(webroot) / klasse / "manifest.json")
-    return data if isinstance(data, dict) and data.get("schema") == 1 else None
 
 
 def _appkatalog(webroot: str) -> dict:
@@ -121,7 +118,7 @@ def positionen_aus_text(webroot: str, text: str) -> list[dict]:
         titel = teile[3] if len(teile) > 3 else ""
         if not KLASSE_RE.fullmatch(klasse):
             raise ClassroomError(400, f"Unbekannte Klasse: {klasse!r}")
-        manifest = _manifest_gelesen(webroot, klasse)
+        manifest = load_manifest(webroot, klasse)
         if not manifest:
             raise ClassroomError(400, f"Kein veröffentlichtes Manifest für {klasse}.")
         treffer = None
@@ -186,9 +183,8 @@ def katalog(webroot: str, apps=None) -> list[dict]:
     if apps is None:
         apps = _appkatalog(webroot)
     out = []
-    for mp in sorted(Path(webroot).glob("klasse-*/manifest.json")):
-        klasse = mp.parent.name
-        manifest = _manifest_gelesen(webroot, klasse)
+    for klasse in webroot_reader(webroot).scopes():
+        manifest = load_manifest(webroot, klasse)
         if not manifest:
             continue
         themen = {}
@@ -429,8 +425,7 @@ def _neu_auftrag_form(lehrer_id: int) -> str:
 def _material_links(webroot, filters):
     """Freigegebene Lesefassungen für Lehrkräfte, getrennt von bewertbaren Übungen."""
     groups = []
-    for path in sorted(Path(webroot).glob("klasse-*/manifest.json")):
-        klasse = path.parent.name
+    for klasse in webroot_reader(webroot).scopes():
         if not KLASSE_RE.fullmatch(klasse) or (filters.get("klasse") and filters["klasse"] != klasse):
             continue
         manifest = load_manifest(webroot, klasse) or {}
