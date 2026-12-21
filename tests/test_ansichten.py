@@ -108,7 +108,7 @@ def _catalog(scope, title, *, kind="lesson"):
                                    "collections": collections, "items": items})
 
 
-def _publish(tmp_path, settings, catalog):
+def _publish(tmp_path, settings, catalog, files=None):
     store = ReleaseStore(settings.release_root)
     state = store.state(catalog.scope)
     expected = state["current"] or "-"
@@ -118,9 +118,12 @@ def _publish(tmp_path, settings, catalog):
         "schema": "classroom.release/1",
         "scope": catalog.scope,
         "catalog": json.loads(catalog.model_dump_json(by_alias=True)),
-        "artifacts": {},
+        "artifacts": {path: {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
+                      for path, data in (files or {}).items()},
     }
     with zipfile.ZipFile(archive, "w") as output:
+        for path, data in (files or {}).items():
+            output.writestr("files/" + path, data)
         output.writestr("release.json", json.dumps(raw))
     return store.publish(catalog.scope, archive, expected=expected)["release_id"]
 
@@ -389,6 +392,8 @@ def test_material_zeitstrahl_entwurf_und_veroeffentlichung(classroom):
                       "Fördermaterial", "Vertiefung", "Folien", "Online üben", "Brüche ordnen", "3 Übungen",
                       '<details class="nr-zeile">', 'Nr. 2 ★★: Teile', 'Weitere Übungen'):
             assert label in page
+        assert page.count('class="stufenzahl stufe-1"') == 2
+        assert page.count('class="stufenzahl stufe-2"') == 1
         for marker in ("GEHEIM", "intern", "<script", "<img", "/classroom/login", "classroom-katalog.css"):
             assert marker not in page
 
@@ -426,3 +431,115 @@ def test_veraltete_formulare_werden_abgewiesen(classroom):
         link = _publish_view(client, "material", ident)
         assert client.post(detail + "/zurueckziehen", data={"revision": before}).status_code == 409
         assert "Neu" in client.get(link).text
+
+
+def test_release_katalog_auftrag_und_moodle(classroom, monkeypatch):
+    from classroom_core.catalog import from_manifest_v1, normalize_paths_for_release
+    from classroom_core.classroom_basis import get_auftrag
+    from classroom_frontend.classroom_api import lti_auftrag_aus_custom
+
+    root = classroom / "webroot"
+    monkeypatch.setenv("OM_WEBROOT", str(root))
+    monkeypatch.setenv("OM_CATALOG_RELEASE_CLASSES", "klasse-05, klasse-12")
+    settings = Settings.from_env()
+
+    def manifest(scope, name):
+        return {"schema": 1, "klasse": scope, "stunden": [{
+            "datum": "2026-12-01", "id": "stunde-1", "thema": "Zahlen",
+            "uebungen": [{"set": name, "titel_alt": name, "url": f"/{scope}/apps/test.html?modus={name}"}],
+        }]}
+
+    for klasse in ("klasse-05", "klasse-10", "klasse-12"):
+        (root / klasse).mkdir(parents=True)
+        (root / klasse / "manifest.json").write_text(json.dumps(manifest(klasse, "Alt" + klasse)))
+    scope = "klasse-05"
+    catalog = normalize_paths_for_release(from_manifest_v1(manifest(scope, "Releasekarte"), scope))
+    files = {"klasse-05/apps/test.html": b"test"}
+    _publish(classroom, settings, catalog, files)
+    app = create_app()
+    with TestClient(app, base_url="https://classroom.example.org") as client:
+        page = client.get("/classroom").text
+        assert "Releasekarte" in page and "Altklasse-10" in page
+        assert "Altklasse-05" not in page and "Altklasse-12" not in page
+        _login(client)
+        pos = "klasse-05|stunde-1|Releasekarte"
+        assert pos in client.get("/classroom").text
+        path = "/classroom/auftraege"
+        assert client.post(path, data={"titel": "Alt", "pos": "klasse-05|stunde-1|Altklasse-05"}).status_code == 400
+        response = client.post(path, data={"titel": "Neu", "pos": pos})
+        assert response.status_code == 200
+        aid = int(re.search(r"/classroom/auftraege/(\d+)", response.text)[1])
+        db = app.state.db
+        gespeichert = get_auftrag(db, aid)["positionen"]
+        assert gespeichert[0]["url"] == "/klasse-05/apps/test.html?modus=Releasekarte"
+        moodle = lti_auftrag_aus_custom(db, settings, {"classroom_pos": json.dumps([pos])},
+                                        {"iss": "https://moodle.example.org", "deployment": "d", "context": "c"})
+        assert moodle["positionen"] == gespeichert
+        raw = json.loads(catalog.model_dump_json(by_alias=True))
+        raw["collections"][0]["sections"][0]["hidden"] = True
+        _publish(classroom, settings, Catalog.model_validate(raw), files)
+        assert "Releasekarte" not in client.get("/classroom").text
+        assert client.post(path, data={"titel": "Gesperrt", "pos": pos}).status_code == 400
+        assert get_auftrag(db, aid)["positionen"] == gespeichert
+
+
+def test_vorschaubilder_nur_angemeldet_und_im_gewaehlten_release(classroom):
+    from classroom_core.catalog import from_manifest_v1, normalize_paths_for_release
+
+    settings = Settings.from_env()
+    scope = "klasse-05"
+    jpeg = b"\xff\xd8\xfftest\xff\xd9"
+    material = [{"name": name, "titel": name, "kind": kind, "thumb": name + ".jpg"}
+                for name, kind in (("Blatt", "worksheet"), ("Folie", "presentation"), ("Intern", "loesung"))]
+    manifest = {"schema": 1, "stunden": [{"datum": "2026-03-01", "material": material,
+                "uebungen": [{"gruppe": "Blatt", "titel": "Nr. 1", "set": "eins"}]}]}
+    catalog = normalize_paths_for_release(from_manifest_v1(manifest, scope))
+    files = {f"{scope}/{item['thumb']}": jpeg for item in material}
+    first = _publish(classroom, settings, catalog, files)
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        ident = _create(client, "material", scope)
+        detail = f"/classroom/ansichten/{ident}"
+        link = _publish_view(client, "material", ident)
+        page = client.get(detail + "/vorschau").text
+        urls = re.findall(r'<img [^>]*src="([^"]+)"', page)
+        assert len(urls) == 4 and len(set(urls)) == 2
+        assert 'class="thumb quer klein"' in page and ".jpg" not in page
+        assert "Intern" not in page and "<img" not in client.get(link).text
+        url = urls[0]
+        image = client.get(url)
+        assert image.content == jpeg and image.headers["content-type"] == "image/jpeg"
+        assert "no-store" in image.headers["cache-control"]
+        secret = hashlib.sha256(f"{first}/{scope}/Intern.jpg".encode()).hexdigest()
+        assert client.get(url.rsplit("/", 1)[0] + "/" + secret).status_code == 404
+        assert client.get(url.replace(f"/{ident}/", "/99999/")).status_code == 404
+        active = client.get("/classroom/ansichten/vorschau/klasse-05").text
+        active_url = re.search(r'<img [^>]*src="([^"]+)"', active)[1]
+        assert client.get(active_url).content == jpeg
+        db = client.app.state.db
+        db.execute("""INSERT INTO classroom_lehrer(username, passwort_hash, created, rolle)
+                      SELECT 'leser', passwort_hash, '2026-01-01', 'lehrer'
+                      FROM classroom_lehrer WHERE username='admin'""")
+        db.commit()
+        rights = {"username": "leser", "scope": scope, "permission": "read"}
+        with TestClient(create_app(), base_url="https://classroom.example.org") as other:
+            _login(other, "leser")
+            assert other.get(active_url).status_code == 404
+            assert client.post("/classroom/ansichten/rechte", data=rights, follow_redirects=False).status_code == 303
+            assert other.get(active_url).content == jpeg
+            assert other.get(url).status_code == 404
+            rights["permission"] = "none"
+            assert client.post("/classroom/ansichten/rechte", data=rights, follow_redirects=False).status_code == 303
+            assert other.get(active_url).status_code == 404
+        _publish(classroom, settings, _catalog(scope, "Neuer Stand"))
+        assert client.get(active_url).status_code == 404
+        assert client.get(url).content == jpeg
+        path = settings.release_root / scope / "releases" / first / "files" / scope / "Blatt.jpg"
+        path.write_bytes(jpeg.replace(b"test", b"fail"))
+        assert client.get(url).status_code == 404
+        path.unlink()
+        path.symlink_to(path.with_name("Folie.jpg"))
+        assert client.get(url).status_code == 404
+        client.cookies.clear()
+        assert client.get(urls[1], follow_redirects=False).status_code == 404
+        assert "/bild/" not in client.get(link).text

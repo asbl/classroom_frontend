@@ -1,6 +1,7 @@
-"""Zeitstrahl für freigegebene Anzeigetexte, ohne Lernkonto oder Dateizugriff."""
+"""Zeitstrahl für freigegebene Anzeigetexte, mit optionalen geschützten Vorschaubildern."""
 
 import re
+from collections import Counter
 from datetime import date
 from html import escape
 
@@ -20,67 +21,87 @@ def _date(value: str) -> str:
             f'<span>{_MONTHS[day.month - 1]}</span></time>')
 
 
-def _thumb(entry: dict) -> str:
+def _thumb(entry: dict, images: str) -> str:
     # Entspricht dem Fallback von thumbHtml im bisherigen Zeitstrahl.
     landscape = " quer" if entry.get("display") == "slides" else ""
+    if images and entry.get("thumbnail"):
+        src = escape(f'{images}/{entry["thumbnail"]}')
+        return (f'<img class="thumb{landscape} klein" src="{src}" alt="" '
+                'loading="lazy" decoding="async">')
     return f'<span class="thumb leer{landscape} klein" aria-hidden="true"></span>'
 
 
-def _documents(entries: list[dict], title: str, support: bool = False) -> str:
+def _documents(entries: list[dict], title: str, images: str, support: bool = False) -> str:
     if not entries:
         return ""
     style = " foerder" if support else ""
-    rows = "".join(f'<li class="bzeile">{_thumb(entry)}'
+    rows = "".join(f'<li class="bzeile">{_thumb(entry, images)}'
                    f'<span class="bzeile-titel">{escape(entry["title"])}</span></li>'
                    for entry in entries)
     return f'<h3 class="spalten-kopf{style}">{title}</h3><ul class="bzeilen{style}">{rows}</ul>'
 
 
-def _exercise_groups(entries: list[dict]) -> str:
-    groups = {}
+def _exercise_groups(entries: list[dict], sheets: list[dict], images: str) -> str:
+    # Wie im alten Zeitstrahl bestimmt die Blattreihenfolge die Übungsgruppen.
+    documents = {}
+    for sheet in sheets:
+        documents.setdefault(sheet["title"], sheet)
+    groups = {title: {} for title in documents}
+    groups[None] = {}
     for entry in entries:
         title = entry["title"]
-        number = re.match(r"^Nr\.\s*([0-9]+)\s*★{0,3}\s*[:–-]?\s*(.*)$", title)
+        number = re.match(r"^Nr\.\s*([0-9]+)\s*(★{0,3})\s*[:–-]?\s*(.*)$", title)
         key = (number[1], "") if number else ("", title)
-        group = groups.setdefault(entry.get("sheet"), {})
-        group.setdefault(key, []).append((title, number[2] if number else title))
+        level = max(1, len(number[2])) if number else 1
+        name = number[3] if number and number[3] else title
+        group = groups.get(entry.get("sheet"), groups[None])
+        group.setdefault(key, []).append((title, name, level))
 
     result = ['<h3 class="spalten-kopf">Online üben</h3>']
     for sheet, numbers in groups.items():
-        thumb = _thumb({}) if sheet else ""
+        if not numbers:
+            continue
+        thumb = _thumb(documents[sheet], images) if sheet else ""
         result.append(f'<div class="ue-gruppe"><p class="ue-gruppe-kopf">{thumb}'
                       f'{escape(sheet or "Weitere Übungen")}</p>')
         for (number, _), variants in numbers.items():
-            if len(variants) == 1:
-                result.append(f'<div class="bzeile">{escape(variants[0][0])}</div>')
-                continue
             label = f"Nr. {number}" if number else "•"
             name = escape(variants[0][1])
-            rows = "".join(f"<li>{escape(title)}</li>" for title, _ in variants)
+            rows = "".join(f"<li>{escape(title)}</li>" for title, _, _ in variants)
+            levels = Counter(level for _, _, level in variants)
+            dots = "".join(f'<span class="stufenzahl stufe-{level}" role="img" '
+                           f'aria-label="Stufe {level}, Anzahl {count}">{count}</span>'
+                           for level, count in sorted(levels.items()))
             result.append(f'<details class="nr-zeile"><summary><span class="nr-titel"><b>{label}</b>'
-                          f'<span class="nr-name">{name}</span></span></summary><ul>{rows}</ul></details>')
+                          f'<span class="nr-name">{name}</span></span>'
+                          f'<span class="nr-stand"><span class="punkte">{dots}</span></span>'
+                          f'</summary><ul>{rows}</ul></details>')
         result.append("</div>")
     return "".join(result)
 
 
-def _lesson(lesson: dict) -> str:
+def _lesson(lesson: dict, images: str) -> str:
     groups = {"sheets": [], "slides": [], "support": [], "exercises": []}
+    documents = []
     for section in lesson["sections"]:
         for entry in section["entries"]:
             groups[entry.get("display", "sheets")].append(entry)
+            if entry.get("display", "sheets") in ("sheets", "support") and entry["kind"] != "support":
+                documents.append(entry)
     sheets, support, slides = groups["sheets"], groups["support"], groups["slides"]
     exercises = groups["exercises"]
-    left = _documents(sheets, "Blätter") + _documents(support, "Fördermaterial", True)
+    left = _documents(sheets, "Blätter", images) + _documents(support, "Fördermaterial", images, True)
     if slides:
         left += '<p class="ausserdem">' + " · ".join(escape(e["title"]) for e in slides) + "</p>"
     right = count = ""
     if exercises:
         label = "1 Übung" if len(exercises) == 1 else f"{len(exercises)} Übungen"
-        count = f'<span class="zeile-stand"><span class="stand offen">{label}</span></span>'
-        right = _exercise_groups(exercises)
+        count = ('<span class="zeile-stand"><span class="balken" aria-hidden="true"></span>'
+                 f'<span class="stand offen">{label}</span></span>')
+        right = _exercise_groups(exercises, documents, images)
     columns = "".join(f'<div class="spalte">{content}</div>' for content in (left, right) if content)
     single = "" if left and right else " eine"
-    thumbs = "".join(_thumb(e) for e in (sheets + support + slides)[:4])
+    thumbs = "".join(_thumb(e, images) for e in (documents + slides)[:4])
     topic = lesson.get("topic")
     subtitle = (f'<span class="stunde-thema">{escape(topic)}</span>'
                 if topic and topic != lesson["title"] else "")
@@ -90,9 +111,9 @@ def _lesson(lesson: dict) -> str:
               f'<div class="zeile-inhalt"><div class="spalten{single}">{columns}</div></div></details>')
 
 
-def material_page(name: str, outline: list[dict]) -> HTMLResponse:
+def material_page(name: str, outline: list[dict], *, images: str = "") -> HTMLResponse:
     lessons = sorted(outline, key=lambda lesson: lesson.get("date", ""), reverse=True)
-    timeline = ('<div class="zeilen">' + "".join(map(_lesson, lessons)) + "</div>" if lessons else
+    timeline = ('<div class="zeilen">' + "".join(_lesson(lesson, images) for lesson in lessons) + "</div>" if lessons else
                 '<div class="karte leer"><h2>Noch keine Stunden</h2>'
                 '<p>Sobald deine Lehrkraft etwas freigibt, steht es hier.</p></div>')
     title = escape(name)

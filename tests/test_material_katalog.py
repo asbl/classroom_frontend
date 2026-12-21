@@ -24,3 +24,15 @@ def test_material_nur_fuer_angemeldete_lehrkraft(tmp_path, monkeypatch):
     assert "Meine Ansichten" not in page and "Meine Kurse" not in page
     request.query_params["klasse"] = "klasse-06"
     assert b"folien/test.html" not in catalog.katalog_page(request, app).body
+
+
+def test_klassenquelle_fuer_karten_material_und_auftraege(tmp_path):
+    stunde = dict(id="std-1", datum="2026-12-01",
+                  uebungen=[dict(set="eins", url="/klasse-05/apps/m5_mal.html", titel_alt="Mal")],
+                  material=[dict(kind="presentation", titel="Start", url="start.html")])
+    reader = SimpleNamespace(scopes=lambda: ["klasse-05"], manifest_v1=lambda scope: dict(stunden=[stunde]))
+    assert catalog.katalog(tmp_path) == []
+    assert catalog.katalog(tmp_path, reader=reader)[0]["stunden"][0]["uebungen"][0]["titel"] == "Mal"
+    assert "start.html" in catalog._material_links(tmp_path, {}, reader=reader)
+    position = catalog.positionen_aus_text(tmp_path, "klasse-05|2026-12-01|eins", reader=reader)
+    assert position[0]["stunde"] == "std-1"

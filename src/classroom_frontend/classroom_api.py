@@ -32,6 +32,7 @@ from classroom_core.classroom_basis import (
     token_ablauf,
     upsert_pseudonym,
 )
+from classroom_core.catalog import classroom_reader
 from .classroom_katalog import (
     position_url,
     positionen_aus_text,
@@ -203,7 +204,7 @@ def lti_auftrag_aus_custom(db: sqlite3.Connection, settings: Settings, custom: d
     if (not isinstance(pos_werte, list) or not pos_werte
             or any(not isinstance(p, str) for p in pos_werte) or len(pos_werte) > MAX_POSITIONEN):
         raise ClassroomError(400, "classroom_pos fehlt oder ist ungültig")
-    positionen = positionen_aus_text(settings.webroot, "\n".join(pos_werte))
+    positionen = positionen_aus_text(settings.webroot, "\n".join(pos_werte), reader=classroom_reader(settings))
     iss = str((lti_kontext or {}).get("iss") or "")
     dep = str((lti_kontext or {}).get("deployment") or "")
     ctx = str((lti_kontext or {}).get("context") or "")

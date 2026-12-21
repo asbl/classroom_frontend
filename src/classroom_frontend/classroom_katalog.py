@@ -8,8 +8,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from classroom_core.manifest import stunden_aliasse, stunden_id
-from classroom_core.catalog import webroot_reader
-from classroom_core.stats import load_manifest
+from classroom_core.catalog import CatalogReader, classroom_reader, webroot_reader
 from classroom_core.classroom_basis import (
     ClassroomError,
     DEFAULT_EXPIRES_DAYS,
@@ -19,6 +18,7 @@ from classroom_core.classroom_basis import (
     MAX_TITEL,
     asset_version,
     list_auftraege,
+    position_url,
 )
 from .classroom_konten import (
     _cr_page,
@@ -57,7 +57,7 @@ def _app_titel(manifest: dict) -> dict:
 
 
 # Datei-Cache des App-Katalogs nach (mtime, size). Klassenmanifeste liest ausschließlich der
-# Inhaltskatalog von classroom_core (load_manifest / webroot_reader, ADR 0001).
+# Inhaltskatalog von classroom_core (CatalogReader, ADR 0001).
 _json_cache: dict[str, tuple] = {}
 
 
@@ -98,9 +98,11 @@ def _app_position(karten, teile):
     raise ClassroomError(400, "Diese App, dieser Modus oder diese Stufe ist nicht verfügbar.")
 
 
-def positionen_aus_text(webroot: str, text: str) -> list[dict]:
+def positionen_aus_text(webroot: str, text: str, *, reader: CatalogReader | None = None) -> list[dict]:
     """`app | Datei | Modus | Stufe` oder `Klasse | Stunde | Set | Titel(optional)`.
     Die URL stammt ausschließlich aus dem jeweils veröffentlichten Katalog."""
+    if reader is None:
+        reader = webroot_reader(webroot)
     out = []
     karten = None
     for zeile in (text or "").splitlines():
@@ -119,7 +121,7 @@ def positionen_aus_text(webroot: str, text: str) -> list[dict]:
         titel = teile[3] if len(teile) > 3 else ""
         if not KLASSE_RE.fullmatch(klasse):
             raise ClassroomError(400, f"Unbekannte Klasse: {klasse!r}")
-        manifest = load_manifest(webroot, klasse)
+        manifest = reader.manifest_v1(klasse)
         if not manifest:
             raise ClassroomError(400, f"Kein veröffentlichtes Manifest für {klasse}.")
         treffer = None
@@ -146,17 +148,6 @@ def positionen_aus_text(webroot: str, text: str) -> list[dict]:
     return out
 
 
-def position_url(pos: dict) -> str:
-    from urllib.parse import parse_qsl, urlencode, urlsplit
-    u = pos["url"].lstrip("/")
-    if not u.startswith(pos["klasse"] + "/"):
-        u = f"{pos['klasse']}/{u}"
-    url = urlsplit("/" + u)
-    params = [(key, value) for key, value in parse_qsl(url.query, keep_blank_values=True)
-              if key not in {"set", "stunde"}]
-    return url._replace(query=urlencode(params)).geturl()
-
-
 def _katalog_thema(stunde: dict, uebung: dict) -> str:
     alternativ = (uebung.get("thema_alt") or "").strip() or (uebung.get("app_thema") or "").strip()
     if alternativ:
@@ -179,13 +170,15 @@ def _abgedeckt(karte, klasse, url):
     return False
 
 
-def katalog(webroot: str, apps=None) -> list[dict]:
+def katalog(webroot: str, apps=None, *, reader: CatalogReader | None = None) -> list[dict]:
     """Öffentliche Karten nach Fachthema, ohne Unterrichts- oder Materialdaten."""
     if apps is None:
         apps = _appkatalog(webroot)
     out = []
-    for klasse in webroot_reader(webroot).scopes():
-        manifest = load_manifest(webroot, klasse)
+    if reader is None:
+        reader = webroot_reader(webroot)
+    for klasse in reader.scopes():
+        manifest = reader.manifest_v1(klasse)
         if not manifest:
             continue
         themen = {}
@@ -265,10 +258,12 @@ def _app_karte(karte, mode, checkbox):
     return "".join(teile) + "</details>"
 
 
-def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hidden=""):
+def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hidden="", *, reader=None):
     root = app.state.settings.webroot
     apps = _appkatalog(root)
-    kat = katalog(root, apps)
+    if reader is None:
+        reader = classroom_reader(app.state.settings)
+    kat = katalog(root, apps, reader=reader)
     klasse_f = (request.query_params.get("klasse") or "").strip()
     thema_f = (request.query_params.get("thema") or "").strip()
     suche_raw = (request.query_params.get("q") or "").strip()
@@ -432,13 +427,15 @@ def _neu_auftrag_form(lehrer_id: int) -> str:
       </details>"""
 
 
-def _material_links(webroot, filters):
+def _material_links(webroot, filters, *, reader: CatalogReader | None = None):
     """Freigegebene Lesefassungen für Lehrkräfte, getrennt von bewertbaren Übungen."""
     groups = []
-    for klasse in webroot_reader(webroot).scopes():
+    if reader is None:
+        reader = webroot_reader(webroot)
+    for klasse in reader.scopes():
         if not KLASSE_RE.fullmatch(klasse) or (filters.get("klasse") and filters["klasse"] != klasse):
             continue
-        manifest = load_manifest(webroot, klasse) or {}
+        manifest = reader.manifest_v1(klasse) or {}
         links = {}
         for hour in manifest.get("stunden", []):
             if filters.get("thema") and filters["thema"] != hour.get("thema"):
@@ -479,9 +476,10 @@ def katalog_page(request: Request, app) -> HTMLResponse:
         return RedirectResponse("/classroom/login", status_code=303)
     if eingeloggt:
         request.state.lehrer_id = account["id"]
-    filter_html, karten = _auswahl(request, app, checkbox=eingeloggt)
+    reader = classroom_reader(app.state.settings)
+    filter_html, karten = _auswahl(request, app, checkbox=eingeloggt, reader=reader)
     if eingeloggt:
-        karten = _material_links(app.state.settings.webroot, request.query_params) + karten
+        karten = _material_links(app.state.settings.webroot, request.query_params, reader=reader) + karten
         auftraege = list_auftraege(app.state.db, account["id"])
         # kompakte Umschaltung statt dominanter Tab-Leiste; Aufträge siehe Anker #auftraege
         # Filter nur in der Seitenleiste rechts, dazu das eingeklappte Neu-Auftrag-Panel

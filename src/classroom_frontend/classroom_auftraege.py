@@ -20,6 +20,7 @@ from classroom_core.classroom_basis import (
     get_auftrag,
     rotate_code,
 )
+from classroom_core.catalog import classroom_reader
 from .classroom_katalog import (
     positionen_aus_text,
 )
@@ -54,7 +55,8 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
     try:
         if not titel:
             raise ClassroomError(400, "Titel fehlt.")
-        positionen = positionen_aus_text(app.state.settings.webroot, "\n".join(str(v) for v in pos_werte))
+        positionen = positionen_aus_text(settings.webroot, "\n".join(str(v) for v in pos_werte),
+                                         reader=classroom_reader(settings))
         auftrag, code = create_auftrag(db, settings, lehrer_id=request.state.lehrer_id, titel=titel, modus=modus,
                                        positionen=positionen, expires=expires_aus_tagen(str(form.get("tage") or "")))
     except ClassroomError as e:

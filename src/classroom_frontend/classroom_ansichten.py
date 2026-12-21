@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from classroom_core.catalog.release import ReleaseConflictError, ReleaseError
 from classroom_core.classroom_basis import list_auftraege
-from classroom_core.view_releases import select_release
+from classroom_core.view_releases import preview_image, select_release
 from classroom_core.view_store import (
     MAX_VIEW_NAME,
     ClassroomView,
@@ -183,13 +183,13 @@ async def _preview(request, app, kind, scope):
     if not permitted(app.state.db, request.state.lehrer_id, kind, scope, "read"):
         return HTMLResponse("Nicht gefunden.", status_code=404)
     try:
-        _, outline, _ = await run_in_threadpool(select_release, app.state.settings.release_root, scope, kind)
+        _, outline, _ = await run_in_threadpool(select_release, app.state.settings.release_root, scope, kind, preview=True)
     except ReleaseError as error:
         return _release_fehler(request, app, kind, error)
     if not permitted(app.state.db, request.state.lehrer_id, kind, scope, "read"):
         return HTMLResponse("Nicht gefunden.", status_code=404)
     if kind == "material":
-        return material_page("Vorschau", outline)
+        return material_page("Vorschau", outline, images=f"/classroom/ansichten/vorschau/{scope}/bild")
     return HTMLResponse(_cr_page("Vorschau", seitenwechsel(kind) + _outline_html(outline), request, app))
 
 
@@ -276,7 +276,8 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
     basis = texte["basis"]
     try:
         current, outline, versions = await run_in_threadpool(
-            select_release, app.state.settings.release_root, view.scope, kind, view.release_id, history=not preview)
+            select_release, app.state.settings.release_root, view.scope, kind, view.release_id,
+            history=not preview, preview=preview)
     except ReleaseError as error:
         return _release_fehler(request, app, kind, error)
     latest, denied = _owned(request, app, kind, view_id)
@@ -285,7 +286,7 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
     if latest != view:
         return RedirectResponse(f"{basis}/{view_id}", status_code=303)
     if preview:
-        return material_page(view.name, outline)
+        return material_page(view.name, outline, images=f"{basis}/{view.id}/vorschau/bild")
     can_manage = permitted(app.state.db, view.owner_id, kind, view.scope, "manage")
     can_publish = permitted(app.state.db, view.owner_id, kind, view.scope, "publish")
     revision = f"<input type='hidden' name='revision' value='{view.revision}'>"
@@ -405,6 +406,34 @@ async def ansicht_public(request: Request, app, kind: str, public_id: str) -> Re
     return HTMLResponse(_cr_page(view.name, body, request, app), headers={"Cache-Control": "no-store"})
 
 
+async def _image(request, app, token, *, view_id=None, scope=None):
+    missing = Response(status_code=404, headers={"Cache-Control": "no-store"})
+    if _produktfehler(app) or _cr_require(request, app):
+        return missing
+    db, owner = app.state.db, request.state.lehrer_id
+    view = None
+    if view_id is not None:
+        view = get_view(db, view_id, kind="material", owner_id=owner)
+        if view is None:
+            return missing
+        scope = view.scope
+    if not permitted(db, owner, "material", scope, "read"):
+        return missing
+    try:
+        data = await run_in_threadpool(preview_image, app.state.settings.release_root, scope,
+                                       view.release_id if view else None, token)
+    except (OSError, ReleaseError):
+        return missing
+    if not permitted(db, owner, "material", scope, "read"):
+        return missing
+    if view and get_view(db, view_id, kind="material", owner_id=owner) != view:
+        return missing
+    return Response(data, media_type="image/jpeg", headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin", "Content-Security-Policy": "default-src 'none'; sandbox",
+    })
+
+
 def register_ansichten(app, kind: str) -> None:
     """Registriert Verwaltung und öffentliche Vorschau für eine View-Art."""
     texte = _texte(kind)
@@ -431,6 +460,14 @@ def register_ansichten(app, kind: str) -> None:
         return await ansicht_detail(request, app, kind, view_id)
 
     if kind == "material":
+        @app.get(f"{basis}/vorschau/{{scope}}/bild/{{token}}")
+        async def _scope_image(request: Request, scope: str, token: str):
+            return await _image(request, app, token, scope=scope)
+
+        @app.get(f"{basis}/{{view_id}}/vorschau/bild/{{token}}")
+        async def _view_image(request: Request, view_id: int, token: str):
+            return await _image(request, app, token, view_id=view_id)
+
         @app.get(f"{basis}/{{view_id}}/vorschau")
         async def _timeline(request: Request, view_id: int):
             return await ansicht_detail(request, app, kind, view_id, preview=True)
