@@ -650,6 +650,63 @@ def test_editor_automatik_bei_wechsel_auf_kurs_beenden(classroom):
         assert "Grundlagen" in client.get(link).text
 
 
+def test_lerngruppen_schreibweisen_und_geschuetztes_vorschaubild(classroom):
+    from classroom_core.catalog.manifest_v1 import from_manifest_v1, normalize_paths_for_release
+    from classroom_core.codes import create_code
+    from classroom_core.view_learning import group_matches
+
+    assert group_matches("05C", "5c")
+    assert group_matches("10C", "10c")
+    assert group_matches("Q1", "q1-info")
+    assert group_matches("", "beliebig")
+    assert not group_matches("Q1-Info", "Q1")
+    assert not group_matches("5A", "5B")
+
+    settings = Settings.from_env()
+    scope = "klasse-05"
+    pdf = b"%PDF-1.6 Test"
+    jpeg = b"\xff\xd8\xfftest\xff\xd9"
+    lesson = {"id": "eins", "titel": "Stunde", "lerngruppe": "05C", "material": [
+        {"name": "blatt", "titel": "Blatt", "pdf": "blatt.pdf", "thumb": "blatt.jpg",
+         "kind": "worksheet"}],
+        "uebungen": [{"titel": "Üben", "set": "teilen", "url": "/klasse-05/apps/test.html?modus=test"}]}
+    files = {scope + "/blatt.pdf": pdf, scope + "/blatt.jpg": jpeg,
+             scope + "/apps/test.html": b"<!doctype html><title>Test</title>"}
+    catalog = normalize_paths_for_release(from_manifest_v1({"schema": 1, "stunden": [lesson]}, scope))
+    release = _publish(classroom, settings, catalog, files)
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        ident = _create(client, "material", scope)
+        path = f"/classroom/ansichten/{ident}"
+        link = _publish_view(client, "material", ident)
+        base = link + "/lernen"
+        db = client.app.state.db
+
+        def access(group):
+            code = create_code(db, klasse=scope, lerngruppe=group, kind="klasse",
+                               pepper=settings.code_pepper, expires="2099-12-31")
+            return {"X-Code": code}
+
+        auth, other = access("5c"), access("5B")
+        form = dict(release=release, subject="", topic="", subtopic="", category="", year="",
+                    order="newest", learning="yes")
+        assert _submit(client, path + "/bearbeiten", form).status_code == 200
+        data = client.get(base, headers=auth).json()
+        assert data["html"].count("data-pdf") == 1
+        assert data["html"].count("data-app") == 1
+        bild = re.search('data-bild="([a-f0-9]+)"', data["html"])[1]
+        pdf_token = re.search('data-pdf="([a-f0-9]+)"', data["html"])[1]
+        app_token = re.search('data-app="([a-f0-9]+)"', data["html"])[1]
+        assert client.post(base + "/bild/" + bild, headers=auth).content == jpeg
+        assert client.post(base + "/pdf/" + pdf_token, headers=auth).content == pdf
+        assert client.post(base + "/app/" + app_token, data={"code": auth["X-Code"]}).status_code == 200
+
+        other_data = client.get(base, headers=other).json()
+        assert "data-bild" not in other_data["html"] and "data-pdf" not in other_data["html"]
+        assert client.post(base + "/bild/" + bild, headers=other).status_code == 404
+        assert client.post(base + "/pdf/" + pdf_token, headers=other).status_code == 404
+
+
 def test_lernzugang_nur_fuer_freigegebene_einsaetze(classroom):
     from classroom_core.catalog.manifest_v1 import from_manifest_v1, normalize_paths_for_release
     from classroom_core.codes import create_code, verify_code
