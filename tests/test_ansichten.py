@@ -861,3 +861,128 @@ def test_materialdomain_ungueltige_bindung(classroom, monkeypatch, binding):
     monkeypatch.setenv("OM_MATERIAL_VIEWS", binding)
     with pytest.raises(ValueError):
         create_app()
+
+
+def test_lernansicht_materialfunktionen_und_schreibzugriffe(classroom):
+    from classroom_core import klasse as regeln
+    from classroom_core.catalog.manifest_v1 import from_manifest_v1, normalize_paths_for_release
+    from classroom_core.codes import create_code
+
+    settings = Settings.from_env()
+    scope = "klasse-05"
+    unit = "unterricht/mathematik/klasse-05/grundrechenarten/klausur-2-25-26"
+    manifest = {"schema": 1, "stunden": [
+        {"id": "neu", "datum": "2026-12-10", "titel": "Neue Stunde", "lerngruppe": "05C",
+         "material": [{"name": "neu.qmd", "titel": "Neues Blatt", "pdf": "neu.pdf"}]},
+        {"id": "klausur", "datum": "2026-12-09", "einheit": unit,
+         "titel": "Vorbereitung Klassenarbeit", "lerngruppe": "05C", "material": [
+             {"name": "selbstdiagnose.qmd", "titel": "Selbsteinschätzung", "pdf": "sd.pdf", "kind": "worksheet",
+              "diagnose": [{"nr": "1", "text": "Teilen", "tipp": "Erst zerlegen."},
+                           {"nr": "2", "text": "Malnehmen"}]},
+             {"name": "selbstdiagnose_loesungen.qmd", "titel": "Lösung SD", "pdf": "sd-loesung.pdf",
+              "kind": "loesung", "zu": "selbstdiagnose.qmd"},
+             {"name": "blatt.qmd", "titel": "Übungsblatt", "pdf": "blatt.pdf", "kind": "worksheet"},
+             {"name": "blatt_loesung.qmd", "titel": "Lösung Blatt", "pdf": "blatt-loesung.pdf",
+              "kind": "loesung", "zu": "blatt.qmd"}],
+         "uebungen": [{"set": "teilen", "titel": "Nr. 1 ★ Teilen", "gruppe": "Übungsblatt",
+                       "url": "/klasse-05/apps/test.html?profil=F&beispiel=1&modus=test"}]},
+    ]}
+    files = {f"{scope}/{name}.pdf": b"%PDF-1.6 " + name.encode()
+             for name in ("neu", "sd", "sd-loesung", "blatt", "blatt-loesung")}
+    files[scope + "/apps/test.html"] = b"<!doctype html><title>Test</title>"
+    catalog = normalize_paths_for_release(from_manifest_v1(manifest, scope))
+    release = _publish(classroom, settings, catalog, files)
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        ident = _create(client, "material", scope)
+        path = f"/classroom/ansichten/{ident}"
+        link = _publish_view(client, "material", ident)
+        base = link + "/lernen"
+        db = client.app.state.db
+        regeln.hervorhebung_speichern(db, scope, {f"2026-12-09|{unit}": ("klausur", "")})
+
+        def access(group="5c", kind="einzeln"):
+            code = create_code(db, klasse=scope, lerngruppe=group, kind=kind,
+                               pepper=settings.code_pepper, expires="2099-12-31")
+            return {"X-Code": code}
+
+        auth, shared, other = access(), access(kind="klasse"), access("5B")
+        form = dict(release=release, subject="", topic="", subtopic="", category="", year="",
+                    order="newest", learning="yes")
+        assert _submit(client, path + "/bearbeiten", form).status_code == 200
+        data = client.get(base, headers=auth).json()
+        html = data["html"]
+        assert html.index("Vorbereitung Klassenarbeit") < html.index("Neue Stunde")
+        assert "Klausurvorbereitung" in html and 'id="leicht"' in html
+        assert "profil=F" in html and "beispiel=1" in html
+        assert html.count("data-diagnose-form") == 1
+        assert html.count('data-diag="') == 4
+        assert html.count("data-fb-auf") == 3
+        assert html.count('class="link loesung"') == 2
+        assert "selbstdiagnose.qmd" not in html
+        assert "selbstdiagnose.qmd" not in client.get(link).text
+        assert "selbstdiagnose.qmd" not in client.get(path + "/bearbeiten").text
+
+        solution_tokens = re.findall(r'class="link loesung" data-pdf="([a-f0-9]+)"', html)
+        assert len(solution_tokens) == 2
+        downloaded = {}
+        for token in solution_tokens:
+            response = client.post(base + "/pdf/" + token, headers=auth)
+            assert response.status_code == 200
+            downloaded[token] = response.content
+            assert client.post(base + "/pdf/" + token, headers=other).status_code == 404
+        locked_token = next(token for token, content in downloaded.items()
+                            if content == files[scope + "/blatt-loesung.pdf"])
+        free_token = next(token for token in solution_tokens if token != locked_token)
+
+        feedback_token = next(token for token, key in data["feedback"].items()
+                              if key.endswith("|selbstdiagnose.qmd"))
+        assert client.post(base + "/feedback/" + feedback_token, headers=auth,
+                           json={"wert": "vielleicht"}).status_code == 400
+        assert client.post(base + "/feedback/" + feedback_token, headers=auth, json={
+            "wert": "hilfreich", "text": "  Gut  ", "material": "falsch", "stunde": "neu",
+            "geraet": "abcdefgh12345678"}).status_code == 200
+        stunde, raw = db.execute("SELECT stunde, data FROM events WHERE type='feedback'").fetchone()
+        event = json.loads(raw)
+        assert stunde == "klausur"
+        assert event == {"material": "selbstdiagnose.qmd", "titel": "Selbsteinschätzung",
+                         "wert": "hilfreich", "text": "Gut"}
+        assert client.post(base + "/feedback/" + feedback_token, headers=other,
+                           json={"wert": "hilfreich"}).status_code == 404
+
+        diagnose_token, meta = next(iter(data["diagnoses"].items()))
+        assert meta["key"] == "klasse-05|klausur|selbstdiagnose.qmd"
+        assert client.post(base + "/diagnose/" + diagnose_token, headers=auth,
+                           json={"werte": {"3": "ok"}, "vorher": {}}).status_code == 400
+        response = client.post(base + "/diagnose/" + diagnose_token, headers=auth,
+                               json={"werte": {"1": "ok", "2": "ueben"}, "vorher": {}})
+        assert response.status_code == 200 and response.json()["value"] == {"1": "ok", "2": "ueben"}
+        saved = json.loads(db.execute("SELECT value FROM user_storage WHERE key='diagnose'").fetchone()[0])
+        assert saved[meta["key"]] == {"1": "ok", "2": "ueben"} and saved["_bogenweise"] is True
+        assert client.post(base + "/diagnose/" + diagnose_token, headers=auth,
+                           json={"werte": {"1": "ok"}, "vorher": {}}).status_code == 409
+        reloaded = client.get(base, headers=auth).json()
+        assert reloaded["diagnoses"][diagnose_token]["value"] == {"1": "ok", "2": "ueben"}
+
+        shared_data = client.get(base, headers=shared).json()
+        shared_token = next(iter(shared_data["diagnoses"]))
+        assert client.post(base + "/diagnose/" + shared_token, headers=shared,
+                           json={"werte": {"1": "ueben"}, "geraet": "abcdefgh12345678"}).status_code == 200
+        stunde, raw = db.execute("SELECT stunde, data FROM events WHERE type='diagnose'").fetchone()
+        assert stunde == "klausur"
+        assert json.loads(raw) == {"bogen": "selbstdiagnose.qmd", "werte": {"1": "ueben"},
+                                   "geraet": "abcdefgh12345678"}
+        assert db.execute("SELECT COUNT(*) FROM user_storage").fetchone()[0] == 1
+
+        regeln.freigabe_speichern(db, scope, {"2026-12-09|blatt_loesung.qmd": "gesperrt"})
+        locked = client.get(base, headers=auth).json()["html"]
+        assert "Lösung kommt später" in locked and locked_token not in locked
+        assert client.post(base + "/pdf/" + locked_token, headers=auth).status_code == 404
+        assert client.post(base + "/pdf/" + free_token, headers=auth).status_code == 200
+
+        assert _submit(client, path + "/bearbeiten", {**form, "manual": "yes"}).status_code == 200
+        for operation, token in (("pdf", free_token), ("feedback", feedback_token),
+                                 ("diagnose", diagnose_token)):
+            payload = {"werte": {}, "vorher": {"1": "ok", "2": "ueben"}} if operation == "diagnose" else {
+                "wert": "hilfreich"} if operation == "feedback" else None
+            assert client.post(f"{base}/{operation}/{token}", headers=auth, json=payload).status_code == 404

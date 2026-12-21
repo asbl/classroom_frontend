@@ -1,8 +1,12 @@
 #zugang.karte, #lernen { margin-block: 1rem; padding: 1rem; }
-#zugang.karte input, #app button:not(.eingabe button) { font: inherit; border-radius: .6rem; padding: .6rem .8rem; }
+#zugang.karte input, #app button:not(.eingabe button) { font: inherit; }
 #zugang.karte input { max-width: 100%; width: 10em; border: 1px solid #949ba4; }
-#app button:not(.eingabe button) { cursor: pointer; border: 0; background: #184a66; color: white; }
+#app button:not(.eingabe button) { cursor: pointer; }
+#zugang.karte button, #abmelden, #zurueck {
+  border: 0; border-radius: .6rem; padding: .6rem .8rem; background: #184a66; color: white;
+}
 #app button:not(.eingabe button):is([data-app], [data-pdf]) {
+  border: 0; border-radius: .6rem; padding: .6rem .8rem;
   background: #edf5fa; color: #144569; text-align: left; overflow-wrap: anywhere;
 }
 #app button:not(.eingabe button):hover { text-decoration: underline; }

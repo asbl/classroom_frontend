@@ -1,5 +1,3 @@
-"""Zeitstrahl für freigegebene Anzeigetexte, mit optionalen geschützten Vorschaubildern."""
-
 import re
 from collections import Counter
 from datetime import date
@@ -46,14 +44,78 @@ def _title(entry):
     return f'<button type="button" data-pdf="{token}">{title} · PDF</button>'
 
 
+def _solutions(entry):
+    result = []
+    for solution in entry.get("solutions", ()):
+        action = solution.get("action")
+        if action:
+            result.append(f'<button type="button" class="link loesung" data-pdf="{action["token"]}">Lösung</button>')
+        elif solution.get("lock"):
+            lock = solution["lock"]
+            text = "Lösung kommt später"
+            if lock.get("modus") == "ab_due" and lock.get("ab"):
+                text = f'Lösung nach der Abgabe ({escape(str(lock["ab"])[:10])})'
+            result.append(f'<span class="loesung-spaeter">{text}</span>')
+    return "".join(result)
+
+
+def _feedback(entry):
+    if not entry.get("feedback"):
+        return ""
+    token = entry["feedback"]["token"]
+    return (f'<span class="fb"><button type="button" class="fb-knopf" data-fb-auf="{token}" '
+            'aria-expanded="false">Feedback</button><span class="fb-panel" hidden>'
+            f'<span class="fb-waehlen"><button type="button" class="fb-wert" data-fb-wert-zu="{token}" '
+            'data-wert="hilfreich" aria-pressed="false">Hilfreich</button>'
+            f'<button type="button" class="fb-wert" data-fb-wert-zu="{token}" data-wert="nicht-hilfreich" '
+            'aria-pressed="false">Nicht hilfreich</button></span>'
+            f'<textarea class="fb-text" data-fb-text="{token}" maxlength="280" rows="2" '
+            'placeholder="Kommentar (optional)"></textarea>'
+            f'<button type="button" class="fb-senden" data-fb-senden="{token}">Senden</button>'
+            '</span></span>')
+
+
+def _document_row(entry, images):
+    extra = _solutions(entry) + _feedback(entry)
+    links = f'<span class="bzeile-links">{extra}</span>' if extra else ""
+    return (f'<li class="bzeile">{_thumb(entry, images)}'
+            f'<span class="bzeile-titel">{_title(entry)}</span>{links}</li>')
+
+
 def _documents(entries: list[dict], title: str, images: str, support: bool = False) -> str:
     if not entries:
         return ""
     style = " foerder" if support else ""
-    rows = "".join(f'<li class="bzeile">{_thumb(entry, images)}'
-                   f'<span class="bzeile-titel">{_title(entry)}</span></li>'
-                   for entry in entries)
+    rows = "".join(_document_row(entry, images) for entry in entries)
     return f'<h3 class="spalten-kopf{style}">{title}</h3><ul class="bzeilen{style}">{rows}</ul>'
+
+
+def _diagnose(entry):
+    meta = entry["diagnose"]
+    token = meta["token"]
+    value = meta.get("value") or {}
+    rows = []
+    for item in meta["items"]:
+        nr = escape(item["nr"])
+        buttons = []
+        for worth, label in (("ok", "Kann ich"), ("ueben", "Übe ich")):
+            pressed = "true" if value.get(item["nr"]) == worth else "false"
+            buttons.append(f'<button type="button" class="wahl {worth}" data-diag="{token}" '
+                           f'data-nr="{nr}" data-wert="{worth}" aria-pressed="{pressed}">{label}</button>')
+        tipp = f'<p class="ziel-tipp">{escape(item["tipp"])}</p>' if item.get("tipp") else ""
+        rows.append(f'<li class="diag-zeile"><span class="diag-nr">{nr}</span>'
+                    f'<span class="diag-text">{escape(item["text"])}{tipp}</span>'
+                    f'<span class="diag-wahl">{"".join(buttons)}</span></li>')
+    answered = sum(1 for item in meta["items"] if value.get(item["nr"]) in ("ok", "ueben"))
+    total = len(meta["items"])
+    open_attributes = " open" if answered < total else ""
+    return (f'<section class="diagnose" data-diagnose-form="{token}"><h3 class="blatt-titel">'
+            f'{escape(entry["title"])}</h3><p class="diag-ergebnis" role="status">{answered} von {total} '
+            f'eingeschätzt · {total - answered} offen</p><details class="diag-eingabe"{open_attributes}>'
+            '<summary>Ergebnisse eintragen</summary><p class="diag-hilfe">Ich kann …</p>'
+            f'<ol class="diag-liste">{"".join(rows)}</ol>'
+            f'<button type="button" class="speichern" data-diag-speichern="{token}">Speichern</button>'
+            '</details></section>')
 
 
 def _exercise_groups(entries: list[dict], sheets: list[dict], images: str) -> str:
@@ -98,8 +160,10 @@ def _exercise_groups(entries: list[dict], sheets: list[dict], images: str) -> st
 def _lesson(lesson: dict, images: str) -> str:
     groups = {"sheets": [], "slides": [], "support": [], "exercises": []}
     documents = []
+    everything = []
     for section in lesson["sections"]:
         for entry in section["entries"]:
+            everything.append(entry)
             groups[entry.get("display", "sheets")].append(entry)
             if entry.get("display", "sheets") in ("sheets", "support") and entry["kind"] != "support":
                 documents.append(entry)
@@ -116,20 +180,48 @@ def _lesson(lesson: dict, images: str) -> str:
         right = _exercise_groups(exercises, documents, images)
     columns = "".join(f'<div class="spalte">{content}</div>' for content in (left, right) if content)
     single = "" if left and right else " eine"
+    diagnoses = "".join(_diagnose(entry) for entry in everything if entry.get("diagnose"))
+    content = (f'<div class="zeile-inhalt">{diagnoses}'
+               f'<div class="spalten{single}">{columns}</div></div>')
     thumbs = "".join(_thumb(e, images) for e in (documents + slides)[:4])
     topic = lesson.get("topic")
     subtitle = (f'<span class="stunde-thema">{escape(topic)}</span>'
                 if topic and topic != lesson["title"] else "")
+    highlight = lesson.get("highlight")
+    if highlight:
+        return (f'<section class="hervor"><p class="kicker">{escape(highlight.get("text") or "Wichtig")}</p>'
+                f'<div class="hervor-kopf">{_date(lesson.get("date", ""))}<div>'
+                f'<h2 class="stunde-titel">{escape(lesson["title"])}</h2>{subtitle}</div></div>{content}</section>')
     return ('<details class="zeile"><summary>' + _date(lesson.get("date", ""))
             + f'<span class="zeile-text"><span class="stunde-titel">{escape(lesson["title"])}</span>'
               f'{subtitle}</span><span class="zeile-bilder">{thumbs}</span>{count}</summary>'
-              f'<div class="zeile-inhalt"><div class="spalten{single}">{columns}</div></div></details>')
+              f'{content}</details>')
+
+
+def _light_switch(lessons):
+    for lesson in lessons:
+        for section in lesson["sections"]:
+            for entry in section["entries"]:
+                if entry.get("action", {}).get("progress"):
+                    return ('<div class="anleitung"><label class="leicht" for="leicht">'
+                            '<input type="checkbox" id="leicht" checked><span>Leicht üben</span></label></div>')
+    return ""
 
 
 def timeline_html(lessons, images=""):
-    return ('<div class="zeilen">' + "".join(_lesson(lesson, images) for lesson in lessons) + "</div>" if lessons else
-                '<div class="karte leer"><h2>Noch keine Stunden</h2>'
+    if not lessons:
+        return ('<div class="karte leer"><h2>Noch keine Stunden</h2>'
                 '<p>Sobald deine Lehrkraft etwas freigibt, steht es hier.</p></div>')
+    highlighted = [lesson for lesson in lessons if lesson.get("highlight")]
+    rest = [lesson for lesson in lessons if not lesson.get("highlight")]
+    heading = ""
+    if highlighted and rest:
+        oldest = min(lesson.get("date", "") for lesson in highlighted)
+        title = ("Frühere Stunden" if all(lesson.get("date", "") <= oldest for lesson in rest)
+                 else "Weitere Stunden")
+        heading = f'<h2 class="liste-titel">{title}</h2>'
+    return (_light_switch(lessons) + "".join(_lesson(lesson, images) for lesson in highlighted) + heading
+            + '<div class="zeilen">' + "".join(_lesson(lesson, images) for lesson in rest) + "</div>")
 
 
 def material_page(name: str, outline: list[dict], *, images: str = "", learning=False, portal=False) -> HTMLResponse:

@@ -53,7 +53,7 @@ def inspect_copy(settings):
             for code_scope, group in groups:
                 if scope != code_scope:
                     continue
-                outline = learning_content(settings.release_root, view, group)
+                outline = learning_content(settings.release_root, view, group, db=db)
                 if not any("action" in entry for lesson in outline for entry in entries(lesson)):
                     report["groups_without_material"] += 1
     return report

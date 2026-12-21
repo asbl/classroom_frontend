@@ -8,8 +8,8 @@ from fastapi.responses import JSONResponse, Response
 
 from classroom_core.catalog.release import ReleaseError
 from classroom_core.codes import verify_code
-from classroom_core.userstorage import save_view_result, view_done
-from classroom_core.view_learning import learning_content
+from classroom_core.userstorage import DiagnoseError, save_view_result, view_done
+from classroom_core.view_learning import LearningInputError, complete_learning_action, learning_content
 from classroom_core.view_rules import entries
 from classroom_core.view_store import public_view
 
@@ -37,15 +37,20 @@ def _error(status):
 def _overview(outline, db, who, name):
     individual = who["kind"] == "einzeln"
     done = view_done(db, who["id"]) if individual else {}
-    exercises = {}
+    exercises, diagnoses, feedback = {}, {}, {}
     for lesson in outline:
         for entry in entries(lesson):
             action = entry.get("action")
             if action and action["progress"]:
                 key = action["progress"]
                 exercises[action["token"]] = {"key": key, "result": done.get(key)}
+            if entry.get("diagnose"):
+                meta = entry["diagnose"]
+                diagnoses[meta["token"]] = {key: meta[key] for key in ("key", "aliases", "value", "erst")}
+            if entry.get("feedback"):
+                feedback[entry["feedback"]["token"]] = f'{lesson["event"]}|{entry["name"]}'
     return JSONResponse({"name": name, "html": timeline_html(outline), "individual": individual,
-                         "exercises": exercises}, headers=_HEADERS)
+                         "exercises": exercises, "diagnoses": diagnoses, "feedback": feedback}, headers=_HEADERS)
 
 
 def register_learning_view(app):
@@ -62,25 +67,26 @@ async def learn_material(app, request, public_id, operation="", token="", *, bin
         return _error(404)
     if request.method == "GET":
         operation, token = "", None
-    elif operation not in ("app", "pdf", "stand", "bild"):
+    elif operation not in ("app", "pdf", "stand", "bild", "diagnose", "feedback"):
         return _error(404)
     settings, db = app.state.settings, app.state.db
     code = request.headers.get("X-Code", "")
-    result = None
+    payload, result = None, None
     if operation == "app":
         code = (await request.form()).get("code")
-    elif operation == "stand":
+    elif operation in ("stand", "diagnose", "feedback"):
         try:
             payload = await request.json()
         except ValueError:
             return _error(400)
         if not isinstance(payload, dict):
             return _error(400)
-        result = {k: payload.get(k) for k in ("stars", "correct", "total")}
-        if (not all(type(v) is int for v in result.values()) or not 0 <= result["stars"] <= 3
-                or not 0 <= result["correct"] <= result["total"] <= 10000 or not result["total"]):
-            return _error(400)
-        result["ts"] = int(time.time())
+        if operation == "stand":
+            result = {k: payload.get(k) for k in ("stars", "correct", "total")}
+            if (not all(type(v) is int for v in result.values()) or not 0 <= result["stars"] <= 3
+                    or not 0 <= result["correct"] <= result["total"] <= 10000 or not result["total"]):
+                return _error(400)
+            result["ts"] = int(time.time())
     who = verify_code(db, code, settings.code_pepper) if isinstance(code, str) else None
     if bindings is not None:
         public_id = bindings.get(who["klasse"]) if who else None
@@ -93,12 +99,21 @@ async def learn_material(app, request, public_id, operation="", token="", *, bin
         return _error(403)
     try:
         content = await run_in_threadpool(learning_content, settings.release_root, view,
-                                          who["lerngruppe"], token, operation)
+                                          who["lerngruppe"], token, operation,
+                                          db=db, who=who, payload=payload)
+    except LearningInputError:
+        return _error(400)
     except (ReleaseError, OSError):
         return _error(404)
     if (public_view(db, "material", public_id) != view
             or verify_code(db, code, settings.code_pepper) != who):
         return _error(403)
+    if operation in ("diagnose", "feedback"):
+        try:
+            result = complete_learning_action(db, who, operation, content)
+        except DiagnoseError as error:
+            return _error(error.status)
+        return JSONResponse(result, headers=_HEADERS)
     if operation == "bild":
         return Response(content, media_type="image/jpeg", headers=_HEADERS)
     if operation == "pdf":
