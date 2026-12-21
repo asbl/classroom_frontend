@@ -48,4 +48,3 @@ def deep_link_page(request: Request, app: FastAPI, *, dl: str, issuer: str, ziel
             f"<link rel='stylesheet' href='/classroom-katalog.css?v={_v}'></head>"
             f"<body><main class='wrap'>{body}</main></body></html>")
     return HTMLResponse(page, headers=headers)
-
