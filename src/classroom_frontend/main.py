@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from classroom_core import security
 from classroom_core.config import Settings
 from classroom_core.lti import register_lti
+from classroom_core.plugin_adapters.statistics import statistics_response
 from classroom_core.routes import register_learning_routes
 from classroom_core.runtime import learning_lifespan
 from . import classroom
@@ -65,9 +66,9 @@ def create_app():
     async def statistik(request: Request):
         if not _token_ok(request, settings):
             return JSONResponse({'detail': 'nicht angemeldet'}, status_code=401)
-        return JSONResponse({'instance': {'product': settings.product, 'base_url': settings.base_url},
-                             'exported': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-                             **classroom_export(app.state.db)}, headers={'Cache-Control': 'no-store'})
+        return statistics_response({'instance': {'product': settings.product, 'base_url': settings.base_url},
+                                    'exported': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+                                    **classroom_export(app.state.db)})
 
     material_classes = register_domain(app)
     root = Path(settings.webroot).resolve(strict=True)

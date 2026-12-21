@@ -27,6 +27,8 @@ from classroom_core import plugins as core
 from classroom_core.plugins import PluginFehler
 
 from .classroom_konten import _cr_page, _cr_require, _cr_user, _lehrer
+from .plugin_adapters.dungeonmaster import karten_status as _karten_status
+from .plugin_adapters.dungeonmaster import karten_tabelle as _karten_tabelle
 
 
 def _admin(app, request) -> bool:
@@ -35,12 +37,11 @@ def _admin(app, request) -> bool:
 
 
 def _status_text(status) -> str:
-    """Generische Status-Anzeige: Name/Version, Karten-Zählung falls vorhanden,
-    dazu plugin-eigene Zusatzfelder (skalare Werte und flache Dicts/Listen)."""
+    """Generische Status-Anzeige mit fachlichen Ergänzungen aus Adaptern."""
     teile = [f"{html.escape(status.name)} {html.escape(status.version)}"]
-    if status.cards:
-        k = status.cards
-        teile.append(f"Karten: {k.started} gestartet, {k.finished} fertig von {k.total}")
+    karten = _karten_status(status)
+    if karten:
+        teile.append(karten)
     for schluessel, wert in (status.model_extra or {}).items():
         if isinstance(wert, (str, int, float, bool)):
             teile.append(f"{html.escape(str(schluessel))}: {html.escape(str(wert))}")
@@ -169,25 +170,6 @@ async def plugins_page(request: Request, app, meldung: str = "", fehler: str = "
               f"<h2>Installierte Plugins</h2>{tabelle}{admin_teil}")
     return HTMLResponse(_cr_page("Plugins", inhalt, request, app),
                         headers={"Cache-Control": "no-store"})
-
-
-def _karten_tabelle(karten: list[core.Kartenstand]) -> str:
-    if not karten:
-        return "<p>Noch keine Karten vorhanden.</p>"
-    offen = sum(k.stand == "noch nicht gestartet" for k in karten)
-    fertig = sum(k.fertig for k in karten)
-    aktiv = len(karten) - offen - fertig
-    zeilen = []
-    for nummer, karte in enumerate(karten, 1):
-        hp = "–" if karte.stand == "noch nicht gestartet" else f"{karte.hp} / {karte.hp_max}"
-        zeilen.append(f"<tr><th scope='row'>{nummer}</th><td>{html.escape(karte.gruppe)}</td>"
-                      f"<td>{html.escape(karte.stand)}</td><td>{hp}</td></tr>")
-    return (f"<p><strong>{len(karten)} Karten</strong> · {offen} noch nicht gestartet · "
-            f"{aktiv} im Spiel · {fertig} fertig</p>"
-            "<table><caption>Karten in Druckreihenfolge</caption>"
-            "<thead><tr><th scope='col'>Karte</th><th scope='col'>Gruppe</th>"
-            "<th scope='col'>Fortschritt</th><th scope='col'>Trefferpunkte</th></tr></thead>"
-            "<tbody>" + "".join(zeilen) + "</tbody></table>")
 
 
 async def karten_page(request: Request, app, plugin_id: str) -> HTMLResponse:
