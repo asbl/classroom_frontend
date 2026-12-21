@@ -191,7 +191,8 @@ def _lesson(lesson: dict, images: str) -> str:
     if highlight:
         return (f'<section class="hervor"><p class="kicker">{escape(highlight.get("text") or "Wichtig")}</p>'
                 f'<div class="hervor-kopf">{_date(lesson.get("date", ""))}<div>'
-                f'<h2 class="stunde-titel">{escape(lesson["title"])}</h2>{subtitle}</div></div>{content}</section>')
+                f'<h2 class="stunde-titel">{escape(lesson["title"])}</h2>{subtitle}</div>'
+                f'<span class="zeile-bilder">{thumbs}</span>{count}</div>{content}</section>')
     return ('<details class="zeile"><summary>' + _date(lesson.get("date", ""))
             + f'<span class="zeile-text"><span class="stunde-titel">{escape(lesson["title"])}</span>'
               f'{subtitle}</span><span class="zeile-bilder">{thumbs}</span>{count}</summary>'

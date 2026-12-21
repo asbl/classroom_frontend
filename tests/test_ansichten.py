@@ -876,8 +876,8 @@ def test_lernansicht_materialfunktionen_und_schreibzugriffe(classroom):
          "material": [{"name": "neu.qmd", "titel": "Neues Blatt", "pdf": "neu.pdf"}]},
         {"id": "klausur", "datum": "2026-12-09", "einheit": unit,
          "titel": "Vorbereitung Klassenarbeit", "lerngruppe": "05C", "material": [
-             {"name": "selbstdiagnose.qmd", "titel": "Selbsteinschätzung", "pdf": "sd.pdf", "kind": "worksheet",
-              "diagnose": [{"nr": "1", "text": "Teilen", "tipp": "Erst zerlegen."},
+             {"name": "selbstdiagnose.qmd", "titel": "Selbsteinschätzung", "pdf": "sd.pdf", "thumb": "sd.jpg",
+              "kind": "worksheet", "diagnose": [{"nr": "1", "text": "Teilen", "tipp": "Erst zerlegen."},
                            {"nr": "2", "text": "Malnehmen"}]},
              {"name": "selbstdiagnose_loesungen.qmd", "titel": "Lösung SD", "pdf": "sd-loesung.pdf",
               "kind": "loesung", "zu": "selbstdiagnose.qmd"},
@@ -890,6 +890,7 @@ def test_lernansicht_materialfunktionen_und_schreibzugriffe(classroom):
     files = {f"{scope}/{name}.pdf": b"%PDF-1.6 " + name.encode()
              for name in ("neu", "sd", "sd-loesung", "blatt", "blatt-loesung")}
     files[scope + "/apps/test.html"] = b"<!doctype html><title>Test</title>"
+    files[scope + "/sd.jpg"] = b"\xff\xd8\xfftest\xff\xd9"
     catalog = normalize_paths_for_release(from_manifest_v1(manifest, scope))
     release = _publish(classroom, settings, catalog, files)
     with TestClient(create_app(), base_url="https://classroom.example.org") as client:
@@ -914,6 +915,7 @@ def test_lernansicht_materialfunktionen_und_schreibzugriffe(classroom):
         html = data["html"]
         assert html.index("Vorbereitung Klassenarbeit") < html.index("Neue Stunde")
         assert "Klausurvorbereitung" in html and 'id="leicht"' in html
+        assert re.search(r'<div class="hervor-kopf">.*data-bild.*</div><div class="zeile-inhalt">', html, re.S)
         assert "profil=F" in html and "beispiel=1" in html
         assert html.count("data-diagnose-form") == 1
         assert html.count('data-diag="') == 4
