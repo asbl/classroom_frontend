@@ -9,6 +9,11 @@
   const hinweis = document.getElementById('korb-hinweis');
   const korb = document.getElementById('korb');
   const felder = ['titel', 'modus', 'tage'];
+  const symbole = {
+    hoch: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    runter: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    entfernen: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4 4 8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
+  };
   let liste = [];
   try {
     if (fertig) return sessionStorage.removeItem(key);
@@ -30,11 +35,13 @@
   }
   function anzeigen() {
     korb.replaceChildren();
-    hinweis.textContent = `Übungskorb (${liste.length}) · bleibt beim Filtern in diesem Tab erhalten.`;
+    hinweis.textContent = liste.length
+      ? `${liste.length} ${liste.length === 1 ? 'Übung' : 'Übungen'} ausgewählt`
+      : 'Übungen links auswählen.';
     const link = document.querySelector('.korb-link');
     if (link) link.textContent = `Zum Auftrag (${liste.length})`;
     const anzahl = document.getElementById('korb-anzahl');
-    if (anzahl) anzahl.textContent = liste.length ? `(${liste.length})` : '';
+    if (anzahl) anzahl.textContent = liste.length ? String(liste.length) : '';
     const details = document.getElementById('auswahl');
     if (details && liste.length) details.open = true;   // Korb gefüllt -> Panel aufklappen
     const submit = form.querySelector('button[type=submit]');
@@ -42,19 +49,29 @@
     for (const box of auswahl) box.checked = liste.some(item => item.wert === box.value);
     liste.forEach(({ wert, titel }, index) => {
       const zeile = document.createElement('li');
-      zeile.textContent = titel + ' ';
+      const nummer = Object.assign(document.createElement('span'), {
+        className: 'korb-nummer', textContent: String(index + 1)
+      });
+      const titelElement = Object.assign(document.createElement('span'), {
+        className: 'korb-titel', textContent: titel, title: titel
+      });
+      const aktionen = Object.assign(document.createElement('span'), { className: 'korb-aktionen' });
+      zeile.append(nummer, titelElement, aktionen);
       zeile.append(Object.assign(document.createElement('input'), { type: 'hidden', name: 'pos', value: wert }));
-      for (const [label, delta] of [['Nach oben', -1], ['Nach unten', 1], ['Entfernen', 0]]) {
+      for (const [aktion, label, delta] of [['hoch', 'Nach oben', -1], ['runter', 'Nach unten', 1], ['entfernen', 'Entfernen', 0]]) {
         const ziel = index + delta;
         const knopf = Object.assign(document.createElement('button'), {
-          type: 'button', textContent: label, disabled: ziel < 0 || ziel >= liste.length
+          type: 'button', title: label, disabled: delta !== 0 && (ziel < 0 || ziel >= liste.length)
         });
+        knopf.setAttribute('aria-label', label);
+        knopf.dataset.aktion = aktion;
+        knopf.innerHTML = symbole[aktion];
         knopf.onclick = () => {
           const [item] = liste.splice(index, 1);
           if (delta) liste.splice(ziel, 0, item);
           anzeigen();
         };
-        zeile.append(knopf);
+        aktionen.append(knopf);
       }
       korb.append(zeile);
     });

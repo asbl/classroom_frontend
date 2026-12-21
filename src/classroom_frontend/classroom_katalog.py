@@ -371,11 +371,16 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
                 n += len(varianten)
         teile.append('</div></details>')
     # Filter bleiben auf derselben zusammengeführten Ansicht; im Erstellungsmodus (neu=1) mitnehmen.
+    filter_aktiv = any((klasse_f, thema_f, suche_raw, fach, teil))
+    zuruecksetzen = (f"<a class='filter-reset' href='{html.escape(filter_action)}'>Zurücksetzen</a>"
+                     if filter_aktiv else "")
+    mengenlabel = "Übung" if n == 1 else "Übungen"
     filter_html = (
         f"<form method='get' action='{html.escape(filter_action)}' class='filter'>"
         + ("<input type='hidden' name='neu' value='1'>" if checkbox and filter_action == "/classroom" else "")
         + extra_hidden
-        + f"<input name='q' aria-label='Suche' value='{html.escape(suche_raw)}' placeholder='Titel, Aufgabentyp oder Thema …'>{fachwahl}"
+        + f"<input name='q' aria-label='Übungen suchen' value='{html.escape(suche_raw)}' placeholder='Übungen suchen …'>"
+        + f"<div class='filter-felder'>{fachwahl}"
         "<select name='klasse' aria-label='Klasse'><option value=''>Alle Klassen</option>"
         + "".join(f"<option value='{html.escape(kl)}'{' selected' if kl == klasse_f else ''}>Klasse {html.escape(kl.removeprefix('klasse-').lstrip('0'))}</option>"
                   for kl in klassen)
@@ -383,8 +388,10 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
         "<select name='thema' aria-label='Thema'><option value=''>Alle Themen</option>"
         + "".join(f"<option{' selected' if t == thema_f else ''}>{html.escape(t)}</option>" for t in themen)
         + "</select>"
-        f"{teilwahl}<button type='submit'>Filtern</button>"
-        f"<a href='{html.escape(filter_action)}'>Zurücksetzen</a><span class='kmeta'>{n} Übungen</span>"
+        f"{teilwahl}</div>"
+        "<div class='filter-aktionen'><button type='submit'>Filtern</button>"
+        + zuruecksetzen
+        + f"<span class='kmeta filter-anzahl'>{n} {mengenlabel}</span></div>"
         + "</form>")
     return filter_html, "".join(teile) or "<p>Keine Treffer.</p>"
 
@@ -406,18 +413,20 @@ def _neu_auftrag_form(lehrer_id: int) -> str:
     # eingeklappt; klappt per JS auf, sobald der Korb Einträge hat oder #auswahl angesprungen wird
     return f"""
       <details id='auswahl'>
-        <summary>Neuer Auftrag <span class='kmeta' id='korb-anzahl'></span></summary>
+        <summary title='Auswahl und Eingaben bleiben beim Filtern in diesem Tab erhalten.'>Neuer Auftrag <span class='korb-badge' id='korb-anzahl'></span></summary>
         <form method='post' action='/classroom/auftraege' id='auftrag-form' data-korb='{lehrer_id}'>
-          <p id='korb-hinweis' role='status'>Ohne JavaScript zuerst filtern, dann Übungen wählen.</p>
-          <ol id='korb'></ol>
+          <p id='korb-hinweis' role='status'>Übungen links auswählen.</p>
+          <ol id='korb' aria-label='Ausgewählte Übungen'></ol>
           <label><span>Titel</span><input name='titel' maxlength='{MAX_TITEL}' required></label>
           <label><span>Modus</span><select name='modus'>
-            <option value='code'>Freies Üben · Code und Pseudonym</option>
-            <option value='lti'>Verbindliche Zuordnung · nur Moodle/LTI</option>
-            <option value='beide'>Gemischt · Code und Moodle/LTI</option></select></label>
-          <label><span>Löschfrist (Tage, max. {MAX_EXPIRES_DAYS})</span>
-            <input name='tage' inputmode='numeric' value='{DEFAULT_EXPIRES_DAYS}'></label>
-          <p><button type='submit'>Auftrag anlegen</button></p>
+            <option value='code'>Code + Pseudonym · frei</option>
+            <option value='lti'>Moodle/LTI · verbindlich</option>
+            <option value='beide'>Code + Moodle/LTI</option></select></label>
+          <label class='tage-feld'><span>Löschfrist</span>
+            <span class='tage-eingabe'><input name='tage' type='number' inputmode='numeric' min='1'
+              max='{MAX_EXPIRES_DAYS}' value='{DEFAULT_EXPIRES_DAYS}' title='1 bis {MAX_EXPIRES_DAYS} Tage'
+              aria-label='Löschfrist in Tagen'><span>Tage</span></span></label>
+          <button class='auftrag-submit' type='submit'>Auftrag anlegen</button>
         </form>
       </details>"""
 

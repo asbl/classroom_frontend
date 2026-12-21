@@ -36,12 +36,9 @@ h3 { margin: 1rem 0 0.4rem; font-size: 1rem; color: #374151; }
 .themenblock { margin: .55rem 0; border: 1px solid #cbd2d9; border-radius: .65rem; padding: .7rem;
   content-visibility: auto; contain-intrinsic-size: auto 14rem; }
 .themenblock > summary { cursor: pointer; font-weight: 650; padding: .4rem; }
-.filter select { max-width: 100%; }
-#korb button { margin: .2rem; }
 .karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.7rem; }
-.filter { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin: 0.6rem 0 1rem; }
-.filter select, .filter input { padding: 0.4rem 0.5rem; font: inherit; border: 1px solid #cbd2d9;
-  border-radius: 6px; background: #fff; }
+.filter select, .filter input { padding: .35rem .45rem; font: inherit; font-size: .85rem;
+  border: 1px solid #cbd2d9; border-radius: 6px; background: #fff; }
 .filter input { min-width: 0; }
 .wrap:has(.katalog-layout) { max-width: 88rem; }
 .seitenwechsel { display: flex; gap: 1.2rem; margin: 0 0 0.8rem; }
@@ -52,30 +49,60 @@ h3 { margin: 1rem 0 0.4rem; font-size: 1rem; color: #374151; }
   border-bottom: 2px solid #164b69; color: #164b69; font-weight: 650; }
 #auftraege:not(:target), #auftraege:target + #katalog, .korb-link { display: none; }
 #auftraege { overflow-x: auto; }
-form.filter { display: grid; grid-template-columns: 1fr; }
+form.filter { display: grid; grid-template-columns: 1fr; gap: .45rem; margin: 0; padding: .7rem;
+  border: 1px solid var(--linie); border-radius: .65rem; background: #fff; }
 form.filter input[name=q] { grid-column: 1 / -1; max-width: none; }
-form.filter select { min-width: 0; max-width: none; }
+form.filter select { min-width: 0; max-width: none; width: 100%; }
+.filter-felder { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+.filter-aktionen { display: flex; align-items: center; gap: .5rem; min-height: 1.9rem; }
+.filter-aktionen .filter-anzahl { margin-left: auto; white-space: nowrap; font-size: .75rem; }
+.filter-reset { color: #164b69; font-size: .8rem; text-decoration: none; }
+.filter-reset:hover { text-decoration: underline; }
 .katalog-layout { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1rem; align-items: start; }
-.seitenleiste { display: grid; gap: 1rem; position: sticky; top: 1rem; max-height: calc(100dvh - 2rem);
+.seitenleiste { display: grid; gap: .75rem; position: sticky; top: .75rem; max-height: calc(100dvh - 1.5rem);
   overflow: auto; align-content: start; }
-.seitenleiste .filter { margin: 0; }
-details#auswahl { border: 1px solid var(--linie); border-radius: .75rem; background: var(--panel); }
-details#auswahl > summary { cursor: pointer; font-weight: 650; padding: .8rem 1rem; }
+details#auswahl { border: 1px solid var(--linie); border-radius: .65rem; background: var(--panel); }
+details#auswahl > summary { cursor: pointer; font-weight: 650; padding: .65rem .75rem; font-size: .9rem; }
 details#auswahl[open] > summary { border-bottom: 1px solid var(--linie); }
-details#auswahl form { padding: 0 1rem 1rem; }
-#auswahl button:disabled { opacity: .5; cursor: default; }
-#korb { padding-left: 1.2rem; overflow-wrap: anywhere; }
-#korb button { padding: .25rem .4rem; font-size: .8rem; }
+details#auswahl form { padding: 0 .75rem .75rem; }
+#korb-anzahl { display: inline-block; min-width: 1.25rem; padding: .05rem .35rem; border-radius: 999px;
+  background: #dbe4ea; color: #164b69; text-align: center; font-size: .75rem; }
+#korb-anzahl:empty { display: none; }
+#korb-hinweis { margin: .6rem 0 .45rem; color: var(--muted); font-size: .8rem; }
+#korb { display: grid; gap: .3rem; list-style: none; margin: 0 0 .45rem; padding: 0; }
+#korb:empty { display: none; }
+#korb li { display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; gap: .3rem; align-items: start;
+  padding: .35rem .4rem; border: 1px solid var(--linie); border-radius: .45rem; background: #fff;
+  font-size: .8rem; font-weight: 400; line-height: 1.35; }
+.korb-nummer { color: var(--muted); font-variant-numeric: tabular-nums; }
+.korb-titel { overflow-wrap: anywhere; }
+.korb-aktionen { display: flex; gap: .15rem; }
+#auswahl button:disabled { opacity: .45; cursor: default; }
+#korb button { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem;
+  margin: 0; padding: .2rem; border: 1px solid transparent; border-radius: .3rem; background: transparent;
+  color: var(--muted); }
+#korb button svg { width: .95rem; height: .95rem; }
+#korb button:hover:not(:disabled) { border-color: var(--linie); background: var(--panel); color: #17191d; }
+#korb button[data-aktion=entfernen]:hover:not(:disabled) { color: #b91c1c; }
+#korb button:focus-visible { outline: 2px solid #164b69; outline-offset: 1px; }
+#auftrag-form label { display: block; margin: .45rem 0; font-size: .8rem; }
+#auftrag-form input, #auftrag-form select { max-width: none; margin-top: .2rem; padding: .35rem .45rem;
+  font-size: .875rem; }
+#auftrag-form .tage-feld { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+#auftrag-form .tage-eingabe { display: flex; align-items: center; gap: .35rem; color: var(--muted);
+  font-size: .8rem; font-weight: 400; }
+#auftrag-form .tage-eingabe input { width: 4.5rem; margin-top: 0; text-align: right; }
+#auftrag-form .auftrag-submit { width: 100%; margin: .35rem 0 0; padding: .45rem .7rem; font-size: .9rem; }
 @media (max-width: 52rem) {
   .katalog-layout { grid-template-columns: minmax(0, 1fr); }
   /* mobil steht die Seitenleiste (Filter) über den Karten, damit Filtern erreichbar bleibt */
   .seitenleiste { order: -1; position: static; max-height: none; overflow: visible; }
-  .seitenleiste .filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .korb-link { display: block; position: sticky; top: .25rem; z-index: 1; background: #164b69; color: white;
     padding: .6rem; border-radius: .5rem; text-align: center; }
+  #korb button { width: 2rem; height: 2rem; }
 }
-.filter button { border: 0; border-radius: 6px; padding: 0.4rem 0.9rem; background: #17191d;
-  color: #fff; font: inherit; cursor: pointer; }
+.filter button { border: 0; border-radius: 6px; padding: .35rem .65rem; background: #17191d;
+  color: #fff; font: inherit; font-size: .85rem; cursor: pointer; }
 .karte { display: grid; gap: 0.25rem; border: 1px solid var(--linie); border-radius: 10px;
   padding: 0.5rem; background: #fff; cursor: pointer; }
 .karte:hover { border-color: #9ca3af; }
