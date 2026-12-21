@@ -25,6 +25,7 @@ from .classroom_konten import (
     _cr_user,
     _lehrer,
 )
+from .classroom_ansichten import seitenwechsel
 
 
 # ---------------------------------------------------------------- Positionen aus Manifest
@@ -484,8 +485,8 @@ def katalog_page(request: Request, app) -> HTMLResponse:
         auftraege = list_auftraege(app.state.db, account["id"])
         # kompakte Umschaltung statt dominanter Tab-Leiste; Aufträge siehe Anker #auftraege
         # Filter nur in der Seitenleiste rechts, dazu das eingeklappte Neu-Auftrag-Panel
-        body = ("<nav class='seitenwechsel' aria-label='Ansicht'><a href='#katalog'>Übungskatalog</a>"
-                f"<a href='#auftraege'>Meine Aufträge ({len(auftraege)})</a></nav>"
+        body = (seitenwechsel(auftrag_count=len(auftraege), katalog=True,
+                             views=app.state.settings.product == "classroom")
                 + _meine_auftraege_html(auftraege)
                 + "<section id='katalog'><h1>Übungskatalog</h1>"
                 + "<a class='korb-link' href='#auswahl'>Zum Auftrag</a>"

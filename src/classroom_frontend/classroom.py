@@ -74,6 +74,7 @@ from .classroom_spiele import spiele_page, spiele_start
 from .classroom_plugins import plugins_page, installieren_post, entfernen_post, start_post, karten_page
 from .classroom_deeplink import deep_link_page  # classroom_core.lti ruft classroom.deep_link_page
 from .classroom_zugang import zugang_lehrkraft
+from .classroom_ansichten import register_ansichten
 
 
 def register_classroom(app) -> None:
@@ -228,3 +229,6 @@ def register_classroom(app) -> None:
     @app.post("/classroom/auftraege/{auftrag_id}/code-neu")
     async def _rotate(request: Request, auftrag_id: int):
         return await auftrag_rotate(request, app, auftrag_id)
+
+    register_ansichten(app, "material")
+    register_ansichten(app, "course")

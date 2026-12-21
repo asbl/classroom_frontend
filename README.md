@@ -14,6 +14,39 @@ Die Auftragslöschung entfernt auch Runden und Bewertungen. Für maschinelle Aus
 `TEACHER_API_TOKEN` setzen (ohne Token deaktiviert): `GET /lehrkraft/api/statistik`
 mit Bearer-Token liefert nur Aggregate, keine Namen, Kommentare oder Freitexttitel.
 
+## Meine Ansichten und Meine Kurse
+
+Bei `OM_PRODUCT=classroom` erscheinen „Meine Ansichten“ und „Meine Kurse“ neben „Meine Aufträge“.
+Admins vergeben unter „Freigaben verwalten“ je Benutzername, Bereich und Release-Scope ein Recht.
+Die Rechte bauen aufeinander auf.
+
+- **Lesen** erlaubt die Gliederungsvorschau des aktiven Releases und eigener vorhandener Views.
+- **Verwalten** erlaubt zusätzlich eigene Entwürfe, Umbenennen, Versionswahl, Rollback und Löschen.
+- **Veröffentlichen** erlaubt zusätzlich die anonyme Gliederung unter `/classroom/ansicht/<uuid>`
+  beziehungsweise `/classroom/kurs/<uuid>`.
+
+Admins können alle Scopes verwenden. Die Verwaltung einer View bleibt ihrem Eigentümer vorbehalten.
+Neue und aus Schema 8 übernommene Views sind Entwürfe. Bisherige numerische Links verfallen.
+Nach der Veröffentlichung werden Namens- und Versionswechsel direkt unter demselben Link sichtbar.
+Zurückziehen, Löschen oder Herabstufen des Veröffentlichungsrechts entwertet den Link.
+Eine erneute Veröffentlichung erzeugt eine neue UUID.
+
+Die Versionswahl gilt ausschließlich für die jeweilige View. Die öffentliche Gliederung enthält keine
+Datei-Downloads, Lösungen, verborgenen Kapitel oder Paketinhalte. Kurseditor, Lerngruppen,
+Lernstände und die Domainbindung sind nicht Teil dieses MVP.
+
+### Zeitstrahl für Material
+
+Über „Zeitstrahl-Vorschau“ öffnet die Lehrkraft auch private Entwürfe im Layout von Online-Material.
+Die öffentliche Ansicht verwendet denselben Renderer. Die Stunden stehen nach Datum absteigend
+und lassen sich ohne JavaScript aufklappen. Für Dokumente erscheinen die bisherigen Platzhalter
+für fehlende Vorschaubilder. Persönliche Fortschritte, Lerncodes und Dateizugriffe bleiben außen vor.
+
+Die CSS-Quelle liegt in `online-material/webroot/zeitstrahl.css`. Bei Änderungen mit benachbarten
+Checkouts `python3 src/classroom_frontend/zeitstrahl_css.py` ausführen und das erzeugte Paket-Asset mit aufnehmen.
+`python3 src/classroom_frontend/zeitstrahl_css.py --check` prüft die Übereinstimmung. Zur Laufzeit genügt das
+Frontend-Paket ohne Verbindung zur Material-Domain.
+
 ## Lokaler Start mit zwei benachbarten Checkouts
 
 ```sh
