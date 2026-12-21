@@ -1,0 +1,118 @@
+"""Codegeschütztes Lernen in einer veröffentlichten Materialansicht."""
+
+import time
+
+from fastapi import Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse, Response
+
+from classroom_core.catalog.release import ReleaseError
+from classroom_core.codes import verify_code
+from classroom_core.userstorage import save_view_result, view_done
+from classroom_core.view_learning import learning_content
+from classroom_core.view_rules import entries
+from classroom_core.view_store import public_view
+
+from .material_zeitstrahl import timeline_html
+
+_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+# Eigene Erweiterung für die vorhandenen Mathe- und Informatik-Engines.
+_BRIDGE = b"""<script>
+for (const engine of [window.LA, window.IA]) {
+  engine?.ext?.register({name: 'classroom-view', round({stars, correct, total}) {
+    parent.postMessage({type: 'classroom-round', stars, correct, total}, location.origin);
+  }});
+}
+</script>"""
+_SANDBOX = ("sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; "
+            "style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; "
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+
+
+def _error(status):
+    return Response("Zugang oder Material nicht verfügbar.", status_code=status,
+                    media_type="text/plain", headers=_HEADERS)
+
+
+def _overview(outline, db, who, name):
+    individual = who["kind"] == "einzeln"
+    done = view_done(db, who["id"]) if individual else {}
+    exercises = {}
+    for lesson in outline:
+        for entry in entries(lesson):
+            action = entry.get("action")
+            if action and action["progress"]:
+                key = action["progress"]
+                exercises[action["token"]] = {"key": key, "result": done.get(key)}
+    return JSONResponse({"name": name, "html": timeline_html(outline), "individual": individual,
+                         "exercises": exercises}, headers=_HEADERS)
+
+
+def register_learning_view(app):
+    base = "/classroom/ansicht/{public_id}/lernen"
+
+    @app.get(base)
+    @app.post(base + "/{operation}/{token}")
+    async def learn(request: Request, public_id: str, operation: str = "", token: str = ""):
+        return await learn_material(app, request, public_id, operation, token)
+
+
+async def learn_material(app, request, public_id, operation="", token="", *, bindings=None):
+    if app.state.settings.product != "classroom":
+        return _error(404)
+    if request.method == "GET":
+        operation, token = "", None
+    elif operation not in ("app", "pdf", "stand", "bild"):
+        return _error(404)
+    settings, db = app.state.settings, app.state.db
+    code = request.headers.get("X-Code", "")
+    result = None
+    if operation == "app":
+        code = (await request.form()).get("code")
+    elif operation == "stand":
+        try:
+            payload = await request.json()
+        except ValueError:
+            return _error(400)
+        if not isinstance(payload, dict):
+            return _error(400)
+        result = {k: payload.get(k) for k in ("stars", "correct", "total")}
+        if (not all(type(v) is int for v in result.values()) or not 0 <= result["stars"] <= 3
+                or not 0 <= result["correct"] <= result["total"] <= 10000 or not result["total"]):
+            return _error(400)
+        result["ts"] = int(time.time())
+    who = verify_code(db, code, settings.code_pepper) if isinstance(code, str) else None
+    if bindings is not None:
+        public_id = bindings.get(who["klasse"]) if who else None
+        if not public_id:
+            return _error(403)
+    view = public_view(db, "material", public_id)
+    if not view or not view.rules.learning:
+        return _error(404)
+    if not who or who["klasse"] != view.scope:
+        return _error(403)
+    try:
+        content = await run_in_threadpool(learning_content, settings.release_root, view,
+                                          who["lerngruppe"], token, operation)
+    except (ReleaseError, OSError):
+        return _error(404)
+    if (public_view(db, "material", public_id) != view
+            or verify_code(db, code, settings.code_pepper) != who):
+        return _error(403)
+    if operation == "bild":
+        return Response(content, media_type="image/jpeg", headers=_HEADERS)
+    if operation == "pdf":
+        return Response(content, media_type="application/pdf", headers={
+            **_HEADERS, "Content-Disposition": 'attachment; filename="Material.pdf"',
+            "Content-Security-Policy": "sandbox; default-src 'none'"})
+    if operation == "app":
+        return Response(content + _BRIDGE, media_type="text/html", headers={
+            **_HEADERS, "Content-Security-Policy": _SANDBOX, "Referrer-Policy": "no-referrer"})
+    if operation == "stand":
+        if who["kind"] == "einzeln":
+            try:
+                result = save_view_result(db, who["id"], content, result)
+            except ValueError:
+                return _error(409)
+        return JSONResponse(result, headers=_HEADERS)
+    return _overview(content, db, who, view.name)

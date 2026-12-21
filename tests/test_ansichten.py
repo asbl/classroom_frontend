@@ -254,9 +254,26 @@ def test_release_auswahl_rollback_umbenennen_und_eigentuemer(classroom):
         other_id = _create(client, "material", "klasse-05", "Zweite Sicht")
         other_link = _publish_view(client, "material", other_id)
         assert other_id != view_id and client.get(basis).status_code == 404
+        assert client.get(basis + "/bearbeiten").status_code == 404
+        assert client.post(basis + "/probe").status_code == 404
+        assert client.post(basis + "/bearbeiten").status_code == 404
         client.cookies.clear()
         other_public = client.get(other_link).text
         assert "Zweite Sicht" in other_public and "Version zwei" in other_public
+        _login(client, "zwei")
+        detail = f"/classroom/ansichten/{other_id}"
+        assert client.get(detail + "/bearbeiten").status_code == 200
+        form = dict(revision=_revision(client, detail), release=zweite, subject="", topic="",
+                    subtopic="", category="", year="", order="newest", manual="yes")
+        with TestClient(create_app(), base_url="https://classroom.example.org") as admin:
+            _login(admin)
+            rights["permission"] = "read"
+            assert admin.post("/classroom/ansichten/rechte", data=rights, follow_redirects=False).status_code == 303
+        assert client.get(detail).status_code == 200
+        assert client.get(detail + "/bearbeiten").status_code == 403
+        assert client.post(detail + "/probe", data=form).status_code == 404
+        assert client.post(detail + "/bearbeiten", data=form).status_code == 404
+        client.cookies.clear()
         _login(client)
         rights["permission"] = "none"
         assert client.post("/classroom/ansichten/rechte", data=rights, follow_redirects=False).status_code == 303
@@ -543,3 +560,247 @@ def test_vorschaubilder_nur_angemeldet_und_im_gewaehlten_release(classroom):
         client.cookies.clear()
         assert client.get(urls[1], follow_redirects=False).status_code == 404
         assert "/bild/" not in client.get(link).text
+
+
+def test_editor_vorschau_filter_und_automatische_aktualisierung(classroom):
+    from classroom_core.catalog import from_manifest_v1
+
+    settings = Settings.from_env()
+    scope = "klasse-05"
+
+    def stand(title):
+        manifest = {"schema": 1, "stunden": [
+            {"id": "eins", "datum": "2025-11-01", "titel": title, "material": [
+                {"name": "blatt", "titel": "Blatt A", "kind": "worksheet"},
+                {"name": "privat", "titel": "Geheim", "kind": "loesung"}],
+             "uebungen": [{"set": "u1", "titel": "Teilen", "gruppe": "Blatt A",
+                           "subject": "mathematik", "topic_id": "zahlen", "subtopic": "teilen"}]},
+            {"id": "zwei", "datum": "2026-11-01", "titel": "Rechner",
+             "material": [{"name": "cpu", "titel": "Prozessor", "subject": "informatik"}]},
+        ]}
+        return _publish(classroom, settings, from_manifest_v1(manifest, scope))
+
+    first = stand("Grundlagen")
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        ident = _create(client, "material", scope)
+        path = f"/classroom/ansichten/{ident}"
+        link = _publish_view(client, "material", ident)
+        editor = path + "/bearbeiten"
+        page = client.get(editor)
+        assert page.status_code == 200 and "Geheim" not in page.text
+        assert "2025/26" in page.text and "2026/27" in page.text
+        assert "Inhalte bearbeiten" in client.get(path).text
+        keys = re.findall(r"name='(item-[a-f0-9]{64})'", page.text)
+        assert len(keys) == 3
+        cpu, sheet, exercise = keys
+        form = dict(revision=_revision(client, path), release=first, subject="mathematik", topic="zahlen",
+                    subtopic="teilen", category="", year="2025", order="oldest")
+        assert client.post(editor, data={**form, "subject": "fremd"}).status_code == 400
+        assert client.post(editor, data={**form, "item-invalid": "include"}).status_code == 400
+        preview = client.post(path + "/probe", data=form)
+        assert preview.status_code == 200 and "Blatt A" in preview.text and "Teilen" in preview.text
+        assert "Rechner" not in preview.text and "Rechner" in client.get(link).text
+        manual = client.post(path + "/probe", data={**form, "manual": "yes", cpu: "include"})
+        assert "Rechner" in manual.text and "Teilen" not in manual.text
+        form.update({sheet: "exclude", cpu: "include", exercise: "auto"})
+        assert client.post(editor, data=form, follow_redirects=False).status_code == 303
+        assert client.post(editor, data=form).status_code == 409
+        public = client.get(link).text
+        assert public.index("Grundlagen") < public.index("Rechner")
+        assert "Teilen" in public and "Blatt A" not in public and "Geheim" not in public
+        assert not any(key[5:] in public for key in keys)
+        assert _submit(client, path + "/folgen").status_code == 200
+        form["revision"] = _revision(client, path)
+        stand("Neue Fassung")
+        assert client.post(editor, data=form).status_code == 409
+        assert "Neue Fassung" in client.get(link).text and "Blatt A" not in client.get(link).text
+        assert _submit(client, path + "/release", {"release_id": first}).status_code == 200
+        assert "Grundlagen" in client.get(link).text
+        client.cookies.clear()
+        assert client.get(editor, follow_redirects=False).status_code == 303
+        assert client.post(path + "/probe", data=form, follow_redirects=False).status_code in (303, 401)
+
+
+def test_editor_keine_geheimen_eintraege(classroom):
+    settings = Settings.from_env()
+    _publish(classroom, settings, _catalog("klasse-05", "Stunde"))
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        ident = _create(client, "material", "klasse-05")
+        page = client.get(f"/classroom/ansichten/{ident}/bearbeiten").text
+        assert "Öffentliche Übung" in page
+        assert not any(marker in page for marker in ("HIDDEN", "INTERN", "LOESUNG", "GEHEIM", "p-public"))
+
+
+def test_editor_automatik_bei_wechsel_auf_kurs_beenden(classroom):
+    settings = Settings.from_env()
+    scope = "klasse-05"
+    first = _publish(classroom, settings, _catalog(scope, "Grundlagen"))
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        ident = _create(client, "material", scope)
+        path = f"/classroom/ansichten/{ident}"
+        link = _publish_view(client, "material", ident)
+        assert _submit(client, path + "/folgen").status_code == 200
+        _publish(classroom, settings, _catalog(scope, "Kurs", kind="course"))
+        assert client.get(link).status_code == 404
+        assert "Automatik beenden" in client.get(path).text
+        assert _submit(client, path + "/release", {"release_id": first}).status_code == 200
+        assert "Grundlagen" in client.get(link).text
+
+
+def test_lernzugang_nur_fuer_freigegebene_einsaetze(classroom):
+    from classroom_core.catalog.manifest_v1 import from_manifest_v1, normalize_paths_for_release
+    from classroom_core.codes import create_code, verify_code
+
+    settings = Settings.from_env()
+    scope = "klasse-05"
+    files = {scope + "/" + name + ".pdf": b"%PDF-1.6 " + name.encode()
+             for name in ("blatt", "loesung", "gesperrt")}
+    files[scope + "/apps/test.html"] = b"<!doctype html><title>Test</title>"
+    lesson = {"id": "eins", "titel": "Stunde", "lerngruppe": "5A", "material": [
+        {"name": "blatt", "titel": "Blatt", "pdf": "blatt.pdf", "kind": "worksheet"},
+        {"name": "loesung", "titel": "Geheim", "pdf": "loesung.pdf", "kind": "loesung"},
+        {"name": "gesperrt", "titel": "Gesperrt", "pdf": "gesperrt.pdf", "lizenz_gesperrt": True}],
+        "uebungen": [{"titel": "Üben", "set": "teilen", "url": "/klasse-05/apps/test.html?modus=test"}]}
+    catalog = normalize_paths_for_release(from_manifest_v1({"schema": 1, "stunden": [lesson]}, scope))
+    release = _publish(classroom, settings, catalog, files)
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        ident = _create(client, "material", scope)
+        path = f"/classroom/ansichten/{ident}"
+        link = _publish_view(client, "material", ident)
+        base = link + "/lernen"
+        assert client.get(base).status_code == 404
+        db = client.app.state.db
+
+        def access(group="5A", klasse=scope, kind="einzeln"):
+            code = create_code(db, klasse=klasse, lerngruppe=group, kind=kind,
+                               pepper=settings.code_pepper, expires="2099-12-31")
+            return {"X-Code": code}
+
+        auth, other, shared = access(), access("5B"), access(kind="klasse")
+        form = dict(release=release, subject="", topic="", subtopic="", category="", year="",
+                    order="newest", learning="yes")
+        assert _submit(client, path + "/bearbeiten", form).status_code == 200
+        assert client.get(base).status_code == 403
+        assert client.get(base, headers=access(klasse="klasse-06")).status_code == 403
+        assert "data-pdf" not in client.get(link).text
+        data = client.get(base, headers=auth).json()
+        assert "Geheim" not in data["html"] and data["html"].count("data-pdf") == 1
+        pdf = re.search('data-pdf="([a-f0-9]+)"', data["html"])[1]
+        app = next(iter(data["exercises"]))
+        download = base + "/pdf/" + pdf
+        result = base + "/stand/" + app
+        launch = base + "/app/" + app
+        assert client.post(download, headers=auth).content == files[scope + "/blatt.pdf"]
+        assert client.post(download, headers=other).status_code == 404
+        assert client.post(download, headers={**auth, "Origin": "https://fremd.example"}).status_code == 403
+        assert client.post(base + "/pdf/" + app, headers=auth).status_code == 404
+        assert client.post(launch, data={"code": other["X-Code"]}).status_code == 404
+        response = client.post(launch, data={"code": auth["X-Code"]})
+        assert "sandbox allow-scripts" in response.headers["content-security-policy"]
+        assert auth["X-Code"] not in response.text
+        score = {"stars": 3, "correct": 5, "total": 5}
+        assert client.post(result, headers=auth, json={**score, "correct": 6}).status_code == 400
+        assert client.post(result, headers=shared, json=score).status_code == 200
+        assert db.execute("SELECT COUNT(*) FROM user_storage").fetchone()[0] == 0
+        assert client.post(result, headers=auth, json=score).status_code == 200
+        assert client.post(result, headers=auth, json={**score, "stars": 1}).json()["stars"] == 3
+        assert client.get("/api/userstorage", headers=auth).json()["items"]["done"]["om:eins:teilen"]["stars"] == 3
+        uid = verify_code(db, shared["X-Code"], settings.code_pepper)["id"]
+        with db:
+            db.execute("UPDATE codes SET revoked=1 WHERE id=?", (uid,))
+        assert client.post(download, headers=shared).status_code == 403
+        assert _submit(client, path + "/bearbeiten", {**form, "manual": "yes"}).status_code == 200
+        assert client.post(download, headers=auth).status_code == 404
+        assert client.post(result, headers=auth, json=score).status_code == 404
+        assert client.post(launch, data={"code": auth["X-Code"]}).status_code == 404
+        assert _submit(client, path + "/bearbeiten", form).status_code == 200
+        assert client.post(download, headers=auth).status_code == 200
+        artifact = settings.release_root / scope / "releases" / release / "files" / scope / "blatt.pdf"
+        artifact.write_bytes(files[scope + "/blatt.pdf"].replace(b"blatt", b"fremd"))
+        assert client.post(download, headers=auth).status_code == 404
+        assert _submit(client, path + "/zurueckziehen").status_code == 200
+        assert client.get(base, headers=auth).status_code == 404
+        assert client.post(launch, data={"code": auth["X-Code"]}).status_code == 404
+
+
+def test_materialdomain_mit_import_und_rueckweg(classroom, monkeypatch):
+    from contextlib import closing
+    from dataclasses import replace
+    import shutil
+
+    from classroom_core.codes import create_code
+    from classroom_core.db import connect
+    from classroom_core.material_import import stage
+    from classroom_frontend.material_check import inspect_copy
+    from classroom_core.userstorage import save_view_result
+
+    target = Settings.from_env()
+    scope = "klasse-05"
+    source = replace(target, data_dir=classroom / "legacy", product="legacy", code_pepper="old")
+    with closing(connect(source.database)) as db:
+        code = create_code(db, klasse=scope, lerngruppe="05C", pepper=source.code_pepper,
+                           expires="2099-12-31", seal_key=source.seal_key)
+        save_view_result(db, 1, "om:eins:test", {"stars": 2, "correct": 5, "total": 6})
+    _publish(classroom, target, _catalog(scope, "Gebundene Stunde"))
+    host = "https://material.example.org"
+    root = "https://classroom.example.org"
+    with TestClient(create_app(), base_url=root) as client:
+        _login(client)
+        ident = _create(client, "material", scope)
+        detail = f"/classroom/ansichten/{ident}"
+        link = _publish_view(client, "material", ident)
+        version = ReleaseStore(target.release_root).state(scope)["current"]
+        form = dict(release=version, subject="", topic="", subtopic="", category="", year="",
+                    order="newest", learning="yes")
+        assert _submit(client, detail + "/bearbeiten", form).status_code == 200
+    output = classroom / "probe"
+    assert stage(source, target, output)["verified"] == 1
+    shutil.copytree(target.release_root, output / "releases")
+    monkeypatch.setenv("OM_DATA_DIR", str(output))
+    monkeypatch.setenv("OM_MATERIAL_HOST", "material.example.org")
+    monkeypatch.setenv("OM_MATERIAL_VIEWS", scope + "=" + link.split("/")[-1])
+    web = classroom / "web"
+    (web / scope).mkdir(parents=True)
+    (web / scope / "alt.pdf").write_bytes(b"private")
+    monkeypatch.setenv("OM_WEBROOT", str(web))
+    headers = {"X-Code": code}
+    with closing(connect(output / "classroom.sqlite3")) as db, db:
+        db.execute("""INSERT INTO classroom_auftraege(lehrer_id,code_hash,titel,positionen,expires,created)
+                      VALUES (1,'digest','test',?,'2099-01-01','2026')""",
+                   (json.dumps([{"url": "/klasse-05/apps/test.html?set=1"}]),))
+    report = inspect_copy(Settings.from_env())
+    assert report["groups_without_material"] == report["static_positions"] == 1
+    with TestClient(create_app(), base_url=root) as client:
+        assert "Gib deinen Code ein" in client.get(host + "/").text
+        assert client.get(host + "/index.html").status_code == 200
+        assert client.get(host + "/classroom-lernen.js").status_code == 200
+        for path in ("/klasse-05/alt.pdf", "/klasse-05/manifest.json", "/klasse-katalog/apps/x.html",
+                     "/api/userstorage", "/docs", "/openapi.json", "/lehrkraft/", "/classroom/login", link):
+            assert client.get(host + path, headers=headers, follow_redirects=False).status_code == 404, path
+        assert client.get("/klasse-05/alt.pdf").status_code == 404
+        assert client.get(host + "/lernen").status_code == 403
+        assert "Gebundene Stunde" in client.get(host + "/lernen", headers=headers).json()["html"]
+        assert client.post(host + "/lernen/pdf/token", headers={**headers, "Origin": root}).status_code == 403
+        assert client.get("/api/userstorage", headers=headers).json()["items"]["done"]["om:eins:test"]["stars"] == 2
+        _login(client)
+        assert _submit(client, detail + "/zurueckziehen").status_code == 200
+        assert client.get(host + "/lernen", headers=headers).status_code == 404
+    monkeypatch.setenv("OM_DATA_DIR", str(target.data_dir))
+    monkeypatch.delenv("OM_MATERIAL_HOST")
+    monkeypatch.delenv("OM_MATERIAL_VIEWS")
+    with TestClient(create_app(), base_url=root) as client:
+        assert client.get("/api/userstorage", headers=headers).status_code == 401
+        assert client.get(link).status_code == 200
+        assert client.get("/klasse-05/alt.pdf").content == b"private"
+
+
+@pytest.mark.parametrize("binding", ["", "klasse-05=abc", "klasse-05=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa," * 2])
+def test_materialdomain_ungueltige_bindung(classroom, monkeypatch, binding):
+    monkeypatch.setenv("OM_MATERIAL_HOST", "material.example.org")
+    monkeypatch.setenv("OM_MATERIAL_VIEWS", binding)
+    with pytest.raises(ValueError):
+        create_app()

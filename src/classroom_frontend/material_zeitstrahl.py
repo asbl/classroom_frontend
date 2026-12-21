@@ -24,6 +24,9 @@ def _date(value: str) -> str:
 def _thumb(entry: dict, images: str) -> str:
     # Entspricht dem Fallback von thumbHtml im bisherigen Zeitstrahl.
     landscape = " quer" if entry.get("display") == "slides" else ""
+    if entry.get("action") and entry.get("thumbnail"):
+        return (f'<img class="thumb{landscape} klein" alt="" '
+                f'data-bild="{entry["action"]["token"]}" decoding="async">')
     if images and entry.get("thumbnail"):
         src = escape(f'{images}/{entry["thumbnail"]}')
         return (f'<img class="thumb{landscape} klein" src="{src}" alt="" '
@@ -31,12 +34,24 @@ def _thumb(entry: dict, images: str) -> str:
     return f'<span class="thumb leer{landscape} klein" aria-hidden="true"></span>'
 
 
+def _title(entry):
+    title = escape(entry["title"])
+    action = entry.get("action")
+    if not action:
+        return title
+    token = action["token"]
+    if action["progress"]:
+        return (f'<button type="button" data-app="{token}" data-query="{escape(action["query"])}">'
+                f'{title}</button> <span data-result="{token}"></span>')
+    return f'<button type="button" data-pdf="{token}">{title} · PDF</button>'
+
+
 def _documents(entries: list[dict], title: str, images: str, support: bool = False) -> str:
     if not entries:
         return ""
     style = " foerder" if support else ""
     rows = "".join(f'<li class="bzeile">{_thumb(entry, images)}'
-                   f'<span class="bzeile-titel">{escape(entry["title"])}</span></li>'
+                   f'<span class="bzeile-titel">{_title(entry)}</span></li>'
                    for entry in entries)
     return f'<h3 class="spalten-kopf{style}">{title}</h3><ul class="bzeilen{style}">{rows}</ul>'
 
@@ -55,7 +70,7 @@ def _exercise_groups(entries: list[dict], sheets: list[dict], images: str) -> st
         level = max(1, len(number[2])) if number else 1
         name = number[3] if number and number[3] else title
         group = groups.get(entry.get("sheet"), groups[None])
-        group.setdefault(key, []).append((title, name, level))
+        group.setdefault(key, []).append((entry, name, level))
 
     result = ['<h3 class="spalten-kopf">Online üben</h3>']
     for sheet, numbers in groups.items():
@@ -67,7 +82,7 @@ def _exercise_groups(entries: list[dict], sheets: list[dict], images: str) -> st
         for (number, _), variants in numbers.items():
             label = f"Nr. {number}" if number else "•"
             name = escape(variants[0][1])
-            rows = "".join(f"<li>{escape(title)}</li>" for title, _, _ in variants)
+            rows = "".join(f"<li>{_title(entry)}</li>" for entry, _, _ in variants)
             levels = Counter(level for _, _, level in variants)
             dots = "".join(f'<span class="stufenzahl stufe-{level}" role="img" '
                            f'aria-label="Stufe {level}, Anzahl {count}">{count}</span>'
@@ -92,7 +107,7 @@ def _lesson(lesson: dict, images: str) -> str:
     exercises = groups["exercises"]
     left = _documents(sheets, "Blätter", images) + _documents(support, "Fördermaterial", images, True)
     if slides:
-        left += '<p class="ausserdem">' + " · ".join(escape(e["title"]) for e in slides) + "</p>"
+        left += '<p class="ausserdem">' + " · ".join(_title(e) for e in slides) + "</p>"
     right = count = ""
     if exercises:
         label = "1 Übung" if len(exercises) == 1 else f"{len(exercises)} Übungen"
@@ -111,12 +126,52 @@ def _lesson(lesson: dict, images: str) -> str:
               f'<div class="zeile-inhalt"><div class="spalten{single}">{columns}</div></div></details>')
 
 
-def material_page(name: str, outline: list[dict], *, images: str = "") -> HTMLResponse:
-    lessons = sorted(outline, key=lambda lesson: lesson.get("date", ""), reverse=True)
-    timeline = ('<div class="zeilen">' + "".join(_lesson(lesson, images) for lesson in lessons) + "</div>" if lessons else
+def timeline_html(lessons, images=""):
+    return ('<div class="zeilen">' + "".join(_lesson(lesson, images) for lesson in lessons) + "</div>" if lessons else
                 '<div class="karte leer"><h2>Noch keine Stunden</h2>'
                 '<p>Sobald deine Lehrkraft etwas freigibt, steht es hier.</p></div>')
+
+
+def material_page(name: str, outline: list[dict], *, images: str = "", learning=False, portal=False) -> HTMLResponse:
+    timeline = timeline_html(outline, images)
     title = escape(name)
+    access = ""
+    footer = "Online-Material · Vorschau ohne Downloads"
+    if learning:
+        footer = "Online-Material"
+        if portal:
+            timeline = ""
+            form = """
+            <section id="hero" class="hero">
+              <h1>Gib deinen Code ein</h1>
+              <p class="lead">Du findest ihn an der Tafel oder auf deinem Blatt.</p>
+              <form method="post" id="zugang" class="codeform">
+                <label for="code-input">Dein Code</label>
+                <div class="eingabe">
+                  <input id="code-input" name="code" placeholder="XXXX-XXXX" autocomplete="off"
+                         autocapitalize="characters" spellcheck="false" aria-describedby="code-hinweis" required>
+                  <button type="submit">Los</button>
+                </div>
+                <p id="code-hinweis" class="hinweis">So sieht er aus: <span class="muster">ABCD-EFGH</span></p>
+                <label class="merken"><input type="checkbox" id="code-merken">
+                  <span>Code auf diesem Gerät merken</span></label>
+              </form>
+            </section>"""
+        else:
+            form = """
+            <form method="post" id="zugang" class="karte">
+              <label>Klassen- oder Einzelcode <input name="code" type="password" maxlength="9"
+                     placeholder="XXXX-XXXX" autocomplete="off" required></label>
+              <button>Material öffnen</button>
+            </form>"""
+        access = f"""
+        <link rel="stylesheet" href="/classroom-lernen.css?v={asset_version()}">
+        {form}
+        <div id="lernen" hidden><span id="speicher"></span> <button id="abmelden">Abmelden</button></div>
+        <p id="meldung" role="status"></p>
+        <dialog id="uebung"><button id="zurueck">Zurück zum Zeitstrahl</button>
+          <span id="ergebnis" role="status"></span></dialog>
+        <script defer src="/classroom-lernen.js?v={asset_version()}"></script>"""
     page = f"""<!doctype html>
 <html lang="de"><head>
 <meta charset="utf-8">
@@ -124,11 +179,16 @@ def material_page(name: str, outline: list[dict], *, images: str = "") -> HTMLRe
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#17191d">
 <meta name="robots" content="noindex, nofollow">
-<title>{title} · Online-Material</title>
+<title>{title + " · " if title else ""}Online-Material</title>
 <link rel="stylesheet" href="/classroom-zeitstrahl.css?v={asset_version()}">
 </head><body>
 <header class="top"><span class="brand">Online&#8209;Material</span><h1 class="status">{title}</h1></header>
-<main id="app"><div id="timeline" class="timeline">{timeline}</div></main>
-<footer class="fuss"><span>Online-Material · Vorschau ohne Downloads</span></footer>
+<main id="app">{access}<div id="timeline" class="timeline">{timeline}</div></main>
+<footer class="fuss"><span>{footer}</span></footer>
 </body></html>"""
-    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+    headers = {"Cache-Control": "no-store"}
+    if learning:
+        headers["Referrer-Policy"] = "same-origin"
+        headers["Content-Security-Policy"] = ("default-src 'self'; img-src 'self' blob:; "
+                                              "frame-ancestors 'self'; base-uri 'self'; form-action 'self'")
+    return HTMLResponse(page, headers=headers)

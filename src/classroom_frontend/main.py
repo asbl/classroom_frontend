@@ -19,6 +19,7 @@ from classroom_core.lti import register_lti
 from classroom_core.routes import register_learning_routes
 from classroom_core.runtime import learning_lifespan
 from . import classroom
+from .material_domain import register_domain
 
 PACKAGE = Path(__file__).parent
 
@@ -68,9 +69,12 @@ def create_app():
                              'exported': datetime.now(timezone.utc).isoformat(timespec='seconds'),
                              **classroom_export(app.state.db)}, headers={'Cache-Control': 'no-store'})
 
+    material_classes = register_domain(app)
     root = Path(settings.webroot).resolve(strict=True)
     database_dir = settings.data_dir.resolve()
     for folder in root.iterdir():
+        if folder.name in material_classes:
+            continue
         if not re.fullmatch(r'klasse-(?:katalog|\d{2})', folder.name) or not folder.is_dir():
             continue
         if folder.is_symlink() or database_dir.is_relative_to(folder) or folder.is_relative_to(database_dir):

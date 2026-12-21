@@ -10,7 +10,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from classroom_core.catalog.release import ReleaseConflictError, ReleaseError
 from classroom_core.classroom_basis import list_auftraege
-from classroom_core.view_releases import preview_image, select_release
+from classroom_core.view_releases import editor_outline, preview_image, select_release
+from classroom_core.view_rules import apply_rules
 from classroom_core.view_store import (
     MAX_VIEW_NAME,
     ClassroomView,
@@ -24,12 +25,15 @@ from classroom_core.view_store import (
     permitted,
     public_view,
     rename_view,
+    save_rules,
     set_public,
     set_view_release,
 )
 
 from .classroom_konten import _cr_page, _cr_require
 from .material_zeitstrahl import material_page
+from .material_lernen import register_learning_view
+from .view_editor import editor_html, parse_rules
 
 _TEXTE = {
     "material": {
@@ -37,7 +41,7 @@ _TEXTE = {
         "basis": "/classroom/ansichten",
         "öffentlich": "ansicht",
         "scope": "klasse-05",
-        "beschreibung": "Material-Releases als öffentliche Gliederungsansichten verwalten.",
+        "beschreibung": "Materialien nach Fach, Thema und Schuljahr auswählen und als Zeitstrahl veröffentlichen.",
     },
     "course": {
         "titel": "Meine Kurse",
@@ -105,7 +109,7 @@ def _owned(request: Request, app, kind: str, view_id: int) -> tuple[ClassroomVie
 
 
 def _current(view: ClassroomView) -> str:
-    return view.release_id[:12]
+    return "Automatisch" if view.follow_release else view.release_id[:12]
 
 
 def _outline_html(collections: list[dict]) -> str:
@@ -216,7 +220,7 @@ async def ansichten_page(request: Request, app, kind: str) -> Response:
              f"<tbody>{''.join(rows) or '<tr><td colspan=\"4\">Noch keine Views angelegt.</td></tr>'}</tbody></table>")
     body = (seitenwechsel(kind, len(list_auftraege(app.state.db, request.state.lehrer_id)))
             + f"<h1>{texte['titel']}</h1><p>{texte['beschreibung']}</p>"
-            + "<p class='hint'>Die Vorschau zeigt nur öffentliche Titel und Struktur, keine Datei-Downloads. "
+            + "<p class='hint'>Öffentliche Links zeigen Titel und Struktur ohne Datei-Downloads. "
               "Die Schaltung einer externen Domain bleibt ein separater Deploy-Schritt.</p>"
             + table + _access_panel(app.state.db, request.state.lehrer_id, kind))
     owner = request.state.lehrer_id
@@ -276,10 +280,12 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
     basis = texte["basis"]
     try:
         current, outline, versions = await run_in_threadpool(
-            select_release, app.state.settings.release_root, view.scope, kind, view.release_id,
-            history=not preview, preview=preview)
+            select_release, app.state.settings.release_root, view.scope, kind, view.selected_release,
+            history=not preview, preview=preview, rules=view.rules)
     except ReleaseError as error:
-        return _release_fehler(request, app, kind, error)
+        if preview or not view.follow_release:
+            return _release_fehler(request, app, kind, error)
+        current = None
     latest, denied = _owned(request, app, kind, view_id)
     if denied:
         return denied
@@ -290,17 +296,40 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
     can_manage = permitted(app.state.db, view.owner_id, kind, view.scope, "manage")
     can_publish = permitted(app.state.db, view.owner_id, kind, view.scope, "publish")
     revision = f"<input type='hidden' name='revision' value='{view.revision}'>"
+    if current is None:
+        body = (f"<h1>{html.escape(view.name)}</h1>"
+                "<p>Der aktive Release ist für diese Ansicht nicht verfügbar.</p>")
+        if can_manage:
+            body += (f"<form method='post' action='{basis}/{view.id}/release'>{revision}"
+                     f"<input type='hidden' name='release_id' value='{view.release_id}'>"
+                     f"<button>Automatik beenden und Version {view.release_id[:12]} aktivieren</button></form>")
+        if view.public_id and can_manage:
+            body += (f"<form method='post' action='{basis}/{view.id}/zurueckziehen'>{revision}"
+                     "<button>Zurückziehen</button></form>")
+        body += f"<a href='{basis}'>Zur Übersicht</a>"
+        return HTMLResponse(_cr_page(view.name, body, request, app))
     publication = _public_link(view)
     if kind == "material":
+        if can_manage:
+            publication += f" · <a href='{basis}/{view.id}/bearbeiten'>Inhalte bearbeiten</a>"
         publication += (f" · <a href='{basis}/{view.id}/vorschau' target='_blank' rel='noopener'>"
                         "Zeitstrahl-Vorschau</a>")
     if can_publish:
         action, label = ("zurueckziehen", "Zurückziehen") if view.public_id else ("veroeffentlichen", "Veröffentlichen")
         publication += (f"<form method='post' action='{basis}/{view.id}/{action}'>{revision}"
                         f"<button>{label}</button></form>")
+    updates = ""
+    if kind == "material" and can_manage:
+        if view.follow_release:
+            updates = "<p>Automatische Aktualisierung aktiv. Eine Versionswahl beendet sie.</p>"
+        else:
+            updates = (f"<form method='post' action='{basis}/{view.id}/folgen'>{revision}"
+                       "<p>Diese Ansicht bleibt auf der gewählten Version. Bei automatischer Aktualisierung "
+                       "gelten deine Filter auch für neue Inhalte und die öffentliche Ansicht.</p>"
+                       "<button>Jetzt und künftig den aktiven Release übernehmen</button></form>")
     history = []
     for release_id in reversed(versions):
-        aktiv = release_id == current
+        aktiv = release_id == current and not view.follow_release
         history.append(
             f"<li><code>{html.escape(release_id[:12])}</code> "
             f"<form method='post' action='{basis}/{view.id}/release' class='inline'>{revision}"
@@ -320,7 +349,7 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
             + "<p class='hint'>Nur öffentliche Titel und Struktur; Lösungen, verborgene Kapitel und Dateiinhalte sind ausgenommen.</p>"
             + _outline_html(outline) + "</section>")
     if can_manage:
-        body += (
+        body += updates + (
             f"<h2>Release-Versionen</h2><ul class='view-releases'>{''.join(history)}</ul>{rollback}"
             + f"<h2>View verwalten</h2><form method='post' action='{basis}/{view.id}/umbenennen' class='view-form'>{revision}"
             + f"<label><span>Name</span><input name='name' required maxlength='{MAX_VIEW_NAME}' "
@@ -343,14 +372,14 @@ async def _change(request, app, kind, view_id, action):
     conflict = "Die Ansicht wurde inzwischen geändert. Bitte öffne sie erneut."
     if form.get("revision") != str(view.revision):
         return _fehler(request, app, kind, conflict, 409)
-    target = view.release_id
+    target = None if action == "folgen" else view.selected_release
     db = app.state.db
     basis = _texte(kind)["basis"]
     try:
         if action == "release":
             target = str(form.get("release_id", ""))
-        if action in ("release", "rollback", "veroeffentlichen"):
-            _, _, versions = await run_in_threadpool(
+        if action in ("release", "rollback", "veroeffentlichen", "folgen"):
+            target, _, versions = await run_in_threadpool(
                 select_release, app.state.settings.release_root, view.scope, kind, target,
                 history=action == "rollback")
             if action == "rollback":
@@ -375,7 +404,7 @@ async def _change(request, app, kind, view_id, action):
         elif action == "umbenennen":
             if not rename_view(db, **identity, name=str(form.get("name") or "")):
                 raise ReleaseConflictError(conflict)
-        elif not set_view_release(db, **identity, release_id=target):
+        elif not set_view_release(db, **identity, release_id=target, follow=action == "folgen"):
             raise ReleaseConflictError(conflict)
     except ReleaseError as error:
         return _release_fehler(request, app, kind, error)
@@ -393,17 +422,54 @@ async def ansicht_public(request: Request, app, kind: str, public_id: str) -> Re
         return HTMLResponse("Nicht gefunden.", status_code=404)
     try:
         _, outline, _ = await run_in_threadpool(
-            select_release, app.state.settings.release_root, view.scope, kind, view.release_id)
+            select_release, app.state.settings.release_root, view.scope, kind, view.selected_release, rules=view.rules)
     except ReleaseError:
         return HTMLResponse("Ansicht nicht verfügbar.", status_code=404)
     if public_view(app.state.db, kind, public_id) != view:
         return HTMLResponse("Nicht gefunden.", status_code=404)
     if kind == "material":
-        return material_page(view.name, outline)
+        return material_page(view.name, outline, learning=view.rules.learning)
     body = (f"<h1>{html.escape(view.name)}</h1>"
             + "<p class='hint'>Öffentliche Gliederung ohne Downloads, Lösungen oder verborgene Kapitel.</p>"
             + _outline_html(outline))
     return HTMLResponse(_cr_page(view.name, body, request, app), headers={"Cache-Control": "no-store"})
+
+
+async def _edit(request, app, view_id, *, probe=False):
+    if denied := _produktfehler(app):
+        return denied
+    view, denied = _owned(request, app, "material", view_id)
+    if denied:
+        return denied
+    if not permitted(app.state.db, view.owner_id, "material", view.scope, "manage"):
+        return HTMLResponse("Keine Berechtigung.", status_code=403)
+    form = await request.form() if request.method == "POST" else None
+    try:
+        version, outline = await run_in_threadpool(
+            editor_outline, app.state.settings.release_root, view.scope, view.selected_release)
+    except ReleaseError as error:
+        return _release_fehler(request, app, "material", error)
+    latest, denied = _owned(request, app, "material", view_id)
+    if denied:
+        return denied
+    if latest != view or (form is not None and
+                          (form.get("revision") != str(view.revision) or form.get("release") != version)):
+        return _fehler(request, app, "material", "Ansicht oder Release geändert. Bitte neu laden.", 409)
+    if not permitted(app.state.db, view.owner_id, "material", view.scope, "manage"):
+        return HTMLResponse("Keine Berechtigung.", status_code=403)
+    if form is None:
+        return HTMLResponse(_cr_page(view.name, editor_html(view, version, outline), request, app),
+                            headers={"Referrer-Policy": "same-origin"})
+    try:
+        rules = parse_rules(form, outline, view.rules)
+    except ValueError:
+        return _fehler(request, app, "material", "Ungültige Auswahl. Bitte prüfe die Filter.")
+    path = f"/classroom/ansichten/{view.id}"
+    if probe:
+        return material_page(view.name, apply_rules(outline, rules), images=path + "/vorschau/bild")
+    if not save_rules(app.state.db, view, rules):
+        return _fehler(request, app, "material", "Ansicht geändert. Bitte neu laden.", 409)
+    return RedirectResponse(path, status_code=303)
 
 
 async def _image(request, app, token, *, view_id=None, scope=None):
@@ -421,7 +487,7 @@ async def _image(request, app, token, *, view_id=None, scope=None):
         return missing
     try:
         data = await run_in_threadpool(preview_image, app.state.settings.release_root, scope,
-                                       view.release_id if view else None, token)
+                                       view.selected_release if view else None, token)
     except (OSError, ReleaseError):
         return missing
     if not permitted(db, owner, "material", scope, "read"):
@@ -438,6 +504,9 @@ def register_ansichten(app, kind: str) -> None:
     """Registriert Verwaltung und öffentliche Vorschau für eine View-Art."""
     texte = _texte(kind)
     basis = texte["basis"]
+
+    if kind == "material":
+        register_learning_view(app)
 
     @app.get(basis)
     async def _ansichten(request: Request):
@@ -460,6 +529,19 @@ def register_ansichten(app, kind: str) -> None:
         return await ansicht_detail(request, app, kind, view_id)
 
     if kind == "material":
+        @app.get(f"{basis}/{{view_id}}/bearbeiten")
+        @app.post(f"{basis}/{{view_id}}/bearbeiten")
+        async def _editor(request: Request, view_id: int):
+            return await _edit(request, app, view_id)
+
+        @app.post(f"{basis}/{{view_id}}/probe")
+        async def _probe(request: Request, view_id: int):
+            return await _edit(request, app, view_id, probe=True)
+
+        @app.post(f"{basis}/{{view_id}}/folgen")
+        async def _follow(request: Request, view_id: int):
+            return await _change(request, app, kind, view_id, "folgen")
+
         @app.get(f"{basis}/vorschau/{{scope}}/bild/{{token}}")
         async def _scope_image(request: Request, scope: str, token: str):
             return await _image(request, app, token, scope=scope)
