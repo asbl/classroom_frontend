@@ -411,3 +411,31 @@ Nur die zuständige Lehrkraft kann die Ergebnisse der aktiven Gruppe aufrufen.
 Archivieren bewahrt die Daten bis zur Wiederherstellung oder Löschung auf.
 Es gibt keine automatische Löschfrist. Beim Löschen des Mitglieds oder der
 Gruppe entfallen die zugehörigen Ergebnisse.
+
+### Persönliche Förderung aus dem letzten Lernstand
+
+In **Lernentwicklung → Förderung planen** die Vorschläge für ein Kürzel öffnen.
+Nur die neueste Erhebung dieser Person bietet den Link. Für jeden Bereich erscheinen
+ein Übungsziel, bis zu zwei verfügbare Lernapps mit Vorschau und gegebenenfalls
+die zur Teststufe passenden Arbeitsblätter aus dem eingebundenen Lernstand-Build.
+
+Die Zuordnung ist ein fachlicher Vorschlag. Bei „Lücken“, 1a, 1b und 1 ist
+jeweils die erste verfügbare Übung vorausgewählt. Alle anderen Stufen bieten
+Übungen zur freien Auswahl. Die Nummer der App-Stufe folgt der jeweiligen App.
+Vor der Vergabe Auswahl und Umfang prüfen. Bei einem neuen Test oder einer
+geänderten Übung die Vorschläge erneut öffnen.
+
+**Persönlichen Auftrag vergeben** legt einen Auftrag „Mathematik üben“ mit
+der üblichen Löschfrist für genau dieses Mitglied an. Der Zugang erfolgt über
+den persönlichen Code auf der Schülerstartseite. Punktzahlen, Teststufen und
+PDFs werden nicht in den Auftrag kopiert. Ein vergebener Auftrag bleibt bei
+einer späteren Erhebung oder Löschung des Testergebnisses bestehen. Er kann
+unter **Meine Aufträge** separat gelöscht werden.
+
+Die Zuordnungen in `src/classroom_frontend/foerderung.py` verwenden die
+App-Datei, den Modus und die Stufe aus `klasse-katalog/katalog.json`.
+Fehlende Kombinationen und fehlende Dateien werden ausgelassen. Der kleine
+Demo-Katalog enthält keine der benötigten Apps. Für die Arbeitsblätter wird
+`catalog.json` aus `OM_LERNSTAND_DIR` verwendet. Nur Material mit passendem
+Bereich und exakt passender Stufe wird angeboten. Die Testskala enthält keine
+Stufe 1c. Das Gesamtarchiv mit Lösungen wird nicht als Arbeitsblatt angeboten.

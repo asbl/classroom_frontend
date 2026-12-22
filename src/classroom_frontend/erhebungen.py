@@ -13,6 +13,7 @@ from classroom_core.lernstand5 import BEREICHE, stufen
 
 from .classroom_konten import _cr_page, _cr_require
 from .lernstand import build_verzeichnis
+from . import foerderung
 
 
 def _felder(mid):
@@ -56,20 +57,23 @@ def _speichern(db, gid, personen, form):
 
 def _verlauf(db, gid):
     daten = db.execute("""SELECT m.id,m.kuerzel,e.id,e.datum,e.subtraktion,e.multiplikation,
-        e.division,e.operationen,e.zahlen FROM classroom_lernstand5 e
+        e.division,e.operationen,e.zahlen,
+        LEAD(e.id) OVER (PARTITION BY m.id ORDER BY e.datum) FROM classroom_lernstand5 e
         JOIN classroom_mitglieder m ON m.id=e.mitglied WHERE m.gruppe=?
         ORDER BY m.kuerzel,e.datum""", (gid,))
     vorher = {}
     rows = []
-    for mid, alias, ident, datum, *punkte in daten:
+    for mid, alias, ident, datum, *punkte, naechste in daten:
         zellen = []
         for i, (p, stufe) in enumerate(zip(punkte, stufen(punkte))):
             diff = f" ({p - vorher[mid][i]:+d})" if mid in vorher else ""
             zellen.append(f"<td>{p}{diff}<br><small>{stufe}</small></td>")
         vorher[mid] = punkte
         tag = date.fromisoformat(datum).strftime("%d.%m.%Y")
+        link = (f'<a href="/classroom/gruppen/{gid}/erhebungen/{ident}/foerderung">Förderung planen</a>'
+                if naechste is None else "")
         rows.append(f'<tr><th scope="row">{escape(alias)}</th><td>{tag}</td>' + "".join(zellen)
-                    + f'<td><details><summary>Löschen</summary><form method="post">'
+                    + f'<td>{link}<details><summary>Löschen</summary><form method="post">'
                     f'<label><input type="checkbox" required name="bestaetigt" value="ja">'
                     f'{escape(alias)} vom {tag} löschen</label>'
                     f'<button name="loeschen" value="{ident}">Endgültig löschen</button>'
@@ -109,6 +113,8 @@ def _eingabe(personen, form):
 
 
 def registrieren(app):
+    foerderung.registrieren(app)
+
     @app.get("/classroom/gruppen/{gid}/erhebungen")
     @app.post("/classroom/gruppen/{gid}/erhebungen")
     async def erhebungen(request: Request, gid: int):

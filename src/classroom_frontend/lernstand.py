@@ -39,6 +39,15 @@ def build_verzeichnis() -> Path | None:
     return root
 
 
+def build_datei(root: Path, url: str) -> Path | None:
+    if not _DATEI.fullmatch(url):
+        return None
+    path = root / url
+    if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+        return None
+    return path
+
+
 def register_lernstand(app) -> None:
     @app.get("/classroom/lernstand/{datei:path}")
     async def lernstand(request: Request, datei: str):
@@ -58,8 +67,7 @@ def register_lernstand(app) -> None:
                     'Ergebnisse in Lerngruppe eintragen ↗</a></nav>')
             return HTMLResponse(page.replace("<body>", "<body>" + back, 1), headers=_HEADERS)
 
-        path = root / datei
-        if (not _DATEI.fullmatch(datei) or path.parent.is_symlink()
-                or path.is_symlink() or not path.is_file()):
+        path = build_datei(root, datei)
+        if path is None:
             return Response(status_code=404, headers=_HEADERS)
         return FileResponse(path, headers=_HEADERS)
