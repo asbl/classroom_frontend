@@ -41,6 +41,11 @@ _TEXTE = {
         "basis": "/classroom/ansichten",
         "öffentlich": "ansicht",
         "scope": "klasse-05",
+        "scope_label": "Materialsammlung",
+        "singular": "Ansicht",
+        "leer": "Noch keine Ansichten angelegt.",
+        "scope_hint": "Pro Lehrkraft und Materialsammlung ist genau eine Ansicht möglich. "
+                      "Die Versionsauswahl gilt nur für deine Ansicht.",
         "beschreibung": "Materialien nach Fach, Thema und Schuljahr auswählen und als Zeitstrahl veröffentlichen.",
     },
     "course": {
@@ -48,7 +53,12 @@ _TEXTE = {
         "basis": "/classroom/kurse",
         "öffentlich": "kurs",
         "scope": "kurs-oop-2026",
-        "beschreibung": "Kurs-Releases mit Kapiteln und Aktivitäten verwalten.",
+        "scope_label": "Kurs",
+        "singular": "Kurs",
+        "leer": "Noch keine Kurse angelegt.",
+        "scope_hint": "Pro Lehrkraft und Kurs ist genau eine Kursansicht möglich. "
+                      "Die Versionsauswahl gilt nur für deine Kursansicht.",
+        "beschreibung": "Kursinhalte mit Kapiteln und Aktivitäten verwalten.",
     },
 }
 
@@ -93,7 +103,7 @@ def _fehler(request: Request, app, kind: str, message: str, status: int = 400) -
 def _release_fehler(request: Request, app, kind: str, error: ReleaseError) -> HTMLResponse:
     if 400 <= error.status < 500:
         return _fehler(request, app, kind, str(error), error.status)
-    return _fehler(request, app, kind, "Release-Bestand ist nicht lesbar.", 500)
+    return _fehler(request, app, kind, "Der Inhaltsbestand ist nicht lesbar.", 500)
 
 
 def _owned(request: Request, app, kind: str, view_id: int) -> tuple[ClassroomView | None, Response | None]:
@@ -103,13 +113,15 @@ def _owned(request: Request, app, kind: str, view_id: int) -> tuple[ClassroomVie
     view = get_view(app.state.db, view_id, kind=kind, owner_id=request.state.lehrer_id)
     if view is None or not permitted(app.state.db, view.owner_id, kind, view.scope,
                                      "read" if request.method == "GET" else "manage"):
-        return None, HTMLResponse(_cr_page("Nicht gefunden", "<p>View nicht gefunden.</p>", request, app),
+        return None, HTMLResponse(_cr_page("Nicht gefunden", "<p>Ansicht nicht gefunden.</p>", request, app),
                                   status_code=404)
     return view, None
 
 
 def _current(view: ClassroomView) -> str:
-    return "Automatisch" if view.follow_release else view.release_id[:12]
+    if not view.follow_release:
+        return view.release_id[:12]
+    return "Neue Materialien automatisch" if view.kind == "material" else "Neue Kursinhalte automatisch"
 
 
 def _outline_html(collections: list[dict]) -> str:
@@ -136,10 +148,10 @@ def _outline_html(collections: list[dict]) -> str:
 
 
 def _public_link(view):
-    if not view.public_id:
+    if not view.published or not view.public_id:
         return "Entwurf"
     path = f"/classroom/{_texte(view.kind)['öffentlich']}/{view.public_id}"
-    return f"<a href='{path}' target='_blank' rel='noopener'>Öffentliche Ansicht</a>"
+    return f"<a href='{path}' target='_blank' rel='noopener'>Veröffentlichungslink</a>"
 
 
 _RIGHTS = {"read": "Lesen", "manage": "Verwalten", "publish": "Veröffentlichen", "none": "Entziehen"}
@@ -160,7 +172,7 @@ def _access_panel(db, owner, kind):
     return ("<details><summary>Freigaben verwalten</summary><ul>" + grants + "</ul>"
             f"<form method='post' action='{basis}/rechte' class='view-form'>"
             "<label>Benutzername <input name='username' required></label>"
-            "<label>Release-Scope <input name='scope' required></label>"
+            f"<label>{_texte(kind)['scope_label']} <input name='scope' required></label>"
             f"<label>Recht <select name='permission'>{options}</select></label>"
             "<button>Freigabe speichern</button></form></details>")
 
@@ -216,12 +228,13 @@ async def ansichten_page(request: Request, app, kind: str) -> Response:
             f"<td><code>{html.escape(_current(view))}</code></td>"
             f"<td>{_public_link(view)}</td></tr>"
         )
-    table = (f"<table class='liste'><thead><tr><th>Name</th><th>Scope</th><th>Aktiv</th><th></th></tr></thead>"
-             f"<tbody>{''.join(rows) or '<tr><td colspan=\"4\">Noch keine Views angelegt.</td></tr>'}</tbody></table>")
+    table = (f"<table class='liste'><thead><tr><th>Name</th><th>{texte['scope_label']}</th>"
+             "<th>Version</th><th>Veröffentlichung</th></tr></thead>"
+             f"<tbody>{''.join(rows) or '<tr><td colspan=\"4\">' + texte['leer'] + '</td></tr>'}</tbody></table>")
     body = (seitenwechsel(kind, len(list_auftraege(app.state.db, request.state.lehrer_id)))
             + f"<h1>{texte['titel']}</h1><p>{texte['beschreibung']}</p>"
             + "<p class='hint'>Öffentliche Links zeigen Titel und Struktur ohne Datei-Downloads. "
-              "Die Schaltung einer externen Domain bleibt ein separater Deploy-Schritt.</p>"
+              "Die Verbindung mit einer eigenen Domain wird separat eingerichtet.</p>"
             + table + _access_panel(app.state.db, request.state.lehrer_id, kind))
     owner = request.state.lehrer_id
     if is_admin(app.state.db, owner):
@@ -235,11 +248,11 @@ async def ansichten_page(request: Request, app, kind: str) -> Response:
     if field:
         body += (f"<h2>Neuer Entwurf</h2><form method='post' action='{texte['basis']}' class='view-form'>"
                  f"<label>Name <input name='name' required maxlength='{MAX_VIEW_NAME}'></label>"
-                 f"<label>Release-Scope {field}</label><button type='submit'>Entwurf anlegen</button></form>"
-                 "<p class='hint'>Pro Lehrkraft und Scope ist genau eine Ansicht möglich. "
-                 "Die Release-Auswahl gilt nur für deine Ansicht.</p>")
+                 f"<label>{texte['scope_label']} {field}</label>"
+                 "<button type='submit'>Entwurf anlegen</button></form>"
+                 f"<p class='hint'>{texte['scope_hint']}</p>")
     else:
-        body += "<p>Zum Anlegen benötigst du das Recht „Verwalten“ für einen Release-Scope.</p>"
+        body += "<p>Zum Anlegen benötigst du das Recht „Verwalten“ für den ausgewählten Bereich.</p>"
     return HTMLResponse(_cr_page(texte["titel"], body, request, app))
 
 
@@ -298,14 +311,14 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
     revision = f"<input type='hidden' name='revision' value='{view.revision}'>"
     if current is None:
         body = (f"<h1>{html.escape(view.name)}</h1>"
-                "<p>Der aktive Release ist für diese Ansicht nicht verfügbar.</p>")
+                "<p>Die gewählte Version ist nicht verfügbar.</p>")
         if can_manage:
             body += (f"<form method='post' action='{basis}/{view.id}/release'>{revision}"
                      f"<input type='hidden' name='release_id' value='{view.release_id}'>"
-                     f"<button>Automatik beenden und Version {view.release_id[:12]} aktivieren</button></form>")
-        if view.public_id and can_manage:
+                     f"<button>Automatische Aktualisierung beenden und Version {view.release_id[:12]} verwenden</button></form>")
+        if view.published and can_manage:
             body += (f"<form method='post' action='{basis}/{view.id}/zurueckziehen'>{revision}"
-                     "<button>Zurückziehen</button></form>")
+                     "<button>Veröffentlichung zurückziehen</button></form>")
         body += f"<a href='{basis}'>Zur Übersicht</a>"
         return HTMLResponse(_cr_page(view.name, body, request, app))
     publication = _public_link(view)
@@ -315,18 +328,20 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
         publication += (f" · <a href='{basis}/{view.id}/vorschau' target='_blank' rel='noopener'>"
                         "Zeitstrahl-Vorschau</a>")
     if can_publish:
-        action, label = ("zurueckziehen", "Zurückziehen") if view.public_id else ("veroeffentlichen", "Veröffentlichen")
+        action, label = (("zurueckziehen", "Veröffentlichung zurückziehen") if view.published
+                         else ("veroeffentlichen", "Veröffentlichen"))
         publication += (f"<form method='post' action='{basis}/{view.id}/{action}'>{revision}"
                         f"<button>{label}</button></form>")
     updates = ""
     if kind == "material" and can_manage:
         if view.follow_release:
-            updates = "<p>Automatische Aktualisierung aktiv. Eine Versionswahl beendet sie.</p>"
+            updates = ("<p>Neue Materialien werden automatisch übernommen. "
+                       "Eine Versionswahl beendet die automatische Aktualisierung.</p>")
         else:
             updates = (f"<form method='post' action='{basis}/{view.id}/folgen'>{revision}"
                        "<p>Diese Ansicht bleibt auf der gewählten Version. Bei automatischer Aktualisierung "
-                       "gelten deine Filter auch für neue Inhalte und die öffentliche Ansicht.</p>"
-                       "<button>Jetzt und künftig den aktiven Release übernehmen</button></form>")
+                       "gelten deine Filter auch für neue Inhalte und die veröffentlichte Ansicht.</p>"
+                       "<button>Neue Materialien automatisch übernehmen</button></form>")
     history = []
     for release_id in reversed(versions):
         aktiv = release_id == current and not view.follow_release
@@ -334,30 +349,32 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
             f"<li><code>{html.escape(release_id[:12])}</code> "
             f"<form method='post' action='{basis}/{view.id}/release' class='inline'>{revision}"
             f"<input type='hidden' name='release_id' value='{release_id}'>"
-            f"<button type='submit' {'disabled' if aktiv else ''}>{'Aktiv' if aktiv else 'Aktivieren'}</button>"
+            f"<button type='submit' {'disabled' if aktiv else ''}>"
+            f"{'Verwendet' if aktiv else 'Version verwenden'}</button>"
             "</form></li>"
         )
     position = versions.index(current)
     rollback = (f"<form method='post' action='{basis}/{view.id}/rollback' class='inline'>{revision}"
-                "<button type='submit'>Vorherige Version</button></form>" if position > 0 else "")
+                "<button type='submit'>Vorherige Version wiederherstellen</button></form>" if position > 0 else "")
     body = (seitenwechsel(kind, len(list_auftraege(app.state.db, request.state.lehrer_id)))
             + f"<h1>{html.escape(view.name)}</h1><p><code>{html.escape(view.scope)}</code> · "
-            + f"Aktiv: <code>{html.escape(current[:12])}</code></p>"
+            + f"Verwendete Version: <code>{html.escape(current[:12])}</code></p>"
             + publication
-            + ("<p>Änderungen an Name und Version sind sofort öffentlich sichtbar.</p>" if view.public_id else "")
+            + ("<p>Änderungen an Name und Version sind sofort öffentlich sichtbar.</p>" if view.published else "")
             + "<section><h2>Gliederungsvorschau</h2>"
             + "<p class='hint'>Nur öffentliche Titel und Struktur; Lösungen, verborgene Kapitel und Dateiinhalte sind ausgenommen.</p>"
             + _outline_html(outline) + "</section>")
     if can_manage:
         body += updates + (
-            f"<h2>Release-Versionen</h2><ul class='view-releases'>{''.join(history)}</ul>{rollback}"
-            + f"<h2>View verwalten</h2><form method='post' action='{basis}/{view.id}/umbenennen' class='view-form'>{revision}"
+            f"<h2>Versionsverlauf</h2><ul class='view-releases'>{''.join(history)}</ul>{rollback}"
+            + f"<h2>{texte['singular']} verwalten</h2>"
+            + f"<form method='post' action='{basis}/{view.id}/umbenennen' class='view-form'>{revision}"
             + f"<label><span>Name</span><input name='name' required maxlength='{MAX_VIEW_NAME}' "
             + f"value='{html.escape(view.name, quote=True)}'></label><button type='submit'>Umbenennen</button></form>"
             + f"<form method='post' action='{basis}/{view.id}/loeschen'>{revision}"
-            + "<button type='submit'>View löschen (Releases bleiben erhalten)</button></form>"
-            + "<p class='hint'>Aktivieren und Rollback ändern nur die Release-Auswahl dieser View. "
-              "Eine externe Domain wird dadurch nicht automatisch umgestellt.</p>")
+            + f"<button type='submit'>{texte['singular']} löschen (Inhalte bleiben erhalten)</button></form>"
+            + "<p class='hint'>Version verwenden und Vorherige Version wiederherstellen ändern nur die Versionsauswahl. "
+              "Eine verbundene Domain wird dadurch nicht automatisch umgestellt.</p>")
     return HTMLResponse(_cr_page(view.name, body, request, app))
 
 
@@ -385,7 +402,7 @@ async def _change(request, app, kind, view_id, action):
             if action == "rollback":
                 position = versions.index(target)
                 if not position:
-                    raise ReleaseConflictError("Es gibt keine frühere Version für diese View.")
+                    raise ReleaseConflictError("Es gibt keine frühere Version.")
                 target = versions[position - 1]
         latest, denied = _owned(request, app, kind, view_id)
         if denied:
@@ -454,7 +471,7 @@ async def _edit(request, app, view_id, *, probe=False):
         return denied
     if latest != view or (form is not None and
                           (form.get("revision") != str(view.revision) or form.get("release") != version)):
-        return _fehler(request, app, "material", "Ansicht oder Release geändert. Bitte neu laden.", 409)
+        return _fehler(request, app, "material", "Ansicht oder Version geändert. Bitte neu laden.", 409)
     if not permitted(app.state.db, view.owner_id, "material", view.scope, "manage"):
         return HTMLResponse("Keine Berechtigung.", status_code=403)
     if form is None:

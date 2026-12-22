@@ -24,7 +24,29 @@
     return result;
   }
 
-  const api = {leichtQuery, findStored, firstEstimate};
+  function httpError(status) {
+    const error = new Error('HTTP ' + status);
+    error.status = status;
+    return error;
+  }
+
+  function accessErrorMessage(error) {
+    const status = error?.status;
+    if (status === 401 || status === 403) return 'Überprüfe deinen Code.';
+    if (status === 404) return 'Dieses Material ist gerade nicht verfügbar.';
+    if (Number.isInteger(status)) return 'Material ist gerade vorübergehend nicht verfügbar.';
+    return 'Keine Verbindung. Versuche es erneut.';
+  }
+
+  function saveErrorMessage(error, subject = 'Dein Ergebnis') {
+    if (error?.status === 401 || error?.status === 403) {
+      return 'Deine Anmeldung ist abgelaufen. Melde dich erneut an.';
+    }
+    const prefix = Number.isInteger(error?.status) ? '' : 'Keine Verbindung. ';
+    return prefix + subject + ' konnte nicht gespeichert werden. Erneut versuchen.';
+  }
+
+  const api = {leichtQuery, findStored, firstEstimate, httpError, accessErrorMessage, saveErrorMessage};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document === 'undefined') return;
 
@@ -43,7 +65,7 @@
   async function request(path, options = {}) {
     const response = await fetch(base + path, {...options, redirect: 'error', cache: 'no-store',
       headers: {'X-Code': code, ...options.headers}});
-    if (!response.ok) throw new Error('Zugang oder Material nicht verfügbar.');
+    if (!response.ok) throw httpError(response.status);
     return response;
   }
 
@@ -198,10 +220,10 @@
     try {
       const data = await (await request('')).json();
       await initialize(data);
-    } catch {
+    } catch (error) {
       code = null;
       localBase = null;
-      status('Zugang fehlgeschlagen. Prüfe deinen Code und die Klasse.');
+      status(accessErrorMessage(error));
     } finally { form.querySelector('button').disabled = false; }
   };
   get('abmelden').onclick = () => {
@@ -295,8 +317,8 @@
       }
       loadedDiagnose[token] = JSON.stringify(values);
       status('Einschätzung gespeichert.' + warning);
-    } catch {
-      status('Speichern hat nicht geklappt. Bitte noch einmal versuchen.');
+    } catch (error) {
+      status(saveErrorMessage(error, 'Deine Einschätzung'));
     } finally { button.disabled = false; }
   }
 
@@ -367,10 +389,13 @@
   window.addEventListener('message', async event => {
     if (!frame || event.source !== frame.contentWindow || event.origin !== 'null' ||
         event.data?.type !== 'classroom-round') return;
-    const token = active, {correct, total, stars} = event.data;
+    const token = active, {correct, total, stars, withHelp, durationMs} = event.data;
+    const eventId = globalThis.crypto?.randomUUID?.() ||
+      `round-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     try {
       let result = await (await request('/stand/' + token, {method: 'POST',
-        headers: {'Content-Type': 'application/json'}, body: JSON.stringify({correct, total, stars})})).json();
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({correct, total, stars, withHelp, durationMs, eventId})})).json();
       if (!individual && localBase) {
         const done = readObject('done'), key = exercises[token].key;
         if (done[key]?.stars > result.stars) result = done[key];
@@ -378,9 +403,9 @@
         writeObject('done', done);
       }
       show(token, result);
-      if (active === token) get('ergebnis').textContent = 'Lernstand gespeichert';
-    } catch {
-      get(active === token ? 'ergebnis' : 'meldung').textContent = 'Lernstand konnte nicht gespeichert werden.';
+      if (active === token) get('ergebnis').textContent = 'Gespeichert.';
+    } catch (error) {
+      get(active === token ? 'ergebnis' : 'meldung').textContent = saveErrorMessage(error);
     }
   });
 })();

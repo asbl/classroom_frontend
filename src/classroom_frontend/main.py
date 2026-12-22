@@ -2,21 +2,17 @@
 
 import os
 import re
-from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse, JSONResponse
-from classroom_core.lernstatistik import classroom_export
-from classroom_core.teacher_auth import _token_ok
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from classroom_core import security
+from classroom_core import security, teacher
 from classroom_core.config import Settings
 from classroom_core.lti import register_lti
-from classroom_core.plugin_adapters.statistics import statistics_response
 from classroom_core.routes import register_learning_routes
 from classroom_core.runtime import learning_lifespan
 from . import classroom
@@ -64,11 +60,7 @@ def create_app():
     @app.get('/lehrkraft/api/statistik')
     @app.get('/api/classroom/statistik')
     async def statistik(request: Request):
-        if not _token_ok(request, settings):
-            return JSONResponse({'detail': 'nicht angemeldet'}, status_code=401)
-        return statistics_response({'instance': {'product': settings.product, 'base_url': settings.base_url},
-                                    'exported': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-                                    **classroom_export(app.state.db)})
+        return teacher.api_statistik(request, app, fuer_classroom=True)
 
     material_classes = register_domain(app)
     root = Path(settings.webroot).resolve(strict=True)

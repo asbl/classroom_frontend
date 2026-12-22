@@ -13,7 +13,9 @@ Ohne Konfiguration (token_url/client_secret/memberships_url) ist NRPS einfach au
 from __future__ import annotations
 
 import logging
+import re
 import time
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 
@@ -26,18 +28,40 @@ LEARNER_ROLE = "http://purl.imsglobal.org/vocab/lis/v2/membership#Learner"
 NRPS_MEDIA = "application/vnd.ims.lti-nrps.v2.membershipcontainer+json"
 TOKEN_TTL = 300
 CACHE_TTL = 60
+MAX_PAGES = 50
+
+
+def _origin(url):
+    try:
+        target = urlsplit(url)
+        port = target.port
+    except (TypeError, ValueError):
+        return None
+    if (target.scheme not in ("http", "https") or not target.hostname
+            or target.username or target.password):
+        return None
+    return target.scheme, target.hostname.lower(), port or (443 if target.scheme == "https" else 80)
+
+
+def _next_link(response):
+    headers = getattr(response, "headers", {}) or {}
+    link = headers.get("Link") or headers.get("link") or ""
+    for target, params in re.findall(r"<([^>]+)>([^<]*)", link):
+        if re.search(r";\s*rel\s*=\s*(?:\"next\"|next)(?:\s*;|\s*$)", params, re.I):
+            return target
+    return None
 
 
 class NrpsCache:
     """Token- und Mitgliedschafts-Cache (nur im Arbeitsspeicher)."""
 
     def __init__(self, client=None):
-        self._client = client
+        self._client = client or httpx.Client(timeout=5.0)
         self._tokens: dict[str, tuple[float, str]] = {}
         self._members: dict[str, tuple[float, frozenset]] = {}
 
     def _http(self):
-        return self._client or httpx.Client(timeout=5.0)
+        return self._client
 
     def token(self, settings: Settings, platform) -> str | None:
         if not (platform.token_url and platform.client_secret):
@@ -77,28 +101,55 @@ class NrpsCache:
         salt = settings.lti_salt(school_year())
         if not token or not salt:
             return None
-        try:
-            res = self._http().get(memberships_url, headers={
-                "Authorization": f"Bearer {token}", "Accept": NRPS_MEDIA})
-        except httpx.HTTPError:
-            LOG.warning("nrps members request failed: iss=%s", platform.issuer)
+        origin = _origin(memberships_url)
+        if origin is None:
             return None
-        if res.status_code != 200:
-            LOG.warning("nrps members http %s: iss=%s", res.status_code, platform.issuer)
-            return None
-        try:
-            members = (res.json() or {}).get("members") or []
-        except ValueError:
-            return None
+        url = memberships_url
+        seen = set()
         out = set()
-        for m in members:
-            if not isinstance(m, dict):
-                continue
-            roles = {str(r) for r in (m.get("roles") or [])}
-            user_id = m.get("user_id")
-            if user_id and LEARNER_ROLE in roles:
-                out.add(pseudonym(salt=salt, issuer=platform.issuer, deployment_id=deployment_id,
-                                 context_id=context_id, subject=str(user_id)))
+        for _ in range(MAX_PAGES):
+            if url in seen:
+                LOG.warning("nrps pagination loop: iss=%s", platform.issuer)
+                return None
+            seen.add(url)
+            try:
+                res = self._http().get(url, headers={
+                    "Authorization": f"Bearer {token}", "Accept": NRPS_MEDIA})
+            except httpx.HTTPError:
+                LOG.warning("nrps members request failed: iss=%s", platform.issuer)
+                return None
+            if res.status_code != 200:
+                LOG.warning("nrps members http %s: iss=%s", res.status_code, platform.issuer)
+                return None
+            try:
+                payload = res.json() or {}
+            except ValueError:
+                return None
+            if not isinstance(payload, dict):
+                return None
+            members = payload.get("members") or []
+            if not isinstance(members, list):
+                return None
+            for m in members:
+                if not isinstance(m, dict):
+                    continue
+                roles = {str(r) for r in (m.get("roles") or [])}
+                user_id = m.get("user_id")
+                if user_id and LEARNER_ROLE in roles:
+                    out.add(pseudonym(salt=salt, issuer=platform.issuer, deployment_id=deployment_id,
+                                     context_id=context_id, subject=str(user_id)))
+            candidate = payload.get("nextPage") or _next_link(res)
+            if not candidate:
+                break
+            if not isinstance(candidate, str):
+                return None
+            url = urljoin(url, candidate)
+            if _origin(url) != origin:
+                LOG.warning("nrps pagination cross-origin blocked: iss=%s", platform.issuer)
+                return None
+        else:
+            LOG.warning("nrps pagination limit exceeded: iss=%s", platform.issuer)
+            return None
         ergebnis = frozenset(out)
         self._members[key] = (now + CACHE_TTL, ergebnis)
         return ergebnis
