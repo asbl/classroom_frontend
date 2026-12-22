@@ -17,7 +17,12 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  function status(text) { $('status').textContent = text || ''; }
+  function status(text, fehler = false) {
+    for (const id of ['status', 'speicher']) {
+      $(id).textContent = text;
+      $(id).classList.toggle('fehler', fehler);
+    }
+  }
 
   function tokenAusHash() {
     var m = /(?:^|[#&])cr=([^&]*)/.exec(g.location.hash || '');
@@ -45,10 +50,10 @@
       } else if (raw) sitzung.token = raw;
     } catch (e) { /* Ohne gespeicherte Sitzung starten. */ }
     if (t) {
-      if (t !== sitzung.token) tokenSpeichern(t);
+      if (t !== sitzung.token && (!sitzung.offen.length ||
+          g.confirm('Auftrag wechseln und ungesendete Ergebnisse verwerfen?'))) tokenSpeichern(t);
       history.replaceState(null, '', g.location.pathname);
     }
-    return sitzung.token;
   }
 
   async function api(path, options) {
@@ -64,69 +69,116 @@
   }
 
   function zeigeBeitritt() {
+    nachSchliessen = null;
     $('uebung').close();
+    $('positionen').replaceChildren();
+    $('beitritt-form').reset();
+    $('code-fehler').textContent = $('pseudonym-fehler').textContent = '';
+    aktuell = null;
     $('beitritt').hidden = false;
     $('auftrag').hidden = true;
     $('vergessen').hidden = true;
     status('');
   }
 
+  function feedbackForm(i, wert) {
+    const form = document.createElement('form');
+    form.innerHTML = '<fieldset><legend>War diese Übung hilfreich?</legend><div class="zeile">' +
+      '<input maxlength="280" aria-label="Optionaler Kommentar" placeholder="Optional, keine Namen">' +
+      ['hilfreich', 'nicht-hilfreich'].map(v =>
+        `<button value="${v}" aria-pressed="${wert === v}">${v === 'hilfreich' ? 'Ja' : 'Nein'}</button>`).join('') +
+      '</div></fieldset>';
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (!event.submitter) return;
+      const vote = event.submitter.value;
+      meldung(i, stand(i), null, null, { wert: vote, text: form.querySelector('input').value });
+      for (const button of form.querySelectorAll('button')) button.setAttribute('aria-pressed', button.value === vote);
+    };
+    return form;
+  }
+
+  let aktuell, fokus, nachSchliessen;
+  function stand(i) {
+    return sitzung.offen.findLast(item => item.pos === i)?.status ||
+      aktuell.fortschritt?.find(f => f.pos === i)?.status || 'offen';
+  }
+  function naechste(ohne = -1) {
+    const pos = aktuell.auftrag.positionen;
+    for (const status of ['in_arbeit', 'offen']) {
+      const index = pos.findIndex((_, i) => i !== ohne && stand(i) === status);
+      if (index >= 0) return index;
+    }
+    return -1;
+  }
   function zeigeAuftrag(data) {
+    const neu = $('auftrag').hidden;
+    aktuell = data;
     $('beitritt').hidden = true;
     $('auftrag').hidden = false;
     $('vergessen').hidden = false;
     $('auftrag-titel').textContent = data.auftrag.titel;
     $('mein-pseudonym').textContent = data.pseudonym;
-    $('zugang').textContent = data.quelle === 'lti' ? 'Über Moodle zugeordnet' : 'Freies Üben · Pseudonym ohne Identitätsnachweis';
-    $('auftrag-ablauf').textContent = data.auftrag.expires;
-    var done = {};
-    (data.fortschritt || []).forEach(function (f) { done[f.pos] = f; });
-    var ol = $('positionen');
-    ol.innerHTML = '';
-    data.auftrag.positionen.forEach(function (p, i) {
-      var li = g.document.createElement('li');
-      var f = done[i] || { status: 'offen', zaehler: {} };
-      li.className = 'position st-' + f.status;
-      li.innerHTML =
-        '<div class="pos-kopf"><a class="pos-titel" href="' + esc(p.href) + '" target="_blank" rel="noopener">' +
-          esc(p.titel) + '</a> <span class="pos-status">' + esc(STATUS_LABEL[f.status] || f.status) + '</span></div>' +
-        (Object.keys(f.zaehler || {}).length
-          ? '<div class="pos-zaehler">' + esc(Object.keys(f.zaehler).filter(key => !['fehler', 'ms'].includes(key)).map(function (k) { return k + ': ' + f.zaehler[k]; }).join(' · ')) + '</div>'
-          : '') +
-        '<div class="pos-aktionen">' +
-          ['in_arbeit', 'erledigt'].map(function (st) {
-            return '<button type="button" class="pos-knopf' + (f.status === st ? ' aktiv' : '') +
-              '" data-pos="' + i + '" data-status="' + st + '">' + esc(STATUS_LABEL[st]) + '</button>';
-          }).join('') +
-        '</div>';
-      const form = g.document.createElement('form');
-      form.innerHTML = '<fieldset><legend>War diese Übung hilfreich?</legend>' +
-        '<input maxlength="280" aria-label="Optionaler Kommentar" placeholder="Optional, keine Namen"> ' +
-        ['hilfreich', 'nicht-hilfreich'].map(wert =>
-          `<button type="submit" value="${wert}" aria-pressed="${f.feedback === wert}">${f.feedback === wert ? '✓ ' : ''}${wert.replace('-', ' ')}</button>`).join(' ') + '</fieldset>';
-      form.addEventListener('submit', event => {
-        event.preventDefault();
-        if (event.submitter) meldung(i, f.status, null, null,
-          { wert: event.submitter.value, text: form.querySelector('input').value });
-      });
-      li.appendChild(form);
-      ol.appendChild(li);
-      li.querySelector('.pos-titel').addEventListener('click', function (event) {
-        if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-        event.preventDefault();
-        oeffnen(p, i, f.status);
-      });
+    $('zugang').textContent = data.quelle === 'lti' ? 'Moodle' : 'Freies Üben';
+    $('auftrag-ablauf').textContent = data.auftrag.expires.split('-').reverse().join('.');
+    const pos = data.auftrag.positionen;
+    const fertig = pos.filter((_, i) => stand(i) === 'erledigt').length;
+    $('stand').textContent = fertig === pos.length ? 'Alle Übungen geschafft!' : fertig + ' von ' + pos.length + ' Übungen geschafft';
+    $('fortschritt').max = pos.length;
+    $('fortschritt').value = fertig;
+    const ol = $('positionen');
+    const ziel = naechste();
+    const labels = { offen: 'Starten', in_arbeit: 'Weiterüben', erledigt: 'Wiederholen' };
+    pos.forEach((p, i) => {
+      const f = data.fortschritt?.find(v => v.pos === i) || {};
+      const st = stand(i);
+      let li = ol.children[i];
+      if (!li) {
+        li = document.createElement('li');
+        li.innerHTML = `<div class="zeile"><strong>${i+1}. ${esc(p.titel)}</strong>
+          <span class="marke"></span><a target="_blank" rel="noopener" href="${esc(p.href)}"></a></div>
+          <div class="ergebnis"></div><details><summary>Status ändern</summary>
+          <button data-status="in_arbeit">In Arbeit</button> <button data-status="erledigt">Erledigt</button></details>`;
+        li.querySelector('a').onclick = event => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+          event.preventDefault();
+          oeffnen(p, i, stand(i));
+        };
+        for (const b of li.querySelectorAll('button')) b.onclick = () => meldung(i, b.dataset.status);
+        ol.append(li);
+      }
+      li.className = st + (i === ziel ? ' aktuell' : '');
+      li.querySelector('.marke').textContent = (st === 'erledigt' ? '✓ ' : '') + STATUS_LABEL[st];
+      const link = li.querySelector('a');
+      link.className = 'start' + (i === ziel ? ' primaer' : '');
+      link.textContent = labels[st] + (i === ziel ? ' →' : '');
+      link.setAttribute('aria-label', labels[st] + ' – ' + p.titel);
+      const z = f.zaehler;
+      li.querySelector('.ergebnis').textContent = z?.bearbeitet != null ?
+        z.geloest + ' von ' + z.bearbeitet + ' richtig' + (z.selbst != null ? ' · ' + z.selbst + ' selbstständig' : '') : '';
+      for (const b of li.querySelectorAll('[data-status]')) b.setAttribute('aria-pressed', b.dataset.status === st);
+      const details = li.querySelector('details');
+      details.querySelector('summary').textContent = st === 'erledigt' ? 'Feedback und Status' : 'Status ändern';
+      if (st === 'erledigt' && !details.querySelector('form')) details.append(feedbackForm(i, f.feedback));
+      if (st !== 'erledigt') details.querySelector('form')?.remove();
+      for (const b of details.querySelectorAll('form button')) b.setAttribute('aria-pressed', b.value === f.feedback);
     });
-    ol.querySelectorAll('.pos-knopf').forEach(function (knopf) {
-      knopf.addEventListener('click', function () { meldung(knopf.dataset.pos, knopf.dataset.status); });
-    });
-    status('');
+    if (neu) $('auftrag-titel').focus();
+    if (!sitzung.offen.length) status('Gespeichert');
   }
 
-  function oeffnen(position, index, stand) {
+  function oeffnen(position, index, vorher) {
     const url = new URL(position.href, location.href);
-    if (url.origin !== location.origin || !/^\/klasse-(?:katalog|\d{2})\/apps\/[a-z0-9_]+\.html$/.test(url.pathname)) return;
+    if (url.origin !== location.origin || !/^\/klasse-(?:katalog|\d{2})\/apps\/[a-z0-9_]+\.html$/.test(url.pathname)) {
+      status('Diese Übung kann hier nicht geöffnet werden. Bitte frag deine Lehrkraft.', true);
+      return;
+    }
     const dialog = $('uebung');
+    fokus = index;
+    $('weiter').hidden = $('wiederholen').hidden = true;
+    $('rundenfeedback').replaceChildren();
+    $('wiederholen').onclick = () => { nachSchliessen = index; dialog.close(); };
+    $('weiter').onclick = () => { nachSchliessen = naechste(index); };
     const frame = document.createElement('iframe');
     const aktiv = sitzung;
     frame.title = position.titel;
@@ -168,18 +220,30 @@
         meldung(index, 'erledigt', { bearbeitet, geloest: richtig, selbst, falsch: bearbeitet - richtig, ms,
           wiederholungen: bearbeitet - total },
           counts.size ? Object.fromEntries([...counts].slice(0, 40)) : undefined);
+        $('weiter').hidden = naechste(index) < 0;
+        $('wiederholen').hidden = false;
+        $('rundenfeedback').replaceChildren(feedbackForm(index, aktuell.fortschritt?.find(f => f.pos === index)?.feedback));
         $('rundenstatus').textContent = `${geloest} von ${total} richtig · ${correct} selbstständig`;
       }});
     };
     frame.src = url.href;
     dialog.append(frame);
-    dialog.addEventListener('close', () => { if (g.PlayerHost) g.PlayerHost.stop(); frame.remove(); }, { once: true });
+    dialog.addEventListener('close', () => {
+      g.PlayerHost?.stop();
+      frame.remove();
+      const next = nachSchliessen;
+      nachSchliessen = null;
+      if (!aktuell) return;
+      if (next != null && next >= 0) oeffnen(aktuell.auftrag.positionen[next], next, stand(next));
+      else $('positionen').children[fokus]?.querySelector('a').focus();
+    }, { once: true });
     dialog.showModal();
     if (g.PlayerHost) {
       g.PlayerHost.start(frame, api, index, url.pathname,
-        (t) => { $('rundenstatus').textContent = t; });
+        (t) => { if (frame.isConnected) $('rundenstatus').textContent = t; })
+        .catch(() => { if (frame.isConnected) $('rundenstatus').textContent = 'Verbindung unterbrochen.'; });
     }
-    if (stand === 'offen' && !aktiv.offen.some(item => item.pos === index)) meldung(index, 'in_arbeit');
+    if (vorher === 'offen' && !aktiv.offen.some(item => item.pos === index)) meldung(index, 'in_arbeit');
   }
 
   function meldung(pos, st, zaehler, fehler, feedback) {
@@ -197,8 +261,17 @@
     if (!zaehler && !feedback) {
       sitzung.offen = sitzung.offen.filter(alt => alt.pos !== item.pos || alt.zaehler || alt.feedback);
     }
+    if (!feedback) {
+      // Der lokale Stand bleibt auch zwischen bestätigtem PUT und dem nächsten GET erhalten.
+      aktuell.fortschritt ??= [];
+      const laufend = aktuell.fortschritt.find(f => f.pos === item.pos);
+      if (laufend) laufend.status = st;
+      else aktuell.fortschritt.push({ pos: item.pos, status: st });
+    }
     sitzung.offen.push(item);
     sichern();
+    zeigeAuftrag(aktuell);
+    status('Speichern …');
     synchronisieren();
   }
 
@@ -231,7 +304,8 @@
     } catch (e) {
       if (aktiv !== sitzung) return;
       $('erneut').hidden = false;
-      status(aktiv.offen.length ? 'Fortschritt noch nicht gesendet. Lass diesen Tab geöffnet.' : 'Auftrag konnte nicht geladen werden.');
+      $('vergessen').hidden = false;
+      status(aktiv.offen.length ? 'Noch nicht übertragen. Lass diesen Tab geöffnet.' : 'Auftrag konnte nicht geladen werden.', true);
     } finally {
       if (aktiv === sitzung) sendet = false;
     }
@@ -239,8 +313,12 @@
 
   async function beitritt(ev) {
     ev.preventDefault();
+    const start = ev.currentTarget.querySelector('button');
+    if (start.disabled) return;
+    start.disabled = true;
     status('Trete bei …');
-    var code = $('code-input').value, pseudonym = $('pseudonym-input').value;
+    $('code-fehler').textContent = $('pseudonym-fehler').textContent = '';
+    var code = $('code-input').value.trim().toUpperCase(), pseudonym = $('pseudonym-input').value;
     try {
       var res = await g.fetch('/api/classroom/beitreten', {
         method: 'POST',
@@ -248,20 +326,49 @@
         body: JSON.stringify({ code: code, pseudonym: pseudonym })
       });
       var data = await res.json().catch(function () { return {}; });
-      if (!res.ok) { status(data.detail || 'Beitritt fehlgeschlagen (' + res.status + ').'); return; }
+      if (!res.ok) {
+        const feld = res.status === 400 ? 'pseudonym' : 'code';
+        $(feld + '-fehler').textContent = (data.detail || 'Beitritt fehlgeschlagen.').replace('Pseudonym', 'Kürzel');
+        $(feld + '-input').focus();
+        status('');
+        return;
+      }
       tokenSpeichern(data.token);
       zeigeAuftrag(data);
     } catch (e) {
-      status('Netzfehler — bitte erneut versuchen.');
-    }
+      $('code-fehler').textContent = 'Keine Verbindung. Bitte erneut versuchen.';
+      status('');
+    } finally { start.disabled = false; }
   }
 
   function init() {
     $('beitritt-form').addEventListener('submit', beitritt);
-    $('vergessen').addEventListener('click', function () { tokenSpeichern(''); zeigeBeitritt(); });
+    $('vergessen').addEventListener('click', function () {
+      if (sitzung.offen.length && !g.confirm('Deine Ergebnisse sind noch nicht übertragen. Wirklich verwerfen und den Auftrag verlassen?')) return;
+      tokenSpeichern('');
+      zeigeBeitritt();
+      $('code-input').focus();
+    });
     $('erneut').addEventListener('click', synchronisieren);
     g.addEventListener('online', synchronisieren);
-    if (tokenLaden()) { synchronisieren(); } else { zeigeBeitritt(); }
+    tokenLaden();
+    g.addEventListener('hashchange', () => {
+      if (location.hash.startsWith('#code=')) einstieg();
+    });
+    einstieg();
+  }
+
+  function einstieg() {
+    const code = new URLSearchParams(location.hash.slice(1)).get('code');
+    if (code) {
+      history.replaceState(null, '', location.pathname);
+      if (sitzung.offen.length && !g.confirm('Auftrag wechseln und ungesendete Ergebnisse verwerfen?')) return synchronisieren();
+      tokenSpeichern('');
+      zeigeBeitritt();
+      $('code-input').value = code;
+      $('pseudonym-input').focus();
+    } else if (sitzung.token) synchronisieren();
+    else zeigeBeitritt();
   }
 
   if (g.document.readyState === 'loading') g.document.addEventListener('DOMContentLoaded', init);

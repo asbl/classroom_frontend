@@ -101,3 +101,46 @@ def test_app_startet(classroom):
                                data={"username": "admin", "password": ADMIN_PASSWORT})
         assert response.status_code == 303
         assert response.headers["location"] == "/classroom"
+
+
+def test_unterricht_beamer_und_kopie(classroom, monkeypatch):
+    import html
+    import json
+    import re
+
+    monkeypatch.setenv("OM_BASE_URL", "https://testserver")
+    create_owner(Settings.from_env(), "admin", ADMIN_PASSWORT)
+    with TestClient(create_app(), base_url="https://testserver") as client:
+        client.post("/classroom/login", data={"username": "admin", "password": ADMIN_PASSWORT})
+        auswahl = "app|addition.html|bis20|1"
+        form = {"titel": "Plus & Minus", "gruppe": "6a", "pos": auswahl}
+        beamer = client.post("/classroom/auftraege", data=form)
+        assert beamer.status_code == 200 and "QR-Code" in beamer.text
+        assert "[6a] Plus &amp; Minus" in beamer.text
+        code = re.search(r"<code>([A-Z0-9]+)</code>", beamer.text)[1]
+        pfad = re.search(r'(/classroom/auftraege/\d+)/matrix', beamer.text)[1]
+        for i in range(3):
+            beitritt = {"code": code, "pseudonym": f"Tisch {i}"}
+            token = client.post("/api/classroom/beitreten", json=beitritt).json()["token"]
+            res = client.put("/api/classroom/fortschritt", headers={"Authorization": "Bearer " + token},
+                             json={"status": "erledigt", "pos": 0, "ms": (i+1)*30000, "runde": "eins",
+                                   "zaehler": {"bearbeitet": 3, "geloest": 2, "selbst": 1, "falsch": 1}})
+            assert res.status_code == 200
+        assert client.post("/api/classroom/beitreten", json=beitritt).json()["fortschritt"][0]["status"] == "erledigt"
+        assert client.get(pfad + "/matrix.json?anzahl=1").json() == {"anzahl": 3}
+        matrix = client.get(pfad + "/matrix.json").json()
+        assert "3</strong>Fertig" in matrix["zahlen"]
+        detail = client.get(pfad).text
+        assert detail.index('id="live"') < detail.index('id="auswertung"') < detail.index('id="verwaltung"')
+        assert detail.count('<input required type="checkbox">') == 2
+        assert 'Ohne Hilfe 33%' in detail
+        kopie = client.get("/classroom?neu=1&kopie=" + pfad.split("/")[-1]).text
+        daten = json.loads(html.unescape(re.search(r"data-katalog='([^']+)'", kopie)[1]))
+        assert daten["kopie"]["gruppe"] == "6a"
+        assert daten["kopie"]["liste"][0]["wert"] == auswahl
+        assert daten["dauer"] == {auswahl: 60}
+        assert "Tisch 2" not in kopie
+        moodle = client.post("/classroom/auftraege", data={**form, "modus": "lti"}).text
+        assert "QR-Code" not in moodle and "classroom=" in moodle
+        client.post("/classroom/logout")
+        assert client.get(pfad + "/matrix.json?anzahl=1", follow_redirects=False).status_code == 303

@@ -75,7 +75,8 @@ async def api_beitreten(request: Request, app) -> JSONResponse:
     _cr_bremse(app).erfolg(key)
     token = make_token(settings, auftrag["id"], pseudonym, token_ablauf(settings, auftrag["expires"]))
     LOG.info("classroom beitritt: auftrag=%d pseudonym_id=%d quelle=code", auftrag["id"], pid)
-    return JSONResponse({"token": token, "pseudonym": pseudonym, "quelle": "code", "auftrag": auftrag_public(auftrag)},
+    return JSONResponse({"token": token, "pseudonym": pseudonym, "quelle": "code", "auftrag": auftrag_public(auftrag),
+                         "fortschritt": get_fortschritt(db, pid)},
                         headers=SECURITY_HEADERS)
 
 

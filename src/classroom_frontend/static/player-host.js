@@ -30,6 +30,7 @@
       });
       if (!res || !res.ok) { onStatus && onStatus('Versuch konnte nicht gestartet werden.'); return null; }
       const launch = await res.json();
+      if (!frame.isConnected) return null;
       const zustand = { frame, attemptId: launch.attempt_id, api, onStatus, queue: [], sendet: false, nochEinmal: false };
       zustand.beacon = () => { if (zustand.queue.length) host._flush(zustand, true); };
       g.addEventListener('pagehide', zustand.beacon);

@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  const byId = id => document.getElementById(id);
+  if (byId('beamer')) beamer(byId('beamer'));
+  if (byId('auftraege') && byId('suche')) dashboard();
   const fertig = document.querySelector('[data-geleert]');
   const form = document.querySelector('form[data-korb]');
   const matrixScript = document.querySelector('script[data-url]');
@@ -8,16 +11,22 @@
   const key = 'classroom-korb:' + (fertig ? fertig.dataset.geleert : form.dataset.korb);
   const hinweis = document.getElementById('korb-hinweis');
   const korb = document.getElementById('korb');
-  const felder = ['titel', 'modus', 'tage'];
+  const felder = ['titel', 'modus', 'tage', 'gruppe'].filter(name => form?.elements[name]);
   const symbole = {
     hoch: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     runter: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     entfernen: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4 4 8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
   };
+  const katalogDaten = JSON.parse(byId('katalog')?.dataset.katalog || '{}');
+  if (form && byId('sammlung')) katalog(katalogDaten);
   let liste = [];
   try {
     if (fertig) return sessionStorage.removeItem(key);
-    const daten = JSON.parse(sessionStorage.getItem(key) || '{}');
+    let daten = JSON.parse(sessionStorage.getItem(key) || '{}');
+    if (katalogDaten.kopie) {
+      if (!daten.liste?.length || confirm('Aktuelle Auswahl durch die Kopie ersetzen?')) daten = katalogDaten.kopie;
+      history.replaceState(null, '', '/classroom?neu=1#auswahl');
+    }
     liste = daten.liste || [];
     for (const name of felder) if (name in daten) form.elements[name].value = daten[name];
     sessionStorage.setItem(key, JSON.stringify(daten));
@@ -37,7 +46,7 @@
     korb.replaceChildren();
     hinweis.textContent = liste.length
       ? `${liste.length} ${liste.length === 1 ? 'Übung' : 'Übungen'} ausgewählt`
-      : 'Übungen links auswählen.';
+      : 'Übungen im Katalog auswählen.';
     const link = document.querySelector('.korb-link');
     if (link) link.textContent = `Zum Auftrag (${liste.length})`;
     const anzahl = document.getElementById('korb-anzahl');
@@ -99,34 +108,199 @@
   oeffneAuswahl();
   anzeigen();
 
-  // Auto-Update der Fortschrittsmatrix (nur auf der Detailseite, script[data-url]).
+  function beamer(section) {
+    const button = byId('kopieren');
+    button.onclick = async () => {
+      const code = section.querySelector('code');
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        button.textContent = 'Kopiert ✓';
+      } catch {
+        window.getSelection().selectAllChildren(code);
+        button.textContent = 'Markiert – bitte selbst kopieren';
+      }
+    };
+    const voll = byId('vollbild');
+    voll.onclick = async () => {
+      if (document.fullscreenElement) return document.exitFullscreen();
+      try { await section.requestFullscreen(); }
+      catch { section.classList.toggle('gross'); }
+      voll.textContent = section.classList.contains('gross') || document.fullscreenElement ? 'Verkleinern' : 'Vollbild';
+    };
+    document.addEventListener('fullscreenchange', () => {
+      voll.textContent = document.fullscreenElement ? 'Verkleinern' : 'Vollbild';
+    });
+    async function anzahl() {
+      if (document.hidden) return;
+      try {
+        const res = await fetch(section.dataset.count, { cache: 'no-store' });
+        if (!res.ok) throw Error();
+        byId('anzahl').textContent = (await res.json()).anzahl + ' beigetreten';
+      } catch { byId('anzahl').textContent = 'Teilnehmerzahl momentan nicht verfügbar'; }
+    }
+    anzahl();
+    setInterval(anzahl, 10000);
+  }
+
+  function dashboard() {
+    const body = document.querySelector('#auftraege tbody');
+    const rows = [...body.rows];
+    const gruppe = byId('gruppen');
+    const suche = byId('suche'), laufzeit = byId('laufzeit'), sort = byId('sortierung');
+    function update() {
+      const liste = [...rows];
+      if (sort.value === 'ende') liste.sort((a,b) => a.dataset.ende.localeCompare(b.dataset.ende));
+      if (sort.value === 'titel') liste.sort((a,b) => a.cells[0].textContent.localeCompare(b.cells[0].textContent, 'de'));
+      for (const row of liste) {
+        row.hidden = (gruppe.value && gruppe.value !== row.dataset.gruppe) || (laufzeit.value && laufzeit.value !== row.dataset.aktiv) ||
+          !row.cells[0].textContent.toLowerCase().includes(suche.value.trim().toLowerCase());
+      }
+      body.replaceChildren(...liste);
+      byId('leer').hidden = liste.some(r => !r.hidden);
+    }
+    suche.oninput = gruppe.onchange = laufzeit.onchange = sort.onchange = update;
+    update();
+  }
+
+  function katalog(daten) {
+    const name = 'classroom-favoriten:' + form.dataset.korb;
+    const fav = new Set();
+    try { for (const wert of JSON.parse(localStorage.getItem(name) || '[]')) fav.add(wert); }
+    catch { byId('favoriten-hinweis').textContent = 'Favoriten nur auf dieser Seite verfügbar.'; }
+    const filter = byId('sammlung');
+    const dialog = byId('vorschau');
+    for (const link of document.querySelectorAll('#katalog .appkarte a[target]')) {
+      const url = new URL(link.href);
+      if (url.origin !== location.origin) continue;
+      link.onclick = event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        const frame = document.createElement('iframe');
+        frame.title = 'Übung ausprobieren';
+        frame.src = url.href;
+        dialog.append(frame);
+        dialog.addEventListener('close', () => frame.remove(), { once: true });
+        dialog.showModal();
+      };
+      link.textContent = 'Vorschau';
+      const sekunden = daten.dauer?.[link.previousElementSibling?.querySelector('input')?.value];
+      if (sekunden) {
+        const dauer = document.createElement('small');
+        dauer.textContent = 'Pro Runde ca. ' + (sekunden < 60 ? sekunden + ' s' : Math.round(sekunden / 60) + ' min');
+        dauer.title = 'Median der letzten Runden deiner Teilnahmen';
+        link.after(dauer);
+      }
+    }
+    const cards = [...document.querySelectorAll('#katalog .appkarte')];
+    const zuletzt = new Set(daten.zuletzt);
+    function filtern() {
+      for (const card of cards) {
+        const werte = [...card.querySelectorAll('input[type=checkbox]')].map(box => box.value);
+        card.hidden = filter.value === 'favoriten' ? !werte.some(w => fav.has(w)) :
+          filter.value === 'zuletzt' && !werte.some(w => zuletzt.has(w));
+      }
+      for (const thema of document.querySelectorAll('#katalog .themenblock')) {
+        thema.hidden = !thema.querySelector('.appkarte:not([hidden])');
+        if (filter.value) thema.open = true;
+      }
+      byId('keine-karten').hidden = !filter.value || cards.some(c => !c.hidden);
+    }
+    const ansicht = 'classroom-katalog:' + form.dataset.korb;
+    function merken() {
+      try { sessionStorage.setItem(ansicht, JSON.stringify({ filter: filter.value, kompakt: byId('katalog').classList.contains('kompakt') })); }
+      catch { /* Die aktuelle Auswahl bleibt benutzbar. */ }
+    }
+    filter.onchange = () => { filtern(); merken(); };
+    for (const card of cards) {
+      const wert = card.querySelector('input[type=checkbox]')?.value;
+      if (!wert) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      function markieren() {
+        button.textContent = fav.has(wert) ? '★ Favorit' : '☆ Merken';
+        button.setAttribute('aria-pressed', fav.has(wert));
+      }
+      button.onclick = () => {
+        if (fav.has(wert)) fav.delete(wert); else fav.add(wert);
+        try { localStorage.setItem(name, JSON.stringify([...fav])); }
+        catch { byId('favoriten-hinweis').textContent = 'Favoriten nur auf dieser Seite verfügbar.'; }
+        markieren();
+        filtern();
+      };
+      markieren();
+      card.append(button);
+    }
+    byId('kompakt').onclick = event => {
+      const aktiv = byId('katalog').classList.toggle('kompakt');
+      event.target.setAttribute('aria-pressed', aktiv);
+      merken();
+    };
+    try {
+      const alt = JSON.parse(sessionStorage.getItem(ansicht) || '{}');
+      if (alt.filter) { filter.value = alt.filter; filtern(); }
+      if (alt.kompakt) byId('kompakt').click();
+    } catch { /* Standardansicht verwenden. */ }
+    for (const feld of document.querySelectorAll('#katalog .filter select, #katalog .filter input[name=q]')) {
+      if (!feld.value) continue;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.textContent = (feld.selectedOptions?.[0]?.textContent || feld.value) + ' ×';
+      chip.setAttribute('aria-label', 'Filter entfernen – ' + chip.textContent);
+      chip.onclick = () => { feld.value = ''; feld.form.requestSubmit(); };
+      feld.form.append(chip);
+    }
+  }
+
   function matrixPoll(script) {
-    const url = script.getAttribute('data-url');
-    const body = document.getElementById('matrix-body');
-    const ranking = document.getElementById('fehler-ranking');
-    const stand = document.getElementById('matrix-stand');
-    if (!body || !url) return;
-    let fehler = 0;
-    function zeilenHtml(daten) {
-      if (daten.leer) return "<tr><td colspan='" + daten.n_spalten + "'>Noch keine Teilnahmen.</td></tr>";
-      return daten.zeilen.map(z => '<tr>' + z.kopf + z.zellen_html + '</tr>').join('');
+    const body = byId('matrix-body'), stand = byId('matrix-stand');
+    const filter = byId('matrix-filter'), sort = byId('matrix-sort');
+    let rows = [...body.querySelectorAll('tr[data-status]')];
+    function anzeigen() {
+      if (!rows.length) { byId('keine').hidden = true; return; }
+      const liste = [...rows];
+      if (sort.value === 'name') liste.sort((a,b) => a.cells[0].textContent.localeCompare(b.cells[0].textContent, 'de'));
+      else if (sort.value) liste.sort((a,b) => (a.dataset.fertig - b.dataset.fertig) * (sort.value === 'auf' ? 1 : -1));
+      for (const row of liste) row.hidden = !!filter.value && row.dataset.status !== filter.value;
+      byId('keine').hidden = liste.some(row => !row.hidden);
+      body.replaceChildren(...liste);
     }
-    function aktualisieren() {
-      fetch(url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
-        .then(res => { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
-        .then(daten => {
-          fehler = 0;
-          body.innerHTML = zeilenHtml(daten);
-          if (ranking) ranking.innerHTML = daten.ranking_html
-            ? '<h2>Häufige Fehler in den letzten Runden</h2><ul>' + daten.ranking_html + '</ul>' : '';
-          if (stand) stand.textContent = 'aktualisiert ' + new Date(daten.ts * 1000).toLocaleTimeString('de-DE');
-        })
-        .catch(() => {
-          fehler++;
-          if (stand && fehler >= 3) stand.textContent = 'keine Verbindung — letzter Stand vom Seitenaufruf';
-        });
+    sort.onchange = filter.onchange = anzeigen;
+    let laeuft = false, letzterStand = new Date();
+    async function aktualisieren() {
+      if (laeuft || document.hidden) return;
+      laeuft = true;
+      try {
+        const res = await fetch(script.dataset.url, { cache: 'no-store' });
+        if (!res.ok) throw Error();
+        const daten = await res.json();
+        const fokus = body.contains(document.activeElement) ? document.activeElement : null;
+        const offen = [...body.querySelectorAll('details[open]')].map(d => [d.closest('tr').cells[0].textContent, d.closest('td').cellIndex]);
+        const neu = document.createElement('tbody');
+        neu.innerHTML = daten.leer ? "<tr><td colspan='" + daten.n_spalten + "'>Noch keine Teilnahmen.</td></tr>" :
+          daten.zeilen.map(z => `<tr data-status="${z.status}" data-fertig="${z.fertig}">${z.kopf}<td>${z.fertig} / ${daten.n_spalten - 2}</td>${z.zellen_html}</tr>`).join('');
+        rows = [...neu.querySelectorAll('tr[data-status]')];
+        if (fokus) {
+          const name = fokus.closest('tr').cells[0].textContent;
+          const index = fokus.closest('td').cellIndex;
+          const ziel = rows.find(row => row.cells[0].textContent === name)?.cells[index]?.querySelector('summary');
+          if (ziel) requestAnimationFrame(() => ziel.focus({ preventScroll: true }));
+        }
+        for (const [name, index] of offen) {
+          const detail = rows.find(row => row.cells[0].textContent === name)?.cells[index]?.querySelector('details');
+          if (detail) detail.open = true;
+        }
+        if (!rows.length) body.replaceChildren(...neu.rows);
+        anzeigen();
+        byId('zahlen').innerHTML = daten.zahlen;
+        byId('fehler-ranking').innerHTML = daten.ranking_html ?
+          '<h2>Häufige Fehler in den letzten Runden</h2><ul>' + daten.ranking_html + '</ul>' : '';
+        letzterStand = new Date(daten.ts * 1000);
+        stand.textContent = 'Aktualisiert um ' + letzterStand.toLocaleTimeString('de-DE');
+      } catch {
+        stand.textContent = 'Keine Verbindung · letzter Stand ' + letzterStand.toLocaleTimeString('de-DE');
+      } finally { laeuft = false; }
     }
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) aktualisieren(); });
+    document.addEventListener('visibilitychange', aktualisieren);
     setInterval(aktualisieren, 10000);
   }
 })();

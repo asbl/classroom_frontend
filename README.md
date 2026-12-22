@@ -4,6 +4,32 @@ Eigenständige FastAPI-Webanwendung mit Lehrkraft-Katalog, Aufträgen, Beitritts
 Fortschrittsmatrix und einer mitgelieferten Rechenübung. Python ab 3.12. Apache-2.0.
 Kein Zugriff auf fremde Lerndaten oder Unterrichtsbestände erforderlich.
 
+## Unterricht mit Classroom
+
+Schüler öffnen `/classroom.html` oder scannen den QR-Code und wählen ein Kürzel.
+Bei erneutem Beitritt mit demselben Code und Kürzel erscheint der bisherige Fortschritt.
+Kürzel sind frei wählbar. Für eine verbindliche Zuordnung steht Moodle zur Verfügung.
+Ungesendete Ergebnisse bleiben bei verfügbarem Sitzungsspeicher im aktuellen Tab.
+Bei Verbindungsproblemen den Tab offen lassen und die Übertragung erneut versuchen.
+
+Angemeldete Lehrkräfte finden auf `/classroom` ihre Aufträge. Eine optionale Gruppe
+steht als sichtbarer Zusatz im Titel, etwa `[6a] Brüche`. Damit kann die Lehrkraft ihre
+Aufträge filtern. Die Zuordnung führt keine Mitgliederliste und beschränkt keinen Zugang.
+Favoriten gelten je Lehrkraft und Browser. Die Zeitangabe einer Übung erscheint ab
+drei Messwerten und zeigt den Median der letzten Runden je Teilnahme und Position
+aus eigenen Aufträgen. Beim Duplizieren werden Übungen im aktuellen Katalog geprüft.
+Die Kopie erhält beim Anlegen einen eigenen Code und startet ohne bisherige Teilnahmen.
+
+Für den QR-Code muss `OM_BASE_URL` auf die für die Klasse erreichbare Classroom-Adresse
+zeigen. Nach Anlegen oder Erneuern den Code sichern oder die Präsentation offen lassen.
+Der Server speichert nur den Hash. Der QR-Code übernimmt den Code über das URL-Fragment.
+Die Präsentation fragt ausschließlich die Zahl der Beitritte ab. Bei reinem Moodle-Zugang
+wird kein QR-Code angeboten.
+
+In der Auftragsansicht werden Live-Matrix und Fehlerliste alle zehn Sekunden aktualisiert.
+Die Auswertung zeigt den Stand beim Laden. In der Verwaltung lassen sich Ergebnisse
+exportieren, Aufträge kopieren, Codes erneuern und Aufträge löschen.
+
 ## Lernstatistik
 
 Frontend und Core gemeinsam aktualisieren. Beim Start legt die Migration die Runden- und

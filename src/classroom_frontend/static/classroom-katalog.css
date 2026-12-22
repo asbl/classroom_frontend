@@ -44,8 +44,7 @@ h3 { margin: 1rem 0 0.4rem; font-size: 1rem; color: #374151; }
 .seitenwechsel { display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; margin: 0 0 0.8rem; }
 .seitenwechsel a { color: var(--muted); text-decoration: none; padding: 0.15rem 0; font-size: 0.95rem; }
 .seitenwechsel a:hover { color: #17191d; }
-.katalogwechsel:has(+ #auftraege:target) a[href$='#auftraege'],
-.katalogwechsel:not(:has(+ #auftraege:target)) a[href$='#katalog'],
+
 .seitenwechsel a[aria-current='page'] {
   border-bottom: 2px solid #164b69; color: #164b69; font-weight: 650; }
 .view-form { display: grid; gap: .5rem; max-width: 32rem; margin: .6rem 0 1rem; }
@@ -57,7 +56,7 @@ h3 { margin: 1rem 0 0.4rem; font-size: 1rem; color: #374151; }
 .view-entries li { display: flex; flex-direction: column; padding: .45rem .55rem;
   border: 1px solid var(--linie); border-radius: .45rem; }
 .view-entries .kmeta { display: block; }
-#auftraege:not(:target), #auftraege:target + #katalog, .korb-link { display: none; }
+.korb-link { display: none; }
 #auftraege { overflow-x: auto; }
 form.filter { display: grid; grid-template-columns: 1fr; gap: .45rem; margin: 0; padding: .7rem;
   border: 1px solid var(--linie); border-radius: .65rem; background: #fff; }
@@ -201,3 +200,99 @@ details.gruppe summary { cursor: pointer; font-weight: 700; }
   .top .menu, .top .iconbtn { max-width: 100%; }
   .top .kmeta { overflow-wrap: anywhere; }
 }
+
+/* Die Übersicht bleibt auch ohne JavaScript über die Sprungmarken erreichbar. */
+[hidden] { display: none !important }
+.wrap:has(#katalog):is(:has(#auftraege:target), :has(#katalog[data-start=auftraege]):not(:has(:target))) #katalog,
+.wrap:has(#katalog):not(:has(#auftraege:target)):is(:has(#katalog[data-start=katalog]), :has(#katalog:target), :has(#auswahl:target)) #auftraege,
+#verwaltung:not(:target), #auswertung:not(:target),
+#live:has(~ section:target) { display: none }
+.wrap:is(:has(#auftraege:target), :has(#katalog[data-start=auftraege]):not(:has(:target))) .katalogwechsel a[href$='#auftraege'],
+.wrap:not(:has(#auftraege:target)):is(:has(#katalog[data-start=katalog]), :has(#katalog:target), :has(#auswahl:target)) .katalogwechsel a[href$='#katalog'],
+.unterricht:not(:has(~ #verwaltung:target, ~ #auswertung:target)) a[href='#live'],
+.unterricht:has(~ #verwaltung:target) a[href='#verwaltung'],
+.unterricht:has(~ #auswertung:target) a[href='#auswertung'] {
+  color: #164b99; font-weight: 650; border-bottom: 3px solid currentColor;
+}
+:root { --muted: #50627a; --linie: #dce5ef; --panel: #f3f7fc }
+:focus-visible { outline: 3px solid #ae5400; outline-offset: 3px }
+.top { background: #f3f7fc; flex-wrap: wrap }
+.top nav { flex-wrap: wrap }
+.brand, .wrap a:not(.knopf,.korb-link,.karten-link) { color: #174e97 }
+.wrap:has(#live) { max-width: 84rem }
+.wrap h1, .wrap h2 { overflow-wrap: anywhere; color: #142e50 }
+.wrap h1 { font-size: clamp(1.6rem, 4vw, 2rem) }
+.seitenwechsel { border-bottom: 1px solid var(--linie); margin-bottom: 1.3rem }
+.seitenwechsel a { padding-block: .65rem; min-height: 44px }
+.werkzeuge { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .8rem 0 }
+.werkzeuge > *, #beamer button, .appkarte button { max-width: 100%; font: inherit; color: #173d6c; background: white; border-radius: .55rem; border: 1px solid #bdcbdf; padding: .5rem .75rem; min-height: 44px }
+.werkzeuge small { font-size: .85rem; border: none }
+button, summary { cursor: pointer }
+.knopf, #auftrag-form .auftrag-submit, #verwaltung button, .login button, .filter button { background: #1857ae; min-height: 44px; border-radius: .55rem; padding: .65rem 1rem }
+button:disabled { opacity: .55; cursor: default }
+.appkarte button { font-size: .9rem; width: 100% }
+.appkarte button[aria-pressed=true], #kompakt[aria-pressed=true] { background: #e2efff; border-color: #1857ae }
+.appkarte label { cursor: pointer; min-height: 44px }
+.appkarte label:has(input:not(:checked))::after { content: ' + Hinzufügen'; display: block; color: #174e97; font-size: .86rem }
+.appkarte:has(input:checked) { outline-color: #16835d }
+.kompakt .karten { grid-template-columns: minmax(0,1fr) }
+.kompakt .appkarte img, .kompakt .platzhalter { display: none }
+.kompakt .appkarte > summary, .kompakt div.appkarte { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem }
+.kompakt .appkarte button { width: auto }
+.tablewrap, #auswertung details { overflow: auto; max-width: 100% }
+.tablewrap { border: 1px solid var(--linie); border-radius: .85rem }
+.tablewrap table { margin: 0; border-collapse: separate; border-spacing: 0; width: 100% }
+.tablewrap th, .tablewrap td { padding: .8rem; text-align: left; vertical-align: top }
+.tablewrap th { background: var(--panel); color: #304969 }
+#auftraege tbody a { font-weight: 600 }
+#auftraege tbody small { color: var(--muted) }
+#auftraege td:first-child { overflow-wrap: anywhere; min-width: 12rem }
+.livebox { max-height: 60dvh }
+.livebox th, .livebox td:first-child { position: sticky; overflow-wrap: anywhere; min-width: 8rem }
+.livebox th { top: 0; z-index: 2 }
+.livebox td:first-child { background: white; font-weight: 600 }
+.livebox tr > :first-child { left: 0; box-shadow: 1px 0 var(--linie) }
+.livebox th:first-child { z-index: 3 }
+.matrix .quelle { display: block; font-weight: 400 }
+.matrix summary { font-size: .85rem; text-decoration: underline }
+.zahlen, .quoten { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap: .8rem }
+.zahlen > div, #auswertung article { background: var(--panel); border-radius: .85rem; padding: 1rem; color: #304969 }
+.zahlen strong { display: block; font-size: 1.8rem; color: #154e99 }
+.zahlen > div:nth-child(3) { background: #e1f7ee }
+#auswertung article { margin-bottom: .7rem }
+.quoten { margin-top: .5rem }
+.quoten progress { width: 100%; display: block; accent-color: #148058 }
+.quoten .okHint { accent-color: #215fae }
+.quoten .wrong { accent-color: #ba450c }
+#verwaltung input[type=checkbox] { display: inline-block; width: 1.2rem; height: 1.2rem; vertical-align: middle }
+#verwaltung .gefahr { color: #a32020; border-color: #efbebe }
+#verwaltung .gefahr button { background: #a32020 }
+#beamer { background: var(--panel); padding: 1rem; text-align: center; border-radius: 1rem; overflow: auto; overflow-wrap: anywhere }
+#beamer h2 { margin: 0 0 .6rem; font-size: clamp(1.4rem,4vw,2.4rem) }
+#beamer .code-anzeige { display: block; border: 0; margin: 0; padding: 0 }
+#beamer code { font-size: clamp(2rem,8vw,5rem); font-weight: bold; color: #154e99 }
+#beamer .qr-code svg { width: min(60vw,33dvh) }
+#beamer:fullscreen, #beamer.gross { display: grid; place-content: safe center; justify-items: center; border-radius: 0; gap: .4rem }
+#beamer.gross { position: fixed; inset: 0; z-index: 50 }
+#beamer:is(:fullscreen,.gross) p { margin: 0 }
+@media(max-width: 38rem) {
+  .wrap { padding: .8rem }
+  .zahlen { grid-template-columns: 1fr 1fr }
+  .werkzeuge select, .werkzeuge input { width: 100% }
+  .seitenwechsel { gap: .25rem .75rem }
+  .livebox tr > :first-child { min-width: 6rem; max-width: 7rem }
+}
+#vorschau { width: 95vw; height: 92dvh; max-width: none; max-height: none; border: 0; border-radius: 1rem }
+#vorschau[open] { display: flex; flex-direction: column; gap: .6rem }
+#vorschau::backdrop { background: #10233dc9 }
+#vorschau iframe { width: 100%; flex: 1; border: 0 }
+#auftrag-form small { color: var(--muted); font-size: .8rem }
+#auftrag-form select, #auftrag-form input, .filter select, .filter input { min-height: 44px }
+#korb button { width: 44px; height: 44px }
+#korb li { grid-template-columns: 1rem minmax(0,1fr) }
+.korb-aktionen { grid-column: 2; justify-content: flex-end }
+#katalog, #auftraege, #live, #verwaltung, #auswertung { scroll-margin-top: 9rem }
+.appkarte .platzhalter { display: none }
+#beamer .qr-code { max-width: 100% }
+#beamer .qr-code svg { max-width: 100% }
+@media (max-width: 24rem) { #beamer code { font-size: 7vw } }
