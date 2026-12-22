@@ -25,9 +25,7 @@ from classroom_core.classroom_basis import (
     token_ablauf,
     upsert_pseudonym,
 )
-from .classroom_katalog import (
-    position_url,
-)
+from .classroom_katalog import position_url
 from .classroom_konten import (
     _cr_bremse,
     _ip,
@@ -181,23 +179,28 @@ async def api_fortschritt_put(request: Request, settings: Settings, db: sqlite3.
 
 # ---------------------------------------------------------------- LTI-Beitritt
 
+def lti_auftrag_aus_custom(db: sqlite3.Connection, settings: Settings, custom: dict,
+                           lti_kontext: dict | None) -> dict:
+    """Kompatibilitätswrapper für den Deep-Linking-Adapter."""
+    from .plugin_adapters.lti.classroom import lti_auftrag_aus_custom as adapter
+    return adapter(db, settings, custom, lti_kontext)
+
+
+def _lti_auftrag(db: sqlite3.Connection, settings: Settings, custom: dict,
+                 lti_kontext: dict | None) -> dict:
+    from .plugin_adapters.lti.classroom import _lti_auftrag as adapter
+    return adapter(db, settings, custom, lti_kontext)
+
+
 def lti_join(db: sqlite3.Connection, settings: Settings, *, pseudonym: str,
-             custom: dict) -> tuple[str, dict]:
-    """LTI-Launch mit custom.classroom=<Beitrittscode>: Pseudonym = LTI-HMAC, Quelle 'lti'.
-    Liefert (Ticket, Auftrag). Moodle-Name/-E-Mail/`sub` werden nicht verwendet."""
-    code = str((custom or {}).get("classroom") or "")
-    auftrag = get_auftrag_by_code(db, settings, code)
-    if not auftrag or auftrag["modus"] == "code":
-        raise ClassroomError(400, "classroom-parameter passt zu keinem LTI-Auftrag")
-    if auftrag["expires"] < date.today().isoformat():
-        raise ClassroomError(410, "auftrag abgelaufen")
-    upsert_pseudonym(db, auftrag["id"], pseudonym, "lti")
-    token = make_token(settings, auftrag["id"], pseudonym, token_ablauf(settings, auftrag["expires"]), "lti")
-    return token, auftrag
+             custom: dict, lti_kontext: dict | None = None) -> tuple[str, dict]:
+    """Kompatibilitätswrapper für den LTI-Beitrittsadapter."""
+    from .plugin_adapters.lti.classroom import lti_join as adapter
+    return adapter(db, settings, pseudonym=pseudonym, custom=custom, lti_kontext=lti_kontext)
 
 
-def lti_auftrag_id(db: sqlite3.Connection, settings: Settings, custom: dict) -> int | None:
-    """Lehrkraft-Launch mit custom.classroom: Auftrag-ID für die Fortschrittsansicht."""
-    code = str((custom or {}).get("classroom") or "")
-    auftrag = get_auftrag_by_code(db, settings, code)
-    return auftrag["id"] if auftrag else None
+def lti_auftrag_id(db: sqlite3.Connection, settings: Settings, custom: dict,
+                   lti_kontext: dict | None = None) -> int | None:
+    """Kompatibilitätswrapper für den LTI-Beitrittsadapter."""
+    from .plugin_adapters.lti.classroom import lti_auftrag_id as adapter
+    return adapter(db, settings, custom, lti_kontext)

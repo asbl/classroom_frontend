@@ -36,7 +36,8 @@ def classroom(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_player_flow_komplett(classroom):
+@pytest.mark.parametrize("url", ["apps/a1_test.html", "/klasse-05/apps/a1_test.html?modus=test&set=s1"])
+def test_player_flow_komplett(classroom, url):
     settings = Settings.from_env()
     create_owner(settings, "admin", ADMIN_PASSWORT)
     with TestClient(create_app(), base_url="https://testserver") as client:
@@ -44,7 +45,7 @@ def test_player_flow_komplett(classroom):
         auftrag, code = create_auftrag(
             db, settings, lehrer_id=1, titel="Woche 1", modus="code",
             positionen=[{"klasse": "klasse-05", "stunde": "s1", "set": "s1",
-                         "url": "apps/a1_test.html", "titel": "Test-App"}],
+                         "url": url, "titel": "Test-App"}],
             expires="2099-12-31")
         # fremder Auftrag (lehrer_id=2) -> für admin nicht sichtbar
         db.execute("INSERT INTO classroom_lehrer(username, passwort_hash, created) VALUES ('zwei', 'x', '2026-01-01')")
@@ -56,8 +57,8 @@ def test_player_flow_komplett(classroom):
         # Schüler: Beitritt, Versuch, Legacy-Event
         ticket = client.post("/api/classroom/beitreten", json={"code": code, "pseudonym": "Fuchs"}).json()["token"]
         auth = {"Authorization": "Bearer " + ticket}
-        launch = client.post("/api/player/attempts", headers=auth,
-                             json={"pos": 0, "href": "/klasse-05/apps/a1_test.html"}).json()
+        href = "/klasse-05/apps/a1_test.html" + ("?modus=test" if "?" in url else "")
+        launch = client.post("/api/player/attempts", headers=auth, json={"pos": 0, "href": href}).json()
         antwort = client.post("/api/player/legacy", headers=auth, json={
             "attempt_id": launch["attempt_id"],
             "messages": [dict(type="ggs-lernapp-result", version=1, app="a1", mode="blitz", level=1,

@@ -1,0 +1,17 @@
+#zugang.karte, #lernen { margin-block: 1rem; padding: 1rem; }
+#zugang.karte input, #app button:not(.eingabe button) { font: inherit; }
+#zugang.karte input { max-width: 100%; width: 10em; border: 1px solid #949ba4; }
+#app button:not(.eingabe button) { cursor: pointer; }
+#zugang.karte button, #abmelden, #zurueck {
+  border: 0; border-radius: .6rem; padding: .6rem .8rem; background: #184a66; color: white;
+}
+#app button:not(.eingabe button):is([data-app], [data-pdf]) {
+  border: 0; border-radius: .6rem; padding: .6rem .8rem;
+  background: #edf5fa; color: #144569; text-align: left; overflow-wrap: anywhere;
+}
+#app button:not(.eingabe button):hover { text-decoration: underline; }
+#timeline [data-result] { color: #18613f; }
+#uebung { width: 95vw; height: 95dvh; padding: .6rem; border: 0; border-radius: 1rem; }
+#uebung::backdrop { background: #142535ad; }
+#uebung[open] { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+#uebung iframe { flex: 1 0 100%; min-width: 0; height: calc(100% - 4.5rem); border: 0; }

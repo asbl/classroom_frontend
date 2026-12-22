@@ -14,6 +14,41 @@ Die Auftragslöschung entfernt auch Runden und Bewertungen. Für maschinelle Aus
 `TEACHER_API_TOKEN` setzen (ohne Token deaktiviert): `GET /lehrkraft/api/statistik`
 mit Bearer-Token liefert nur Aggregate, keine Namen, Kommentare oder Freitexttitel.
 
+## Meine Ansichten und Meine Kurse
+
+Bei `OM_PRODUCT=classroom` erscheinen „Meine Ansichten“ und „Meine Kurse“ neben „Meine Aufträge“.
+Admins vergeben unter „Freigaben verwalten“ je Benutzername und Materialsammlung oder Kurs ein Recht.
+Die Rechte bauen aufeinander auf.
+
+- **Lesen** erlaubt die Gliederungsvorschau der aktiven Version und eigener vorhandener Ansichten.
+- **Verwalten** erlaubt zusätzlich eigene Entwürfe, Umbenennen, Versionswahl,
+  Wiederherstellen einer früheren Version und Löschen.
+- **Veröffentlichen** erlaubt zusätzlich die anonyme Gliederung unter `/classroom/ansicht/<uuid>`
+  beziehungsweise `/classroom/kurs/<uuid>`.
+
+Admins können alle Bereiche verwenden. Die Verwaltung einer Ansicht bleibt ihrem Eigentümer vorbehalten.
+Neue und aus Schema 8 übernommene Ansichten sind Entwürfe. Bisherige numerische Links verfallen.
+Nach der Veröffentlichung werden Namens- und Versionswechsel direkt unter demselben Link sichtbar.
+Zurückziehen sperrt den Link, ohne seine UUID zu löschen; Löschen entfernt die Ansicht und ihren Link.
+Eine erneute Veröffentlichung verwendet dieselbe UUID und damit dieselbe Domainbindung wieder.
+Erst Löschen und Neuanlegen erzeugt einen neuen Veröffentlichungslink.
+
+Die Versionswahl gilt ausschließlich für die jeweilige Ansicht. Die öffentliche Gliederung enthält keine
+Datei-Downloads, Lösungen, verborgenen Kapitel oder Paketinhalte. Kurseditor und Lerngruppen
+sind nicht Teil dieses MVP.
+
+### Zeitstrahl für Material
+
+Über „Zeitstrahl-Vorschau“ öffnet die Lehrkraft auch private Entwürfe im Layout von Online-Material.
+Die öffentliche Ansicht verwendet denselben Renderer. Die Stunden stehen nach Datum absteigend
+und lassen sich ohne JavaScript aufklappen. Für Dokumente erscheinen die bisherigen Platzhalter
+für fehlende Vorschaubilder. Persönliche Fortschritte, Lerncodes und Dateizugriffe bleiben außen vor.
+
+Die CSS-Quelle liegt in `online-material/webroot/zeitstrahl.css`. Bei Änderungen mit benachbarten
+Checkouts `python3 src/classroom_frontend/zeitstrahl_css.py` ausführen und das erzeugte Paket-Asset mit aufnehmen.
+`python3 src/classroom_frontend/zeitstrahl_css.py --check` prüft die Übereinstimmung. Zur Laufzeit genügt das
+Frontend-Paket ohne Verbindung zur Material-Domain.
+
 ## Lokaler Start mit zwei benachbarten Checkouts
 
 ```sh
@@ -23,6 +58,32 @@ python -m pip install -e /pfad/zu/classroom_core
 python -m pip install -e '.[test]'
 python -m pytest
 ```
+
+Der optionale Integrationstest startet beide Referenzdienste auf lokalen
+Loopback-Ports mit Testdaten. Er prüft Installation, Status, Raumstart als
+Lehrkraft, einmalige Ticketnutzung und Entfernung. Ohne die beiden Verzeichnisse
+überspringt pytest diesen Test. Die Pfade müssen auf vertrauenswürdige lokale
+Quellordner mit `app.py` bzw. `server.py` zeigen.
+
+```sh
+DUNGEONMASTER_DIR=/pfad/zu/dungeonmaster \
+LIVESPIELE_DIR=/pfad/zu/spiele-fernsteuerung \
+python -m pytest tests/test_plugins_page.py -k beide_referenzdienste
+```
+
+## Live-Spiele
+
+Für den Marketplace den Spiele-Dienst mit eigenem `FERN_PLUGIN_TOKEN` und
+`FERN_PLUGIN_BASE_URL` (öffentliche HTTPS-Adresse einschließlich Basispfad)
+betreiben. Als Admin das Manifest unter
+`<Basis-URL>/.well-known/classroom-plugin.json` mit diesem Token installieren.
+Das Formular unter `/classroom/spiele` übergibt dann Spiel, Raum, Gruppenanzahl
+und Kandidatenmodus an das Plugin `lernspiele`. Erst die erfolgreiche Reservierung
+liefert das einmalige Ticket. Bei einem Fehler erfolgt kein zweiter Startversuch
+über den alten Broker. Ohne installiertes Launch-Plugin bleibt der bisherige
+Broker verfügbar, wenn seine drei Einstellungen gesetzt sind.
+
+## Neue Installation
 
 Für eine neue, leere Installation unter Linux in derselben Shell:
 

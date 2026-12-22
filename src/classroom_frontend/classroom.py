@@ -41,9 +41,8 @@ from .classroom_api import (
     api_beitreten,
     api_fortschritt_get,
     api_fortschritt_put,
-    lti_auftrag_id,
-    lti_join,
 )
+from .plugin_adapters.lti.classroom import lti_auftrag_id, lti_join
 from .classroom_konten import (
     cr_2fa,
     cr_2fa_page,
@@ -67,14 +66,25 @@ from .classroom_auftraege import (
     auftrag_detail,
     auftrag_export_csv,
     auftrag_player_api,
+    auftrag_matrix_json,
     auftrag_rotate,
 )
+from .plugin_adapters.live_spiele import spiele_page, spiele_start
+from .classroom_plugins import plugins_page, installieren_post, entfernen_post, start_post, karten_page
+from .plugin_adapters.lti.deeplink import deep_link_page  # Core-LTI-Adapter ruft classroom.deep_link_page
+from .classroom_zugang import zugang_lehrkraft
+from .classroom_ansichten import register_ansichten
 
 
 def register_classroom(app) -> None:
     """Routen in main.create_app registrieren (settings stehen erst zur Request-Zeit).
     Schüler-API unter /api/classroom/..., der Lehrkraft-Bereich unabhängig davon unter
     /classroom/... mit eigenem Login (kein Eintrag mehr im material-Dashboard-NAV)."""
+
+    # Zugriffsstufe Lehrkraft (nginx auth_request und Einstiegsseite), siehe classroom_zugang.py
+    @app.api_route("/api/zugang/lehrkraft", methods=["GET", "HEAD"])
+    async def _zugang_lehrkraft(request: Request):
+        return zugang_lehrkraft(request, app)
 
     @app.post("/api/classroom/beitreten")
     async def _beitreten(request: Request):
@@ -98,6 +108,36 @@ def register_classroom(app) -> None:
     @app.get("/classroom")
     async def _katalog(request: Request):
         return katalog_page(request, app)
+
+    @app.get("/classroom/spiele")
+    async def _spiele_get(request: Request):
+        return spiele_page(request, app)
+
+    @app.post("/classroom/spiele/start")
+    async def _spiele_start(request: Request):
+        return await spiele_start(request, app)
+
+    # Plugin-Marketplace (classroom.plugin/1): installierte entfernte Plugin-Instanzen
+    # mit Live-Status; Installation und Entfernung nur für Admins.
+    @app.get("/classroom/plugins")
+    async def _plugins_get(request: Request):
+        return await plugins_page(request, app)
+
+    @app.post("/classroom/plugins/installieren")
+    async def _plugins_installieren(request: Request):
+        return await installieren_post(request, app)
+
+    @app.post("/classroom/plugins/entfernen")
+    async def _plugins_entfernen(request: Request):
+        return await entfernen_post(request, app)
+
+    @app.get("/classroom/plugins/{plugin_id}/overview")
+    async def _plugins_karten(request: Request, plugin_id: str):
+        return await karten_page(request, app, plugin_id)
+
+    @app.post("/classroom/plugins/{plugin_id}/start")
+    async def _plugins_start(request: Request, plugin_id: str):
+        return await start_post(request, app, plugin_id)
 
     @app.get("/classroom/login")
     async def _login_get(request: Request):
@@ -169,6 +209,10 @@ def register_classroom(app) -> None:
     async def _detail(request: Request, auftrag_id: int):
         return auftrag_detail(request, app, auftrag_id)
 
+    @app.get("/classroom/auftraege/{auftrag_id}/matrix.json")
+    async def _matrix_json(request: Request, auftrag_id: int):
+        return auftrag_matrix_json(request, app, auftrag_id)
+
     @app.get("/classroom/auftraege/{auftrag_id}/export.csv")
     async def _export(request: Request, auftrag_id: int):
         return auftrag_export_csv(request, app, auftrag_id)
@@ -184,3 +228,6 @@ def register_classroom(app) -> None:
     @app.post("/classroom/auftraege/{auftrag_id}/code-neu")
     async def _rotate(request: Request, auftrag_id: int):
         return await auftrag_rotate(request, app, auftrag_id)
+
+    register_ansichten(app, "material")
+    register_ansichten(app, "course")
