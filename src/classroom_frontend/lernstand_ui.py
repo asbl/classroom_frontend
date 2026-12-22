@@ -61,6 +61,49 @@ def _balken(basis, index, anzahl, n, gesamt):
             f'<strong>{anzahl} von {n}</strong><span aria-hidden="true">›</span></a>')
 
 
+def _foerderstand(db, gid, mid=None):
+    """Aktive Förderaufträge mit tatsächlicher Zielgruppe, auch vor der ersten Bearbeitung."""
+    rows = db.execute("""SELECT a.id,a.titel,m.id,m.kuerzel,e.datum,
+        json_array_length(a.positionen),COUNT(f.pos)
+        FROM classroom_gruppenauftraege g
+        JOIN classroom_auftraege a ON a.id=g.auftrag
+        JOIN classroom_ausgaben x ON x.auftrag=g.auftrag
+        JOIN classroom_lernstand5_auftraege l ON l.auftrag=a.id
+        JOIN classroom_mitglieder m ON m.id=l.mitglied AND m.gruppe=g.gruppe
+        LEFT JOIN classroom_lernstand5 e ON e.id=l.erhebung AND e.mitglied=m.id
+        LEFT JOIN classroom_pseudonyme p ON p.auftrag_id=a.id AND p.pseudonym=m.kuerzel AND p.quelle='gruppe'
+        LEFT JOIN classroom_fortschritt f ON f.pseudonym_id=p.id AND f.status='erledigt'
+            AND f.pos>=0 AND f.pos<json_array_length(a.positionen)
+        WHERE g.gruppe=? AND x.portal=1 AND a.expires>=? AND (? IS NULL OR m.id=?)
+        GROUP BY a.id,m.id ORDER BY a.id DESC,m.kuerzel""", (gid, date.today().isoformat(), mid, mid))
+    result = {}
+    for aid, titel, person, alias, datum, anzahl, fertig in rows:
+        result.setdefault(aid, (titel, []))[1].append((person, alias, datum, anzahl, fertig))
+    return result
+
+
+def _foerderliste(gid, jobs, einzeln=False):
+    if not jobs:
+        return ""
+    teile = ['<section class="ls-card"><h2>Aktive Förderaufträge</h2>']
+    for aid, (titel, personen) in jobs.items():
+        link = f'<a href="/classroom/auftraege/{aid}">{escape(titel)} · Nr. {aid}</a>'
+        if not einzeln:
+            fertig = sum(gesamt == erledigt for _, _, _, gesamt, erledigt in personen)
+            teile.append(f'<details><summary>{escape(titel)} · Nr. {aid} · '
+                         f'Alle Übungen erledigt · {fertig} von {len(personen)}</summary>')
+        for person, alias, datum, gesamt, erledigt in personen:
+            test = f'Erhebung vom {date.fromisoformat(datum):%d.%m.%Y}' if datum else "Erhebung gelöscht"
+            name = (link if einzeln else
+                    f'<a href="/classroom/gruppen/{gid}/erhebungen?ansicht=verlauf&amp;mitglied={person}">'
+                    f'{escape(alias)}</a>')
+            teile.append(f'<p>{name} · {test} · {erledigt} / {gesamt} erledigt</p>')
+        if not einzeln:
+            teile.append(f'<p>{link}</p></details>')
+    teile.append('</section>')
+    return "".join(teile)
+
+
 def ueberblick(db, gid):
     basis = f"/classroom/gruppen/{gid}/erhebungen"
     daten = aktuelle(db, gid)
@@ -78,12 +121,14 @@ def ueberblick(db, gid):
                       f'{escape(alias)} ›</a></th>' + "".join(zellen)
                       + f'<td><a href="{basis}/{ident}/foerderung">Förderung planen</a></td></tr>')
     n = len(matrix)
+    foerderung = _foerderstand(db, gid)
     jobs = db.execute("""SELECT a.id,a.titel FROM classroom_gruppenauftraege g
         JOIN classroom_auftraege a ON a.id=g.auftrag JOIN classroom_ausgaben x ON x.auftrag=a.id
         WHERE g.gruppe=? AND x.portal=1 AND a.expires>=? ORDER BY a.id DESC""",
         (gid, date.today().isoformat())).fetchall()
+    jobs = [(aid, titel) for aid, titel in jobs if aid not in foerderung]
     body = [f'<div class="ls-card ls-stats"><div>Getestet<b>{n} / {len(daten)}</b></div>'
-            f'<div>Ohne Test<b>{len(offen)}</b></div><div>Portalaufträge<b>{len(jobs)}</b></div></div>']
+            f'<div>Ohne Test<b>{len(offen)}</b></div><div>Förderaufträge<b>{len(foerderung)}</b></div></div>']
     if n:
         top = max(range(len(bedarf)), key=bedarf.__getitem__)
         if bedarf[top]:
@@ -111,8 +156,9 @@ def ueberblick(db, gid):
         body.append(f'<div class="ls-card"><a href="{basis}?ansicht=eingabe">Erste Erhebung eintragen →</a></div>')
     if offen:
         body.append('<div class="ls-card"><h2>Ohne Test</h2><p>Punkte eintragen · ' + ", ".join(offen) + '</p></div>')
+    body.append(_foerderliste(gid, foerderung))
     if jobs:
-        body.append('<details class="ls-card"><summary>Aktive Portalaufträge der Lerngruppe</summary>'
+        body.append('<details class="ls-card"><summary>Weitere aktive Portalaufträge</summary>'
                     + "".join(f'<p><a href="/classroom/auftraege/{aid}">{escape(titel)} · Nr. {aid}</a></p>'
                               for aid, titel in jobs) + '</details>')
     return "".join(body)
@@ -163,10 +209,16 @@ def einzel(db, gid, personen, mid):
                         f' Ergebnis vom {date.fromisoformat(tag):%d.%m.%Y} löschen</label> '
                         f'<button name="loeschen" value="{eid}">Endgültig löschen</button></form></details>')
         body.append('</details>')
-    jobs = [a for a in aufgaben(db, gid, mid)[mid] if a["portal"] and a["ende"] >= date.today().isoformat()]
-    body.append('<section class="ls-card"><h2>Aktive Portalaufträge</h2>')
-    for job in jobs:
-        body.append(f'<p><a href="/classroom/auftraege/{job["id"]}">{escape(job["titel"])}</a>'
-                    f' · {escape(fortschritt(job))}</p>')
-    body.append('</section>' if jobs else '<p>Keine aktiven Aufträge.</p></section>')
+    foerderung = _foerderstand(db, gid, mid)
+    body.append(_foerderliste(gid, foerderung, einzeln=True))
+    jobs = [a for a in aufgaben(db, gid, mid)[mid] if a["portal"] and a["ende"] >= date.today().isoformat()
+            and a["id"] not in foerderung]
+    if jobs:
+        body.append('<details class="ls-card"><summary>Weitere aktive Portalaufträge</summary>')
+        for job in jobs:
+            body.append(f'<p><a href="/classroom/auftraege/{job["id"]}">{escape(job["titel"])}</a>'
+                        f' · {escape(fortschritt(job))}</p>')
+        body.append('</details>')
+    elif not foerderung:
+        body.append('<p>Keine aktiven Aufträge.</p>')
     return "".join(body)

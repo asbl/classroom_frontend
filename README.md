@@ -394,7 +394,7 @@ die App zurücksetzen, den Tab schließen und persönliche Downloads entfernen.
 ### Ergebnisse in der Lerngruppe
 
 Unter **Lerngruppen → Gruppe öffnen → Lernstand 5 Mathematik** können Lehrkräfte
-auch ohne den optionalen Build Ergebnisse erfassen. Dafür Core mit Migration 16
+auch ohne den optionalen Build Ergebnisse erfassen. Dafür Core mit Migration 17
 und Frontend gemeinsam einsetzen. Vor dem ersten Start die Datenbank sichern.
 
 Der **Überblick** zeigt pro Bereich den letzten Test jedes Mitglieds. Ein Feld
@@ -407,9 +407,17 @@ Kinder ohne Test bleiben außerhalb der Bezugszahl.
 
 **Einzelverlauf** vergleicht die letzten beiden Tests eines Kürzels. Frühere
 Ergebnisse und die Löschfunktion stehen unter **Alle Testtermine und Löschung**.
-Die Portalaufträge zeigen die aktiven Aufträge der Lerngruppe, im Einzelverlauf
-jeweils nur die der ausgewählten Person. Auch Aufträge aus anderen Bereichen
-von Classroom werden berücksichtigt.
+**Aktive Förderaufträge** zählt jeden aus Lernstand 5 vergebenen Auftrag einmal.
+Aufklappen zeigt je Kürzel das ursprüngliche Testdatum und die Zahl erledigter
+Übungen. Der Einzelverlauf zeigt die Aufträge der ausgewählten Person. Ein
+Nachtest verändert den Bezug eines früheren Auftrags nicht. Wird der zugehörige
+Test gelöscht, steht dort „Erhebung gelöscht“. Bei der Vergabe werden weder
+Testpunkte noch Einstufungen in den Auftrag kopiert.
+
+Die Zuordnung beginnt mit Migration 17. Frühere Aufträge und reguläre
+Portalaufträge stehen unter **Weitere aktive Portalaufträge**, auch wenn
+sie gleich heißen. Abgelaufene Aufträge zählen nicht mit. Der Abschluss
+einer Übung ist kein Nachweis für eine Verbesserung im Nachtest.
 
 1. **＋ Erhebung** öffnen. Bei Bedarf ein einzelnes Kürzel wählen und
    **Anzeigen** drücken. Testdatum und Zuordnung prüfen.

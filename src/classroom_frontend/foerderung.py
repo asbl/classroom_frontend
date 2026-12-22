@@ -117,11 +117,11 @@ def _vorschlag(webroot, punkte, ident):
     return auswahl, "".join(teile)
 
 
-def _vergeben(db, settings, owner, gid, titel, ziele, positionen, ablauf):
+def _vergeben(db, settings, owner, gid, titel, erhebungen, positionen, ablauf):
     try:
         auftrag, _ = create_auftrag(db, settings, lehrer_id=owner, gruppe_id=gid, modus="code",
             titel=titel, positionen=positionen, expires=ablauf,
-            ausgabe=dict(ziel=ziele, portal=True, faellig="", aufgabe=""))
+            ausgabe=dict(ziel=list(erhebungen), lernstand5=erhebungen, portal=True, faellig="", aufgabe=""))
     except ClassroomError as exc:
         return HTMLResponse(escape(exc.code), exc.status)
     return RedirectResponse(f'/classroom/auftraege/{auftrag["id"]}', 303)
@@ -157,7 +157,7 @@ def _gruppenplan(webroot, gruppen):
             # Auch ein neuer Test mit gleicher Stufe oder eine Zugangssperre macht die Auswahl ungültig.
             stand = sha256(json.dumps([index, stufe, personen]).encode()).hexdigest()
             optionen, feld = _bereich(webroot, karten, blaetter, index, stufe, stand)
-            aktiv = {str(mid) for mid, _, zugang, _, _ in personen if zugang}
+            aktiv = {str(mid): ident for mid, _, zugang, ident, _ in personen if zugang}
             plaene[stand] = (name, aktiv, optionen)
             level = stufe if stufe in ("ok", "Lücken") else "Stufe " + stufe
             teile.append(f'<details class="ls-card ls-group" data-index="{index}" data-name="{name}" '
@@ -213,13 +213,13 @@ def registrieren(app):
             plan = plaene.get(form.get("stand"))
             ziele, keys = form.getlist("ziel"), form.getlist("pos")
             if (not plan or set(form) != {"stand", "ziel", "pos"} or len(form.getlist("stand")) != 1
-                    or not _auswahl(ziele, plan[1]) or not _auswahl(keys, plan[2].keys())):
+                    or not _auswahl(ziele, plan[1].keys()) or not _auswahl(keys, plan[2].keys())):
                 return HTMLResponse('<p>Bitte mindestens ein Kürzel und eine Übung wählen. '
                     'Bei Änderungen an Gruppe, Erhebung oder Katalog die Auswahl erneut prüfen. '
                     f'Kein Auftrag erstellt.</p><a href="{basis}/foerdergruppen">Zur Planung</a>', 409)
-            name, _, optionen = plan
+            name, aktiv, optionen = plan
             return _vergeben(db, settings, owner, gid, f"[{row[0]}] {name} üben",
-                             list(map(int, ziele)), [optionen[k] for k in keys], ablauf)
+                             {int(mid): aktiv[mid] for mid in ziele}, [optionen[k] for k in keys], ablauf)
         body = ('<p>Jeweils der letzte Test pro Kind. Inaktive Zugänge sind nicht auswählbar. '
                 'Arbeitsblätter bleiben im Lehrkraftbereich.</p>'
                 f'<p>Aufträge bis {date.fromisoformat(ablauf):%d.%m.%Y} · '
@@ -259,7 +259,7 @@ def registrieren(app):
                 return HTMLResponse(f'<p>Auswahl fehlt oder hat sich geändert. Kein Auftrag erstellt.</p>'
                                     f'<a href="{zurueck}">Erneut auswählen</a>', 409)
             return _vergeben(db, settings, owner, gid, f"[{gruppe}] Mathematik üben",
-                             [mid], [optionen[k] for k in keys], ablauf)
+                             {mid: ident}, [optionen[k] for k in keys], ablauf)
         tag = date.fromisoformat(datum).strftime("%d.%m.%Y")
         body = (f'<a href="/classroom/gruppen/{gid}/erhebungen?ansicht=verlauf&amp;mitglied={mid}">← Lernentwicklung</a><h2>Förderung für {escape(alias)}</h2>'
                 f'<p>{escape(gruppe)} · Lernstand 5 vom {tag}</p>'

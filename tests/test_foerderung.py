@@ -91,6 +91,7 @@ def test_persoenliche_foerderung(classroom, monkeypatch):
         title, positions = db.execute("SELECT titel,positionen FROM classroom_auftraege").fetchone()
         assert "Igel" not in title and "Lücken" not in positions and "pdf" not in positions
         assert [p["set"] for p in json.loads(positions)] == ["app|c4_teilen.html|verteilen|1"]
+        assert db.execute("SELECT * FROM classroom_lernstand5_auftraege").fetchall() == [(1, 1, 1)]
         assert title not in client.post(PORTAL + "/login", data={"code": codes[1]}).text
         assert client.post(PORTAL + "/start/1").status_code == 404
         assert title in client.post(PORTAL + "/login", data={"code": codes[0]}).text
@@ -101,6 +102,16 @@ def test_persoenliche_foerderung(classroom, monkeypatch):
         page = client.get(BASIS + "/2/foerderung")
         assert "Persönlichen Auftrag vergeben" not in page.text
         assert "Teilen &amp; Malnehmen" not in page.text and "Vertiefung Division" in page.text
+        profil = BASIS + "?ansicht=verlauf&mitglied=1"
+        assert "Erhebung vom 01.01.2025" in client.get(profil).text
+        assert "Erhebung vom 02.01.2025" not in client.get(profil).text
+        assert "Aktive Förderaufträge" not in client.get(BASIS + "?ansicht=verlauf&mitglied=2").text
+        assert client.post(profil, data={"loeschen": "1", "bestaetigt": "ja"}).is_success
+        assert "Erhebung gelöscht" in client.get(profil).text
+        assert title in client.get(PORTAL).text
+        db.execute("UPDATE classroom_auftraege SET expires='2000-01-01'")
+        assert "Aktive Förderaufträge" not in client.get(profil).text
+        assert "Förderaufträge<b>0" in client.get(BASIS).text
 
 
 def test_alle_stufen_abgedeckt():
@@ -173,5 +184,23 @@ def test_foerdergruppen(classroom, monkeypatch):
         for index in (0, 1, 2, 4, 5):
             portal = client.post(PORTAL + "/login", data={"code": codes[index]})
             assert (title in portal.text) == (index in (0, 1))
-            status = client.post(PORTAL + "/start/1", follow_redirects=False).status_code
-            assert status == (303 if index in (0, 1) else 404)
+            start = client.post(PORTAL + "/start/1", follow_redirects=False)
+            assert start.status_code == (303 if index in (0, 1) else 404)
+            if index == 0:
+                auth = {"Authorization": "Bearer " + start.headers["location"].split("#cr=")[1]}
+                for pos in range(2):
+                    res = client.put("/api/classroom/fortschritt", headers=auth,
+                                     json={"pos": pos, "status": "erledigt"})
+                    assert res.is_success
+        # Derselbe Titel aus einem normalen Auftrag darf nicht als Förderung gezählt werden.
+        normal = client.post("/classroom/auftraege", data={"titel": "Division üben", "lerngruppe": "1",
+                             "portal": "ja", "pos": json.loads(positions)[0]["set"]})
+        assert normal.is_success
+        seite = client.get(BASIS).text
+        assert "Förderaufträge<b>1" in seite and "Alle Übungen erledigt · 1 von 2" in seite
+        assert "Erhebung vom 01.02.2025 · 2 / 2 erledigt" in seite
+        assert "Erhebung vom 01.01.2025 · 0 / 2 erledigt" in seite
+        assert "Division üben · Nr. 2" in seite.split("Weitere aktive Portalaufträge")[1]
+        person = client.get(BASIS + "?ansicht=verlauf&mitglied=2").text
+        assert "Erhebung vom 01.01.2025 · 0 / 2 erledigt" in person
+        assert "Erhebung vom 01.02.2025" not in person
