@@ -27,6 +27,15 @@
       if (!daten.liste?.length || confirm('Aktuelle Auswahl durch die Kopie ersetzen?')) daten = katalogDaten.kopie;
       history.replaceState(null, '', '/classroom?neu=1#auswahl');
     }
+    if (katalogDaten.kapitel) {
+      if (!daten.liste?.length || confirm('Für dieses Kapitel einen neuen Auftrag beginnen und die Auswahl ersetzen?')) {
+        daten = { titel: katalogDaten.kapitel };
+      }
+      history.replaceState(null, '', '/classroom?neu=1#katalog');
+    }
+    if (felder.includes('gruppe') && !('gruppe' in daten)) {
+      daten.gruppe = sessionStorage.getItem('classroom-gruppe:' + form.dataset.korb) || '';
+    }
     liste = daten.liste || [];
     for (const name of felder) if (name in daten) form.elements[name].value = daten[name];
     sessionStorage.setItem(key, JSON.stringify(daten));
@@ -146,8 +155,32 @@
     const body = document.querySelector('#auftraege tbody');
     const rows = [...body.rows];
     const gruppe = byId('gruppen');
+    const links = [...document.querySelectorAll('.startlink[data-ansicht]')];
+    const zuordnung = new Map();
+    const gruppen = new Set([...gruppe.options].map(opt => opt.value));
+    for (const link of links) {
+      const name = 'classroom-zuordnung:' + byId('auftraege').dataset.owner + ':' + link.dataset.ansicht;
+      try {
+        const werte = JSON.parse(localStorage.getItem(name) || '[]');
+        if (!Array.isArray(werte)) continue;
+        zuordnung.set(link, werte);
+        for (const wert of werte) {
+          if (gruppen.has(wert)) continue;
+          gruppe.add(new Option(wert, wert));
+          byId('gruppenliste').append(new Option(wert, wert));
+          gruppen.add(wert);
+        }
+      } catch { /* Ohne lokale Zuordnungen fortfahren. */ }
+    }
     const suche = byId('suche'), laufzeit = byId('laufzeit'), sort = byId('sortierung');
     function update() {
+      for (const link of links) {
+        link.hidden = Boolean(gruppe.value && !zuordnung.get(link)?.includes(gruppe.value));
+      }
+      for (const section of document.querySelectorAll('.startkarten section')) {
+        const leer = section.querySelector('.ohne-zuordnung');
+        if (leer) leer.hidden = !!section.querySelector('.startlink:not([hidden])');
+      }
       const liste = [...rows];
       if (sort.value === 'ende') liste.sort((a,b) => a.dataset.ende.localeCompare(b.dataset.ende));
       if (sort.value === 'titel') liste.sort((a,b) => a.cells[0].textContent.localeCompare(b.cells[0].textContent, 'de'));
@@ -158,7 +191,21 @@
       body.replaceChildren(...liste);
       byId('leer').hidden = liste.some(r => !r.hidden);
     }
-    suche.oninput = gruppe.onchange = laufzeit.onchange = sort.onchange = update;
+    const gruppenKey = 'classroom-gruppe:' + byId('auftraege').dataset.owner;
+    try {
+      gruppe.value = sessionStorage.getItem(gruppenKey) || '';
+      if (gruppe.selectedIndex < 0) gruppe.selectedIndex = 0;
+    } catch { /* Lokale Auswahl verwenden. */ }
+    gruppe.onchange = () => {
+      try { sessionStorage.setItem(gruppenKey, gruppe.value); } catch { /* Tab ohne Speicher. */ }
+      const feld = byId('auftrag-form')?.elements.gruppe;
+      if (feld && !byId('korb').children.length) {
+        feld.value = gruppe.value;
+        feld.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      update();
+    };
+    suche.oninput = laufzeit.onchange = sort.onchange = update;
     update();
   }
 

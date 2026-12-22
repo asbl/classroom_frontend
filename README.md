@@ -40,9 +40,39 @@ Die Auftragslöschung entfernt auch Runden und Bewertungen. Für maschinelle Aus
 `TEACHER_API_TOKEN` setzen (ohne Token deaktiviert): `GET /lehrkraft/api/statistik`
 mit Bearer-Token liefert nur Aggregate, keine Namen, Kommentare oder Freitexttitel.
 
-## Meine Ansichten und Meine Kurse
+## Material und Kurse im Unterricht
 
-Bei `OM_PRODUCT=classroom` erscheinen „Meine Ansichten“ und „Meine Kurse“ neben „Meine Aufträge“.
+Die Übersicht zeigt eigene Materialansichten und Kurse mit aktuellem Leserecht.
+„Für meine Lerngruppen merken“ speichert Bezeichnungen je Lehrkraft und Ansicht im
+lokalen Browser. Die Gruppenauswahl der Übersicht gilt im aktuellen Tab und wird für
+neue Aufträge vorgeschlagen. Sie vergibt keine Rechte und verknüpft keine Schülerkonten.
+
+„Unterrichten“ öffnet eine durchsuchbare Gliederung mit der Auswahl pro Stunde oder Kapitel.
+Markierte Übungen lassen sich direkt als Auftrag vergeben. Die Auswahl berücksichtigt
+die gespeicherten Materialfilter und die aktuell verfügbare Version. Bestehende Aufträge
+mit derselben Klasse, Stundenkennung und demselben Set sind mit ihrer Auswertung verlinkt.
+Bei einem direkt hier angelegten Auftrag führt ein Link zur ursprünglichen Ansicht zurück,
+solange die Lehrkraft Leserechte hat. Für Folien und Lesefassungen gelten die Links aus
+dem aktiven Klassenkatalog. Dateien und Lösungen werden nicht in einen Auftrag kopiert.
+
+Kursaktivitäten benötigen für die direkte Übernahme eine eindeutige Referenz auf eine
+verfügbare Classroom-Lernapp. Bei mehreren passenden Einsätzen, H5P oder einer älteren
+Version lässt sich ein Begleitauftrag im Katalog zusammenstellen. Dabei wird der Titel
+des Kapitels übernommen. Für den direkten Wechsel zur externen Kursdurchführung
+`OM_KURSRAUM_URL` auf die HTTPS-Basisadresse des eigenen Kursraums setzen.
+Die Lehrkraft öffnet dort `/course/<Kurskennung>`. Die Kursgliederung in Classroom
+übernimmt weder die H5P-Laufzeit noch die Lernstände aus dem Kursraum.
+
+Im Materialeditor sind eine Suche und Sammeländerungen für Treffer verfügbar.
+„Entwurf in diesem Tab sichern“ speichert Filter und Einzelauswahl im Sitzungsspeicher
+für diese Ansicht, Revision und Inhaltsversion. „Auswahl speichern“ übernimmt die
+Einstellungen in die Ansicht, bei veröffentlichten Ansichten mit sofortiger Wirkung.
+Der Versionsvergleich zeigt die sichtbaren Titel und ihre Zuordnung, keine Dateidifferenzen.
+Veröffentlichte Ansichten bieten einen Link und einen QR-Code auf Basis von `OM_BASE_URL`.
+
+### Freigaben
+
+Bei `OM_PRODUCT=classroom` erscheinen „Material“ und „Meine Kurse“ neben „Meine Aufträge“.
 Admins vergeben unter „Freigaben verwalten“ je Benutzername und Materialsammlung oder Kurs ein Recht.
 Die Rechte bauen aufeinander auf.
 
@@ -60,12 +90,13 @@ Eine erneute Veröffentlichung verwendet dieselbe UUID und damit dieselbe Domain
 Erst Löschen und Neuanlegen erzeugt einen neuen Veröffentlichungslink.
 
 Die Versionswahl gilt ausschließlich für die jeweilige Ansicht. Die öffentliche Gliederung enthält keine
-Datei-Downloads, Lösungen, verborgenen Kapitel oder Paketinhalte. Kurseditor und Lerngruppen
-sind nicht Teil dieses MVP.
+Datei-Downloads, Lösungen, verborgenen Kapitel oder Paketinhalte. Bei eingeschaltetem
+Lernzugang können berechtigte Schüler im Materialzeitstrahl mit Klassen- oder Einzelcode
+zusätzlich die für sie freigegebenen PDFs und Übungen öffnen.
 
 ### Zeitstrahl für Material
 
-Über „Zeitstrahl-Vorschau“ öffnet die Lehrkraft auch private Entwürfe im Layout von Online-Material.
+Über „Als Schüler ansehen“ öffnet die Lehrkraft auch private Entwürfe im Layout von Online-Material.
 Die öffentliche Ansicht verwendet denselben Renderer. Die Stunden stehen nach Datum absteigend
 und lassen sich ohne JavaScript aufklappen. Für Dokumente erscheinen die bisherigen Platzhalter
 für fehlende Vorschaubilder. Persönliche Fortschritte, Lerncodes und Dateizugriffe bleiben außen vor.

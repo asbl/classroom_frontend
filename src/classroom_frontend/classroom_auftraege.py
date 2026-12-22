@@ -19,8 +19,10 @@ from classroom_core.classroom_basis import (
     fortschrittsmatrix,
     get_auftrag,
     rotate_code,
+    position_url,
 )
 from classroom_core.catalog import classroom_reader
+from .unterricht import pruefe_auswahl, ursprung
 from .classroom_katalog import (
     MODI, positionen_aus_text,
 )
@@ -61,8 +63,18 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
             titel = f"[{gruppe}] {titel}"
             if len(titel) > MAX_TITEL:
                 raise ClassroomError(400, "Bitte den Titel oder die Gruppe kürzen.")
-        positionen = positionen_aus_text(settings.webroot, "\n".join(str(v) for v in pos_werte),
-                                         reader=classroom_reader(settings))
+        reader = classroom_reader(settings)
+        auswahl = None
+        if "planung" in form:
+            auswahl = pruefe_auswahl(db, settings, request.state.lehrer_id, form, reader)
+            pos_werte = list(auswahl)
+        positionen = positionen_aus_text(settings.webroot, "\n".join(str(v) for v in pos_werte), reader=reader)
+        if auswahl:
+            for pos, entry in zip(positionen, auswahl.values(), strict=True):
+                if position_url(pos) != entry["ziel"][1]:
+                    raise ClassroomError(409, "Die Übung hat sich geändert. Bitte wähle sie erneut aus.")
+                pos["titel"] = entry["title"]
+                pos["planung"] = int(form["planung"])
         auftrag, code = create_auftrag(db, settings, lehrer_id=request.state.lehrer_id, titel=titel, modus=modus,
                                        positionen=positionen, expires=expires_aus_tagen(str(form.get("tage") or "")))
     except ClassroomError as e:
@@ -216,6 +228,7 @@ def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
     body = f"""
       <a href='/classroom#auftraege'>← Meine Aufträge</a>
       <h1>{titel}</h1>
+      {ursprung(db, request.state.lehrer_id, auftrag["positionen"]) if app.state.settings.product == "classroom" else ""}
       <nav class="seitenwechsel unterricht" aria-label="Auftragsbereiche">
         <a href="#live">Live-Unterricht</a><a href="#auswertung">Auswertung</a><a href="#verwaltung">Verwaltung</a>
       </nav>

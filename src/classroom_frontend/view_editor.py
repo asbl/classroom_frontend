@@ -81,11 +81,16 @@ def editor_html(view, release, outline):
     <a href="{path}">← Zur Ansicht</a>
     <h1>{escape(view.name)}</h1>
     <p class="hint">{notice}</p>
+    <div class="werkzeuge" id="entwurf" hidden>
+      <button type="button" id="entwurf-sichern">Entwurf in diesem Tab sichern</button>
+      <button type="button" id="entwurf-laden" hidden>Entwurf laden</button>
+      <span role="status" id="entwurf-stand"></span>
+    </div>
     <details class="hint"><summary>Technische Details</summary>
       {escape(view.scope)} · Version <code>{release[:12]}</code>
     </details>
     <div class="view-editor">
-      <form method="post" action="{path}/probe" target="zeitstrahl" id="view-rules">
+      <form method="post" action="{path}/probe" target="zeitstrahl" id="view-rules" data-key="{view.owner_id}-{view.id}-{view.revision}-{release}">
         <input type='hidden' name='revision' value='{view.revision}'>
         <input type='hidden' name='release' value='{release}'>
         <h2>Inhalte auswählen</h2>
@@ -103,6 +108,15 @@ def editor_html(view, release, outline):
         </div>
         <h2>Einzelne Materialien</h2>
         <p class="hint">Einblenden und Ausblenden haben Vorrang vor den Filtern.</p>
+        <div id="editor-auswahl" hidden>
+          <label class="plansuche">Material suchen<input type="search" data-suche=".view-items details"
+            placeholder="Stunde oder Material"></label>
+          <div class="werkzeuge"><select id="sammelwert" aria-label="Regel für Treffer">
+            <option value="include">Einblenden</option><option value="exclude">Ausblenden</option>
+            <option value="auto">Nach Filter</option></select>
+            <button type="button" id="sammeln">Auf Treffer anwenden</button></div>
+          <p class="suchleer" hidden>Keine passenden Materialien.</p>
+        </div>
         <div class="view-items">{''.join(groups) or '<p>Keine sichtbaren Materialien.</p>'}</div>
       </form>
       <section><h2>Vorschau</h2>

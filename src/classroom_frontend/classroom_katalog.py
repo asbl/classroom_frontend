@@ -29,6 +29,7 @@ from .classroom_konten import (
     _lehrer,
 )
 from .classroom_ansichten import seitenwechsel
+from .unterricht import leselink, startkarten
 
 
 # ---------------------------------------------------------------- Positionen aus Manifest
@@ -404,6 +405,8 @@ MODI = {"code": "Mit Beitrittscode", "lti": "Über Moodle", "beide": "Beitrittsc
 
 
 def _wert(p):
+    if not p.get("klasse") or not p.get("set"):
+        return ""
     if p["klasse"] == "klasse-katalog":
         return p["set"]
     return "|".join((p["klasse"], p.get("stunde", ""), p["set"]))
@@ -434,7 +437,7 @@ def _dauer(db, lehrer_id, auftraege, sichtbar):
     return {wert: max(1, round(median(ms) / 1000)) for wert, ms in zeiten.items() if len(ms) >= 3}
 
 
-def _meine_auftraege_html(auftraege, db, lehrer_id):
+def _meine_auftraege_html(auftraege, db, lehrer_id, karten=""):
     # Ein gemeinsamer Abruf statt einer vollständigen Matrix pro Auftrag.
     fertig = Counter()
     groessen = {a["id"]: len(a["positionen"]) for a in auftraege}
@@ -461,13 +464,15 @@ def _meine_auftraege_html(auftraege, db, lehrer_id):
           <td>{a['teilnehmer']}</td><td>{fertig[aid]}</td>
           <td>{'Abgelaufen' if abgelaufen else 'Aktiv'} · {ende}</td>
           <td><a href="/classroom?neu=1&amp;kopie={aid}#auswahl">Duplizieren</a></td></tr>""")
-    return f"""<section id='auftraege'><h1>Mein Classroom</h1>
+    return f"""<section id='auftraege' data-owner="{lehrer_id}"><h1>Mein Unterricht</h1>
       <a class="knopf" href="/classroom?neu=1#katalog">+ Neuer Auftrag</a>
-      <a href="/classroom/spiele">Live-Spiele</a>
+      <label class="gruppenauswahl">Lerngruppe
+        <select id="gruppen" aria-label="Klasse oder Lerngruppe"><option value="">Alle Gruppen</option>{optionen}</select>
+      </label>
+      {karten}
       <h2>Meine Aufträge</h2>
       <div class="werkzeuge">
         <input type="search" id="suche" placeholder="Aufträge suchen" aria-label="Aufträge suchen">
-        <select id="gruppen" aria-label="Klasse oder Lerngruppe"><option value="">Alle Gruppen</option>{optionen}</select>
         <datalist id="gruppenliste">{optionen}</datalist>
         <select id="laufzeit" aria-label="Gültigkeit"><option value="">Alle Aufträge</option>
           <option value="1">Aktiv</option><option value="0">Abgelaufen</option></select>
@@ -526,16 +531,11 @@ def _material_links(webroot, filters, *, reader: CatalogReader | None = None):
                 title = item.get("titel") or item["name"]
                 if filters.get("q", "").strip().casefold() not in title.casefold():
                     continue
-                url = item["url"]
-                parsed = urlsplit(url)
-                external = parsed.scheme in ("http", "https") and bool(parsed.netloc)
-                if (parsed.scheme or parsed.netloc) and not external:
+                href = leselink(klasse, item)
+                if not href:
                     continue
-                if not external and (url.startswith("/") or ".." in parsed.path.split("/")):
-                    continue
-                href = url if external else f"/{klasse}/{url}"
                 action = "Präsentieren" if item["kind"] == "presentation" else "Lesen"
-                links[url] = f'<li><a href="{html.escape(href)}">{html.escape(title)} · {action}</a></li>'
+                links[href] = f'<li><a href="{html.escape(href)}">{html.escape(title)} · {action}</a></li>'
         if links:
             groups.append(f"<h3>Klasse {int(klasse[-2:])}</h3><ul>{''.join(links.values())}</ul>")
     if not groups:
@@ -563,6 +563,8 @@ def katalog_page(request: Request, app) -> HTMLResponse:
         kopie = next((a for a in auftraege if str(a["id"]) == request.query_params.get("kopie")), None)
         daten = {"zuletzt": list(dict.fromkeys(_wert(p) for a in auftraege[:5] for p in a["positionen"] if _wert(p) in werte))}
         daten["dauer"] = _dauer(app.state.db, account["id"], auftraege, werte)
+        if kapitel := request.query_params.get("kapitel"):
+            daten["kapitel"] = kapitel[:MAX_TITEL]
         if kopie and any(_wert(p) not in werte for p in kopie["positionen"]):
             return HTMLResponse(_cr_page("Kopie nicht verfügbar",
                 "<p>Einige Übungen sind nicht mehr verfügbar. Bitte stelle einen neuen Auftrag zusammen.</p>"
@@ -576,7 +578,8 @@ def katalog_page(request: Request, app) -> HTMLResponse:
         # Filter nur in der Seitenleiste rechts, dazu das eingeklappte Neu-Auftrag-Panel
         body = (seitenwechsel(auftrag_count=len(auftraege), katalog=True,
                              views=app.state.settings.product == "classroom")
-                + _meine_auftraege_html(auftraege, app.state.db, account["id"])
+                + _meine_auftraege_html(auftraege, app.state.db, account["id"],
+                    startkarten(app.state.db, account["id"]) if app.state.settings.product == "classroom" else "")
                 + f"<section id='katalog' data-start='{start}' data-katalog='{html.escape(json.dumps(daten))}'><h1>Übungskatalog</h1>"
                 + """<div class="werkzeuge"><select id="sammlung" aria-label="Übungsauswahl">
                   <option value="">Alle Übungen</option><option value="favoriten">Meine Favoriten</option>

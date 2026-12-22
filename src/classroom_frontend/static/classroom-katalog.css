@@ -296,3 +296,63 @@ button:disabled { opacity: .55; cursor: default }
 #beamer .qr-code { max-width: 100% }
 #beamer .qr-code svg { max-width: 100% }
 @media (max-width: 24rem) { #beamer code { font-size: 7vw } }
+
+/* Unterrichtsplanung und Materialauswahl */
+.wrap:has(.plan, .plankarten) { max-width: 76rem }
+.startkarten, .plankarten { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr)); margin: 1.25rem 0 }
+.startkarten > section, .plan-karte, .einheit, .teilen { min-width: 0; border: 1px solid var(--linie); border-radius: .9rem; padding: 1rem; overflow-wrap: anywhere }
+.startkarten > section, .plan-karte { background: var(--panel); border-top: 3px solid #286bc1 }
+.startkarten > section + section { border-top-color: #16835d }
+.startkarten h2, .plan-karte h2 { font-size: 1.18rem; margin: 0 0 .65rem }
+.plan-karte h2 { margin-top: .35rem }
+.startkarten a, .plan-karte h2 a { text-decoration: none }
+.startkarten a:hover, .plan-karte a:hover { text-decoration: underline }
+.startlink { border-radius: .55rem; background: white; padding: .7rem; display: grid; margin: .4rem 0 }
+.startlink small, .plan-meta, .plan-karte small, .einheit small { color: var(--muted) }
+.plan .werkzeuge, .plan-karte .werkzeuge { gap: .5rem; flex-wrap: wrap }
+.plan .werkzeuge > *, .plan-karte .werkzeuge > *, #entwurf > *, #editor-auswahl .werkzeuge > * { min-width: 0; width: auto; margin: 0 }
+.plan .werkzeuge form { padding: 0; border: none }
+.plan .werkzeuge .knopf, .plan-karte .knopf, .plan button[type=submit], #sammeln { background: #1857ae; color: white; border: none }
+.plan button, #entwurf button, #sammeln { min-height: 44px; padding: .55rem .85rem; border-radius: .55rem; font: inherit }
+.plan .auswahl-wechsel, .teilen button { background: #e7f0ff; color: #184780; border: 1px solid #c9daf5 }
+.plan .gefahr button { background: #ac2626 }
+.plan .gefahr input, .stundenwahl input[type=checkbox] { width: 1.2rem; height: 1.2rem; display: inline-block; vertical-align: middle; margin: 0 .35rem 0 0; flex: none }
+.plan .gefahr { margin-top: 1rem; color: #a32020 }
+.einheit, .teilen { margin: .75rem 0; padding: 0 }
+.einheit[open], .teilen[open] { border-color: #90b4ee; padding-bottom: 1rem }
+.einheit summary, .teilen summary { padding: .9rem 1rem; color: #174e97; font-weight: 650 }
+.einheit summary small { display: block; font-weight: normal; margin: .25rem 0 0 1.1rem }
+.einheit > :not(summary), .teilen > :not(summary) { margin-inline: 1rem }
+.stundenwahl fieldset { margin: 0 0 .8rem; padding: .6rem; min-width: 0 }
+.stundenwahl ul { list-style: none; padding: 0; margin: 0 }
+.stundenwahl li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem; align-items: center; padding: .55rem; border-bottom: 1px solid var(--linie) }
+.stundenwahl li:last-child { border: 0 }
+.stundenwahl li:has(:checked) { background: #edf7f3 }
+.stundenwahl li label { cursor: pointer; margin: 0; flex: 1 1 14rem; padding-block: .4rem }
+.plan-form { display: grid; gap: .75rem; grid-template-columns: 2fr 1fr 1.4fr 1fr; align-items: end }
+.plan-form label, .view-items label > span, .view-editor form, .view-editor section { min-width: 0; overflow-wrap: anywhere }
+.plan-form input, .plan-form select, .plansuche input, .teilen input { width: 100%; max-width: none; min-height: 44px; padding: .6rem; border-radius: .55rem; border: 1px solid #bbcce0; font: inherit; margin: .25rem 0 }
+.plansuche, .teilen label { display: block; font-weight: 600 }
+.teilen .qr-code { max-width: calc(100% - 2rem) }
+.teilen .qr-code svg { max-width: 100% }
+.begleiten { display: inline-block; padding-block: .75rem }
+#editor-auswahl .werkzeuge select { max-width: 100% }
+#entwurf [role=status] { border: none; padding: .25rem; min-height: 0; font-size: .9rem }
+@media(max-width: 50rem) {
+  .plan-form { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .view-editor .view-items select { width: 100% }
+}
+@media(max-width: 32rem) {
+  .plan-form, .view-filters { grid-template-columns: minmax(0,1fr) }
+  .plan .werkzeuge > *, .plan-karte .werkzeuge > * { width: 100%; text-align: center }
+  .plan button, .view-editor button { max-width: 100%; overflow-wrap: anywhere }
+}
+.gruppenauswahl { display: inline-flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-block: .5rem; max-width: 100% }
+.gruppenauswahl select, .zuordnung input { max-width: 100%; padding: .5rem; font: inherit; border: 1px solid #bbcce0; border-radius: .55rem; min-height: 44px }
+.zuordnung { padding: .65rem; background: var(--panel); border-radius: .55rem }
+.zuordnung input { margin-inline: .5rem }
+.zuordnung button { background: white; border: 1px solid #bbcce0 }
+.startkarten > section { max-height: 19rem; overflow: auto }
+#auftraege:target .startkarten { display: none }
+.wrap:has(#katalog[data-start=auftraege]):not(:has(:target)) .katalogwechsel a[href='/classroom'] { border-bottom: 3px solid currentColor; font-weight: 650 }
+.wrap:has(#katalog[data-start=auftraege]):not(:has(:target)) .katalogwechsel a[href$='#auftraege'] { border: none; font-weight: 400 }
