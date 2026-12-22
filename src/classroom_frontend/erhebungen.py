@@ -81,7 +81,8 @@ def _verlauf(db, gid):
     if not rows:
         return "<p>Noch keine Ergebnisse gespeichert.</p>"
     kopf = "".join(f"<th>{titel} / {maximum}</th>" for titel, maximum in BEREICHE)
-    return ('<p>Die Klammer zeigt die Punktänderung zum vorherigen Termin desselben Kürzels. '
+    return (f'<p><a href="/classroom/gruppen/{gid}/erhebungen/foerdergruppen">Fördergruppen planen</a></p>'
+            '<p>Die Klammer zeigt die Punktänderung zum vorherigen Termin desselben Kürzels. '
             'Unter den Punkten steht die Einstufung.</p><div class="tablewrap"><table class="liste">'
             f'<thead><tr><th>Kürzel</th><th>Datum</th>{kopf}<th>Aktion</th></tr></thead>'
             '<tbody>' + "".join(rows) + '</tbody></table></div>')

@@ -1,4 +1,4 @@
-"""Lernstand 5: Vorschläge aus dem aktuellen Katalog, Vergabe an genau ein Mitglied."""
+"""Lernstand 5: Vorschläge aus dem aktuellen Katalog, persönliche und gemeinsame Aufträge."""
 
 from datetime import date
 from hashlib import sha256
@@ -75,37 +75,159 @@ def _blaetter():
     return result
 
 
+def _bereich(webroot, karten, blaetter, index, stufe, ident, zusatz=""):
+    name = BEREICHE[index][0]
+    bereich, plaene = PLAENE[index]
+    auswahl, teile = {}, []
+    ziel, *refs = plaene[stufe]
+    level = stufe if stufe in ("ok", "Lücken") else "Stufe " + stufe
+    teile.append(f"<fieldset><legend><strong>{name}</strong> · {zusatz}{level}</legend><p>{ziel}</p>")
+    vorhanden = 0
+    for ref in refs:
+        pos = _position(webroot, karten, ref)
+        if not pos:
+            continue
+        # Eine geänderte Version oder ein anderes Testresultat erfordert eine neue Auswahl.
+        key = sha256(json.dumps([ident, pos], sort_keys=True).encode()).hexdigest()
+        auswahl[key] = pos
+        checked = " checked" if not vorhanden and stufe in ("Lücken", "1a", "1b", "1") else ""
+        teile.append(f'<p><label><input type="checkbox" name="pos" value="{key}"{checked}> '
+                     f'{escape(pos["titel"])}</label> · <a target="_blank" rel="noopener" '
+                     f'href="{escape(position_url(pos))}">Vorschau ↗</a></p>')
+        vorhanden += 1
+    if not vorhanden:
+        teile.append("<p>Keine passende Lernapp im aktuellen Katalog.</p>")
+    for blatt in blaetter.get((bereich, level), []):
+        teile.append(f'<p><a target="_blank" rel="noopener" href="/classroom/lernstand/{blatt["url"]}">'
+                     f'Arbeitsblatt · {escape(blatt["name"])} ↗</a></p>')
+    teile.append("</fieldset>")
+    return auswahl, "".join(teile)
+
+
 def _vorschlag(webroot, punkte, ident):
     karten = _appkatalog(webroot)
     blaetter = _blaetter()
     auswahl, teile = {}, []
-    for (name, maximum), (bereich, plaene), p, stufe in zip(BEREICHE, PLAENE, punkte, stufen(punkte), strict=True):
-        ziel, *refs = plaene[stufe]
-        level = stufe if stufe in ("ok", "Lücken") else "Stufe " + stufe
-        teile.append(f"<fieldset><legend><strong>{name}</strong> · {p}/{maximum} · {level}</legend><p>{ziel}</p>")
-        vorhanden = 0
-        for ref in refs:
-            pos = _position(webroot, karten, ref)
-            if not pos:
-                continue
-            # Eine geänderte Version oder ein anderes Testresultat erfordert eine neue Auswahl.
-            key = sha256(json.dumps([ident, pos], sort_keys=True).encode()).hexdigest()
-            auswahl[key] = pos
-            checked = " checked" if not vorhanden and stufe in ("Lücken", "1a", "1b", "1") else ""
-            teile.append(f'<p><label><input type="checkbox" name="pos" value="{key}"{checked}> '
-                         f'{escape(pos["titel"])}</label> · <a target="_blank" rel="noopener" '
-                         f'href="{escape(position_url(pos))}">Vorschau ↗</a></p>')
-            vorhanden += 1
-        if not vorhanden:
-            teile.append("<p>Keine passende Lernapp im aktuellen Katalog.</p>")
-        for blatt in blaetter.get((bereich, level), []):
-            teile.append(f'<p><a target="_blank" rel="noopener" href="/classroom/lernstand/{blatt["url"]}">'
-                         f'Arbeitsblatt · {escape(blatt["name"])} ↗</a></p>')
-        teile.append("</fieldset>")
+    for index, stufe in enumerate(stufen(punkte)):
+        optionen, feld = _bereich(webroot, karten, blaetter, index, stufe, ident,
+                                 f"{punkte[index]}/{BEREICHE[index][1]} · ")
+        auswahl.update(optionen)
+        teile.append(feld)
     return auswahl, "".join(teile)
 
 
+def _vergeben(db, settings, owner, gid, titel, ziele, positionen, ablauf):
+    try:
+        auftrag, _ = create_auftrag(db, settings, lehrer_id=owner, gruppe_id=gid, modus="code",
+            titel=titel, positionen=positionen, expires=ablauf,
+            ausgabe=dict(ziel=ziele, portal=True, faellig="", aufgabe=""))
+    except ClassroomError as exc:
+        return HTMLResponse(escape(exc.code), exc.status)
+    return RedirectResponse(f'/classroom/auftraege/{auftrag["id"]}', 303)
+
+
+def _einteilung(db, gid):
+    daten = db.execute("""SELECT m.id,m.kuerzel,m.code_hash IS NOT NULL AND m.gesperrt=0,
+        e.id,e.datum,e.subtraktion,e.multiplikation,e.division,e.operationen,e.zahlen
+        FROM classroom_mitglieder m LEFT JOIN classroom_lernstand5 e ON e.id=(
+            SELECT id FROM classroom_lernstand5 WHERE mitglied=m.id ORDER BY datum DESC LIMIT 1)
+        WHERE m.gruppe=? ORDER BY m.kuerzel""", (gid,))
+    gruppen, offen = {}, []
+    for mid, alias, aktiv, ident, datum, *punkte in daten:
+        if ident is None:
+            offen.append(alias)
+            continue
+        for index, stufe in enumerate(stufen(punkte)):
+            gruppen.setdefault((index, stufe), []).append((mid, alias, aktiv, ident, datum))
+    return gruppen, offen
+
+
+def _gruppenplan(webroot, gruppen):
+    karten, blaetter = _appkatalog(webroot), _blaetter()
+    plaene, teile = {}, []
+    if gruppen:
+        links = "".join(f'<a href="#{bereich}">{name}</a>'
+                        for (name, _), (bereich, _) in zip(BEREICHE, PLAENE, strict=True))
+        teile.append(f'<nav class="seitenwechsel" aria-label="Kompetenzbereiche">{links}</nav>')
+    for index, (bereich, stufenplan) in enumerate(PLAENE):
+        name = BEREICHE[index][0]
+        if gruppen:
+            teile.append(f'<h2 id="{bereich}">{name}</h2>')
+        for stufe in stufenplan:
+            personen = gruppen.get((index, stufe))
+            if not personen:
+                continue
+            # Auch ein neuer Test mit gleicher Stufe oder eine Zugangssperre macht die Auswahl ungültig.
+            stand = sha256(json.dumps([index, stufe, personen]).encode()).hexdigest()
+            optionen, feld = _bereich(webroot, karten, blaetter, index, stufe, stand)
+            aktiv = {str(mid) for mid, _, zugang, _, _ in personen if zugang}
+            plaene[stand] = (name, aktiv, optionen)
+            level = stufe if stufe in ("ok", "Lücken") else "Stufe " + stufe
+            teile.append(f'<details class="profil"><summary>{level} · {len(aktiv)} von {len(personen)} '
+                         f'mit Zugang · {stufenplan[stufe][0]}</summary><form class="stundenwahl" method="post">'
+                         f'<input type="hidden" name="stand" value="{stand}">'
+                         '<fieldset><legend>Teilnehmer und letzter Test</legend><div class="werkzeuge">')
+            for mid, alias, zugang, _, datum in personen:
+                tag = date.fromisoformat(datum).strftime("%d.%m.%Y")
+                label = f"{escape(alias)} · {tag}"
+                if zugang:
+                    teile.append(f'<label><input type="checkbox" name="ziel" value="{mid}" checked> '
+                                 f'{label}</label>')
+                else:
+                    teile.append(f'<p>{label} · Zugang inaktiv</p>')
+            teile.append("</div></fieldset>" + feld)
+            if aktiv and optionen:
+                teile.append('<button>Gemeinsamen Auftrag vergeben</button>')
+            teile.append("</form></details>")
+    return plaene, "".join(teile)
+
+
+def _auswahl(werte, erlaubt):
+    return bool(werte) and len(werte) == len(set(werte)) and set(werte) <= erlaubt
+
+
 def registrieren(app):
+    @app.get("/classroom/gruppen/{gid}/erhebungen/foerdergruppen")
+    @app.post("/classroom/gruppen/{gid}/erhebungen/foerdergruppen")
+    async def foerdergruppen(request: Request, gid: int):
+        settings = app.state.settings
+        if settings.product != "classroom" or not 0 < gid < 2**63:
+            return HTMLResponse("Nicht gefunden.", 404)
+        if denied := _cr_require(request, app):
+            return denied
+        form = await request.form(max_files=0) if request.method == "POST" else None
+        db, owner = app.state.db, request.state.lehrer_id
+        row = db.execute("""SELECT name FROM classroom_gruppen WHERE id=? AND lehrer_id=?
+            AND id NOT IN (SELECT gruppe FROM classroom_archiv)""", (gid, owner)).fetchone()
+        if not row:
+            return HTMLResponse("Nicht gefunden.", 404)
+        basis = f"/classroom/gruppen/{gid}/erhebungen"
+        gruppen, offen = _einteilung(db, gid)
+        plaene, felder = _gruppenplan(settings.webroot, gruppen)
+        ablauf = expires_aus_tagen(None)
+        if form is not None:
+            plan = plaene.get(form.get("stand"))
+            ziele, keys = form.getlist("ziel"), form.getlist("pos")
+            if (not plan or set(form) != {"stand", "ziel", "pos"} or len(form.getlist("stand")) != 1
+                    or not _auswahl(ziele, plan[1]) or not _auswahl(keys, plan[2].keys())):
+                return HTMLResponse('<p>Bitte mindestens ein Kürzel und eine Übung wählen. '
+                    'Bei Änderungen an Gruppe, Erhebung oder Katalog die Auswahl erneut prüfen. '
+                    f'Kein Auftrag erstellt.</p><a href="{basis}/foerdergruppen">Zur Planung</a>', 409)
+            name, _, optionen = plan
+            return _vergeben(db, settings, owner, gid, f"[{row[0]}] {name} üben",
+                             list(map(int, ziele)), [optionen[k] for k in keys], ablauf)
+        body = (f'<a href="{basis}#verlauf">← Lernentwicklung</a><h1>Fördergruppen · {escape(row[0])}</h1>'
+                '<p>Pro Bereich zählt der neueste Test jedes Mitglieds. Öffne eine Stufe und prüfe '
+                'Kürzel und Übungen. Jede Vergabe erstellt einen gemeinsamen Auftrag für die markierten '
+                'Personen. Die persönliche Startseite zeigt weder Teststufen noch die Teilnehmerliste.</p>'
+                f'<p>Verfügbar bis {date.fromisoformat(ablauf):%d.%m.%Y} · '
+                f'<a href="/classroom/gruppen/{gid}#personen">Zugänge verwalten</a></p>')
+        if offen:
+            body += '<p>Ohne Erhebung · ' + ", ".join(map(escape, offen)) + '</p>'
+        if not gruppen:
+            body += f'<p><a href="{basis}">Zuerst eine Erhebung eintragen</a></p>'
+        return HTMLResponse(_cr_page("Fördergruppen", body + felder, request, app))
+
     @app.get("/classroom/gruppen/{gid}/erhebungen/{ident}/foerderung")
     @app.post("/classroom/gruppen/{gid}/erhebungen/{ident}/foerderung")
     async def foerderung(request: Request, gid: int, ident: int):
@@ -131,17 +253,11 @@ def registrieren(app):
         ablauf = expires_aus_tagen(None)
         if form is not None:
             keys = form.getlist("pos")
-            if (not keys or set(form) != {"pos"} or len(keys) != len(set(keys))
-                    or not set(keys) <= optionen.keys()):
+            if set(form) != {"pos"} or not _auswahl(keys, optionen.keys()):
                 return HTMLResponse(f'<p>Auswahl fehlt oder hat sich geändert. Kein Auftrag erstellt.</p>'
                                     f'<a href="{zurueck}">Erneut auswählen</a>', 409)
-            try:
-                auftrag, _ = create_auftrag(db, settings, lehrer_id=owner, gruppe_id=gid, modus="code",
-                    titel=f"[{gruppe}] Mathematik üben", positionen=[optionen[k] for k in keys],
-                    expires=ablauf, ausgabe=dict(ziel=[mid], portal=True, faellig="", aufgabe=""))
-            except ClassroomError as exc:
-                return HTMLResponse(escape(exc.code), exc.status)
-            return RedirectResponse(f'/classroom/auftraege/{auftrag["id"]}', 303)
+            return _vergeben(db, settings, owner, gid, f"[{gruppe}] Mathematik üben",
+                             [mid], [optionen[k] for k in keys], ablauf)
         tag = date.fromisoformat(datum).strftime("%d.%m.%Y")
         body = (f'<a href="{zurueck}">← Lernentwicklung</a><h1>Förderung für {escape(alias)}</h1>'
                 f'<p>{escape(gruppe)} · Lernstand 5 vom {tag}</p>'

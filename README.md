@@ -439,3 +439,25 @@ Demo-Katalog enthält keine der benötigten Apps. Für die Arbeitsblätter wird
 `catalog.json` aus `OM_LERNSTAND_DIR` verwendet. Nur Material mit passendem
 Bereich und exakt passender Stufe wird angeboten. Die Testskala enthält keine
 Stufe 1c. Das Gesamtarchiv mit Lösungen wird nicht als Arbeitsblatt angeboten.
+
+### Fördergruppen für die Klasse
+
+Unter **Lerngruppen → Gruppe öffnen → Lernstand 5 Mathematik → Lernentwicklung →
+Fördergruppen planen** fasst Classroom pro Kompetenzbereich die Mitglieder mit
+gleicher Teststufe zusammen. Pro Person zählt der jeweils letzte Test. Die
+Testtermine können deshalb unterschiedlich sein. Ein Mitglied kann in jedem
+Bereich einer anderen Fördergruppe angehören.
+
+1. Bereich und Stufe öffnen. Die Liste zeigt Kürzel und Testdatum. Personen
+   ohne Erhebung stehen oben separat. Inaktive Zugänge sind nicht auswählbar.
+2. Die aktiven Mitglieder der Stufe sind vorausgewählt. Bei Bedarf einzelne
+   Kürzel abwählen. Die Übungen in der Vorschau prüfen und mindestens eine
+   auswählen. Arbeitsblätter bleiben im Lehrkraftbereich.
+3. **Gemeinsamen Auftrag vergeben** erstellt für diese Auswahl einen Auftrag
+   mit persönlichem Portalzugang, zum Beispiel „[5a] Division üben“. Die
+   Lehrkraft kann die Bearbeitung in der Auftragsmatrix verfolgen.
+
+Die Planung bildet keine dauerhaften Gruppen. Ändert sich die Zusammensetzung
+der gewählten Stufe, ein zugrunde liegender Test oder eine ausgewählte Übung
+vor der Vergabe, die Planung erneut öffnen. Bereits vergebene Aufträge behalten
+ihre Zuordnung. Für eine weitere Stufe die Vergabe wiederholen.

@@ -106,3 +106,72 @@ def test_persoenliche_foerderung(classroom, monkeypatch):
 def test_alle_stufen_abgedeckt():
     assert [set(stufen) for _, stufen in PLAENE] == [
         *[{"Lücken", "ok"}] * 3, {"1a", "1b", "2", "3"}, {"1", "2a", "2b", "3"}]
+
+
+def test_foerdergruppen(classroom, monkeypatch):
+    root, build = classroom / "web", classroom / "lernstand"
+    katalog = _katalog(root)
+    pdf = _material(build)
+    monkeypatch.setenv("OM_WEBROOT", str(root))
+    monkeypatch.setenv("OM_LERNSTAND_DIR", str(build))
+    url = BASIS + "/foerdergruppen"
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        assert client.get(url, follow_redirects=False).status_code == 303
+        _login(client)
+        client.post("/classroom/gruppen", data={"name": "5a"})
+        cards = client.post(GRUPPE, data={"aktion": "hinzufuegen",
+                                       "kuerzel": "Igel\nFuchs\nEule\nLuchs\nWolf\nBiber"})
+        codes = re.findall(r"<code>([A-Z0-9-]+)</code>", cards.text)
+        assert "Zuerst eine Erhebung" in client.get(url).text
+        data = {"datum": "2025-01-01"}
+        for mid in range(1, 6):
+            data.update(_werte(mid, 4, 3, 1, 5, 6))
+        assert url in client.post(BASIS, data=data).text
+        client.post(BASIS, data={"datum": "2025-02-01", **_werte(3, 4, 4, 4, 10, 12)})
+        client.post(GRUPPE, data={"aktion": "sperren", "id": 4, "bestaetigt": "ja"})
+        db = client.app.state.db
+        page = client.get(url)
+        assert page.headers["cache-control"] == "no-store"
+        assert "Ohne Erhebung · Biber" in page.text
+
+        def division():
+            html = client.get(url).text.split('id="division"')[1].split("</details>")[0]
+            assert "Lücken · 3 von 4" in html and "Zugang inaktiv" in html
+            assert set(re.findall(r'name="ziel" value="(\d+)"', html)) == {"1", "2", "5"}
+            assert pdf in html and "Eule" not in html and "Biber" not in html
+            return {"stand": re.search(r'name="stand" value="(\w+)"', html)[1],
+                    "pos": re.findall(r'name="pos" value="(\w+)"', html), "ziel": ["1", "2"]}
+
+        selected = division()
+        assert len(selected["pos"]) == 2
+        for change in ({"ziel": []}, {"ziel": ["1", "1"]}, {"ziel": ["3"]}, {"ziel": ["4"]},
+                       {"ziel": ["6"]}, {"stand": "alt"}, {"pos": []}, {"pos": ["falsch"]}):
+            assert client.post(url, data=selected | change).status_code == 409
+        assert client.post(url, data=selected, headers={"Origin": "https://fremd.example"}).status_code == 403
+        client.post(BASIS, data={"datum": "2025-02-01", **_werte(1, 3, 4, 1, 9, 5)})
+        assert client.post(url, data=selected).status_code == 409
+        selected = division()
+        orig = katalog.read_text()
+        katalog.write_text(orig.replace("test1", "version2"))
+        assert client.post(url, data=selected).status_code == 409
+        katalog.write_text(orig)
+        db.execute("INSERT INTO classroom_archiv VALUES(1)")
+        assert client.post(url, data=selected).status_code == client.get(url).status_code == 404
+        db.execute("DELETE FROM classroom_archiv")
+        db.execute("""INSERT INTO classroom_lehrer(username,passwort_hash,created,rolle)
+                      SELECT 'andere',passwort_hash,created,rolle FROM classroom_lehrer WHERE id=1""")
+        db.execute("UPDATE classroom_gruppen SET lehrer_id=2")
+        assert client.get(url).status_code == client.post(url, data=selected).status_code == 404
+        db.execute("UPDATE classroom_gruppen SET lehrer_id=1")
+        assert not db.execute("SELECT id FROM classroom_auftraege").fetchall()
+        response = client.post(url, data=selected, follow_redirects=False)
+        assert response.status_code == 303 and response.headers["location"] == "/classroom/auftraege/1"
+        assert db.execute("SELECT * FROM classroom_zielgruppe ORDER BY mitglied").fetchall() == [(1, 1), (1, 2)]
+        title, positions = db.execute("SELECT titel,positionen FROM classroom_auftraege").fetchone()
+        assert title == "[5a] Division üben" and len(json.loads(positions)) == 2
+        assert all(w not in positions for w in ("Lücken", "Igel", "Fuchs", ".pdf", "2025-"))
+        for index in (0, 1, 2, 4, 5):
+            portal = client.post(PORTAL + "/login", data={"code": codes[index]})
+            assert (title in portal.text) == (index in (0, 1))
+            status = client.post(PORTAL + "/start/1", follow_redirects=False).status_code
+            assert status == (303 if index in (0, 1) else 404)
