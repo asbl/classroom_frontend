@@ -451,9 +451,10 @@ async def cr_konto(request: Request, app) -> HTMLResponse:
     if len(neu) < MIN_PASSWORT or len(neu.encode()) > 72 or neu != neu2:
         return HTMLResponse(_cr_page("Konto", CR_KONTO_FORM + f"<p class='fehler'>Neues Passwort: mindestens {MIN_PASSWORT} Zeichen, höchstens 72 UTF-8-Bytes und identisch wiederholen.</p>",
                                      request, app), status_code=400)
-    cur = db.execute("UPDATE classroom_lehrer SET passwort_hash = ? WHERE username = ? AND aktiv=1 AND passwort_hash=?",
-                     (await asyncio.to_thread(_hash_pass, neu), user, lehrer['passwort_hash']))
-    db.commit()
+    passwort_hash = await asyncio.to_thread(_hash_pass, neu)
+    with db:
+        cur = db.execute("UPDATE classroom_lehrer SET passwort_hash = ? WHERE username = ? AND aktiv=1 AND passwort_hash=?",
+                         (passwort_hash, user, lehrer['passwort_hash']))
     if not cur.rowcount:
         return HTMLResponse('Konto geändert. Bitte erneut anmelden.', status_code=409)
     _sitzungen_bereinigen(app, user, request.cookies[CR_SESSION_COOKIE])
@@ -511,11 +512,11 @@ async def cr_einladen(request: Request, app) -> HTMLResponse:
                                      request, app), status_code=400)
     token = secrets.token_urlsafe(24)
     expires = (date.today() + timedelta(days=1)).isoformat()
-    db.execute("INSERT INTO classroom_einladungen(token_hash, username, rolle, expires, created)"
-               " VALUES (?,?,?,?,?)",
-               (hashlib.sha256((token + "\x1f" + settings.code_pepper).encode()).hexdigest(),
-                username, rolle, expires, datetime.now(timezone.utc).isoformat(timespec="seconds")))
-    db.commit()
+    with db:
+        db.execute("INSERT INTO classroom_einladungen(token_hash, username, rolle, expires, created)"
+                   " VALUES (?,?,?,?,?)",
+                   (hashlib.sha256((token + "\x1f" + settings.code_pepper).encode()).hexdigest(),
+                    username, rolle, expires, datetime.now(timezone.utc).isoformat(timespec="seconds")))
     link = f"/classroom/einladung/{token}"
     LOG.info("classroom einladung: %s als %s von %s", username, rolle, user)
     body = f"<h1>Einladung für {html.escape(username)}</h1><p>Einmal-Link (24 h):</p>" \
@@ -569,11 +570,11 @@ async def cr_einladung_post(request: Request, app, token: str) -> HTMLResponse:
     if _lehrer(db, ein["username"]) or not _einladung(db, app.state.settings, token):
         return HTMLResponse(_cr_page("Einladung", "<p class='fehler'>Konto existiert bereits.</p>",
                                      request, app), status_code=409)
-    db.execute("INSERT INTO classroom_lehrer(username, passwort_hash, rolle, created, aktiv) VALUES (?,?,?,?,1)",
-               (ein["username"], passwort_hash, ein["rolle"],
-                datetime.now(timezone.utc).isoformat(timespec="seconds")))
-    db.execute("UPDATE classroom_einladungen SET used = 1 WHERE id = ?", (ein["id"],))
-    db.commit()
+    with db:
+        db.execute("INSERT INTO classroom_lehrer(username, passwort_hash, rolle, created, aktiv) VALUES (?,?,?,?,1)",
+                   (ein["username"], passwort_hash, ein["rolle"],
+                    datetime.now(timezone.utc).isoformat(timespec="seconds")))
+        db.execute("UPDATE classroom_einladungen SET used = 1 WHERE id = ?", (ein["id"],))
     LOG.info("classroom einladung eingelöst: %s (%s)", ein["username"], ein["rolle"])
     resp = RedirectResponse("/classroom/login", status_code=303)
     return resp
@@ -596,8 +597,8 @@ async def cr_lehrer_loeschen(request: Request, app, lehrer_id: int) -> HTMLRespo
     if ziel[1] == "admin" and _anzahl_admins(db) <= 1:
         return HTMLResponse(_cr_page("Lehrer", "<p class='fehler'>Der letzte Admin bleibt.</p>",
                                      request, app), status_code=400)
-    db.execute("UPDATE classroom_lehrer SET aktiv = 0 WHERE id = ?", (lehrer_id,))
-    db.commit()
+    with db:
+        db.execute("UPDATE classroom_lehrer SET aktiv = 0 WHERE id = ?", (lehrer_id,))
     _sitzungen_bereinigen(app, ziel[0])
     LOG.info("classroom lehrer gesperrt: %s (durch %s)", ziel[0], user)
     return RedirectResponse("/classroom/lehrer", status_code=303)
