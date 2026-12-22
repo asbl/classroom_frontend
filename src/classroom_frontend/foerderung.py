@@ -14,7 +14,8 @@ from classroom_core.classroom_basis import ClassroomError, create_auftrag, expir
 from classroom_core.lernstand5 import BEREICHE, stufen
 
 from .classroom_katalog import _app_position, _appkatalog, _gelesen
-from .classroom_konten import _cr_page, _cr_require
+from .classroom_konten import _cr_require
+from .lernstand_ui import BEDARF, aktuelle, seite
 from .lernstand import build_datei, build_verzeichnis
 
 # Reihenfolge wie BEREICHE. Die Teststufe ist unabhängig von der Stufe der Lernapp.
@@ -90,9 +91,9 @@ def _bereich(webroot, karten, blaetter, index, stufe, ident, zusatz=""):
         # Eine geänderte Version oder ein anderes Testresultat erfordert eine neue Auswahl.
         key = sha256(json.dumps([ident, pos], sort_keys=True).encode()).hexdigest()
         auswahl[key] = pos
-        checked = " checked" if not vorhanden and stufe in ("Lücken", "1a", "1b", "1") else ""
-        teile.append(f'<p><label><input type="checkbox" name="pos" value="{key}"{checked}> '
-                     f'{escape(pos["titel"])}</label> · <a target="_blank" rel="noopener" '
+        checked = " checked" if not vorhanden and stufe in BEDARF else ""
+        teile.append(f'<p class="ls-exercise"><label><input type="checkbox" name="pos" value="{key}"{checked}> '
+                     f'<span>{escape(pos["titel"])}</span></label> <a target="_blank" rel="noopener" '
                      f'href="{escape(position_url(pos))}">Vorschau ↗</a></p>')
         vorhanden += 1
     if not vorhanden:
@@ -127,11 +128,7 @@ def _vergeben(db, settings, owner, gid, titel, ziele, positionen, ablauf):
 
 
 def _einteilung(db, gid):
-    daten = db.execute("""SELECT m.id,m.kuerzel,m.code_hash IS NOT NULL AND m.gesperrt=0,
-        e.id,e.datum,e.subtraktion,e.multiplikation,e.division,e.operationen,e.zahlen
-        FROM classroom_mitglieder m LEFT JOIN classroom_lernstand5 e ON e.id=(
-            SELECT id FROM classroom_lernstand5 WHERE mitglied=m.id ORDER BY datum DESC LIMIT 1)
-        WHERE m.gruppe=? ORDER BY m.kuerzel""", (gid,))
+    daten = aktuelle(db, gid)
     gruppen, offen = {}, []
     for mid, alias, aktiv, ident, datum, *punkte in daten:
         if ident is None:
@@ -146,13 +143,13 @@ def _gruppenplan(webroot, gruppen):
     karten, blaetter = _appkatalog(webroot), _blaetter()
     plaene, teile = {}, []
     if gruppen:
-        links = "".join(f'<a href="#{bereich}">{name}</a>'
-                        for (name, _), (bereich, _) in zip(BEREICHE, PLAENE, strict=True))
-        teile.append(f'<nav class="seitenwechsel" aria-label="Kompetenzbereiche">{links}</nav>')
+        teile.append('<div id="ls-filter" class="ls-controls" hidden>'
+                     '<label>Kompetenzbereich<select id="ls-area"></select></label>'
+                     '<label>Teststufe<select id="ls-level"></select></label></div>')
     for index, (bereich, stufenplan) in enumerate(PLAENE):
         name = BEREICHE[index][0]
         if gruppen:
-            teile.append(f'<h2 id="{bereich}">{name}</h2>')
+            teile.append(f'<h2 class="ls-area" id="{bereich}">{name}</h2>')
         for stufe in stufenplan:
             personen = gruppen.get((index, stufe))
             if not personen:
@@ -163,23 +160,30 @@ def _gruppenplan(webroot, gruppen):
             aktiv = {str(mid) for mid, _, zugang, _, _ in personen if zugang}
             plaene[stand] = (name, aktiv, optionen)
             level = stufe if stufe in ("ok", "Lücken") else "Stufe " + stufe
-            teile.append(f'<details class="profil"><summary>{level} · {len(aktiv)} von {len(personen)} '
-                         f'mit Zugang · {stufenplan[stufe][0]}</summary><form class="stundenwahl" method="post">'
+            teile.append(f'<details class="ls-card ls-group" data-index="{index}" data-name="{name}" '
+                         f'data-stage="{stufe}" data-label="{level} · {len(personen)}"><summary>{level} · {len(aktiv)} von {len(personen)} '
+                         f'mit Zugang · {stufenplan[stufe][0]}</summary><form class="ls-plan" data-title="{name} üben" method="post">'
                          f'<input type="hidden" name="stand" value="{stand}">'
-                         '<fieldset><legend>Teilnehmer und letzter Test</legend><div class="werkzeuge">')
+                         '<fieldset><legend>Teilnehmende</legend><button type="button" class="ls-link ls-all" hidden></button><div class="ls-people">')
             for mid, alias, zugang, _, datum in personen:
                 tag = date.fromisoformat(datum).strftime("%d.%m.%Y")
-                label = f"{escape(alias)} · {tag}"
+                label = f'<span><b>{escape(alias)}</b><small>{tag}</small></span>'
                 if zugang:
                     teile.append(f'<label><input type="checkbox" name="ziel" value="{mid}" checked> '
                                  f'{label}</label>')
                 else:
-                    teile.append(f'<p>{label} · Zugang inaktiv</p>')
+                    teile.append(f'<span class="ls-inactive">{escape(alias)} · Zugang inaktiv</span>')
             teile.append("</div></fieldset>" + feld)
             if aktiv and optionen:
-                teile.append('<button>Gemeinsamen Auftrag vergeben</button>')
+                teile.append(_aktion("Gemeinsamen Auftrag vergeben"))
             teile.append("</form></details>")
     return plaene, "".join(teile)
+
+
+def _aktion(text):
+    return ('<label class="ls-fallback"><input required type="checkbox"> Auswahl geprüft</label>'
+            '<div class="ls-row"><output aria-live="polite"></output>'
+            f'<button class="ls-primary" type="submit">{text}</button></div>')
 
 
 def _auswahl(werte, erlaubt):
@@ -216,17 +220,15 @@ def registrieren(app):
             name, _, optionen = plan
             return _vergeben(db, settings, owner, gid, f"[{row[0]}] {name} üben",
                              list(map(int, ziele)), [optionen[k] for k in keys], ablauf)
-        body = (f'<a href="{basis}#verlauf">← Lernentwicklung</a><h1>Fördergruppen · {escape(row[0])}</h1>'
-                '<p>Pro Bereich zählt der neueste Test jedes Mitglieds. Öffne eine Stufe und prüfe '
-                'Kürzel und Übungen. Jede Vergabe erstellt einen gemeinsamen Auftrag für die markierten '
-                'Personen. Die persönliche Startseite zeigt weder Teststufen noch die Teilnehmerliste.</p>'
-                f'<p>Verfügbar bis {date.fromisoformat(ablauf):%d.%m.%Y} · '
+        body = ('<p>Jeweils der letzte Test pro Kind. Inaktive Zugänge sind nicht auswählbar. '
+                'Arbeitsblätter bleiben im Lehrkraftbereich.</p>'
+                f'<p>Aufträge bis {date.fromisoformat(ablauf):%d.%m.%Y} · '
                 f'<a href="/classroom/gruppen/{gid}#personen">Zugänge verwalten</a></p>')
         if offen:
             body += '<p>Ohne Erhebung · ' + ", ".join(map(escape, offen)) + '</p>'
         if not gruppen:
             body += f'<p><a href="{basis}">Zuerst eine Erhebung eintragen</a></p>'
-        return HTMLResponse(_cr_page("Fördergruppen", body + felder, request, app))
+        return seite(request, app, gid, row[0], 1, body + felder)
 
     @app.get("/classroom/gruppen/{gid}/erhebungen/{ident}/foerderung")
     @app.post("/classroom/gruppen/{gid}/erhebungen/{ident}/foerderung")
@@ -259,11 +261,11 @@ def registrieren(app):
             return _vergeben(db, settings, owner, gid, f"[{gruppe}] Mathematik üben",
                              [mid], [optionen[k] for k in keys], ablauf)
         tag = date.fromisoformat(datum).strftime("%d.%m.%Y")
-        body = (f'<a href="{zurueck}">← Lernentwicklung</a><h1>Förderung für {escape(alias)}</h1>'
+        body = (f'<a href="/classroom/gruppen/{gid}/erhebungen?ansicht=verlauf&amp;mitglied={mid}">← Lernentwicklung</a><h2>Förderung für {escape(alias)}</h2>'
                 f'<p>{escape(gruppe)} · Lernstand 5 vom {tag}</p>'
                 '<p>Prüfe die Vorschläge und wähle passende Übungen aus. Die Stufen der Lernapps '
                 'sind unabhängig von der Teststufe. Arbeitsblätter bleiben im Lehrkraftbereich.</p>'
-                f'<form method="post">{felder}')
+                f'<form class="ls-plan" data-title="Mathematik üben" data-alias="{escape(alias)}" method="post">{felder}')
         if optionen:
             if not zugang:
                 body += (f'<p><strong>Der persönliche Zugang ist inaktiv.</strong> '
@@ -271,5 +273,5 @@ def registrieren(app):
                          'damit die Übungen geöffnet werden können.</p>')
             body += (f'<p>Nur {escape(alias)} erhält die ausgewählten Übungen auf der persönlichen '
                      f'Startseite bis {date.fromisoformat(ablauf):%d.%m.%Y}. Testwerte bleiben privat.</p>'
-                     '<button>Persönlichen Auftrag vergeben</button>')
-        return HTMLResponse(_cr_page("Förderung", body + "</form>", request, app))
+                     + _aktion("Persönlichen Auftrag vergeben"))
+        return seite(request, app, gid, gruppe, 2, body + "</form>")

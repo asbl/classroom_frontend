@@ -397,7 +397,22 @@ Unter **Lerngruppen → Gruppe öffnen → Lernstand 5 Mathematik** können Lehr
 auch ohne den optionalen Build Ergebnisse erfassen. Dafür Core mit Migration 16
 und Frontend gemeinsam einsetzen. Vor dem ersten Start die Datenbank sichern.
 
-1. Testdatum wählen und das passende Kürzel prüfen.
+Der **Überblick** zeigt pro Bereich den letzten Test jedes Mitglieds. Ein Feld
+steht für ein Kind. Die Reihenfolge ist je Balken unterschiedlich. Für die
+Zuordnung **Kürzel anzeigen** wählen. Die Empfehlung nennt den Bereich mit
+den meisten Kindern unterhalb der Schwelle. Bei Gleichstand erscheint der
+erste dieser Bereiche. Für die drei Rechenarten zählen weniger als 3 von 4
+Punkten, für Operationsverständnis 1a und 1b und für Zahlverständnis Stufe 1.
+Kinder ohne Test bleiben außerhalb der Bezugszahl.
+
+**Einzelverlauf** vergleicht die letzten beiden Tests eines Kürzels. Frühere
+Ergebnisse und die Löschfunktion stehen unter **Alle Testtermine und Löschung**.
+Die Portalaufträge zeigen die aktiven Aufträge der Lerngruppe, im Einzelverlauf
+jeweils nur die der ausgewählten Person. Auch Aufträge aus anderen Bereichen
+von Classroom werden berücksichtigt.
+
+1. **＋ Erhebung** öffnen. Bei Bedarf ein einzelnes Kürzel wählen und
+   **Anzeigen** drücken. Testdatum und Zuordnung prüfen.
 2. In der Lernstand21-Vorlage die Zellen C bis M genau einer Zeile kopieren.
    In ein Punktefeld des Kürzels einfügen. Der Browser übernimmt aus C, E, G,
    J und M die fünf Punktzahlen (maximal 4, 4, 4, 14 und 14). Alternativ die
@@ -419,7 +434,7 @@ Gruppe entfallen die zugehörigen Ergebnisse.
 
 ### Persönliche Förderung aus dem letzten Lernstand
 
-In **Lernentwicklung → Förderung planen** die Vorschläge für ein Kürzel öffnen.
+In **Einzelverlauf → Persönliche Förderung planen** die Vorschläge für ein Kürzel öffnen.
 Nur die neueste Erhebung dieser Person bietet den Link. Für jeden Bereich erscheinen
 ein Übungsziel, bis zu zwei verfügbare Lernapps mit Vorschau und gegebenenfalls
 die zur Teststufe passenden Arbeitsblätter aus dem eingebundenen Lernstand-Build.
@@ -447,8 +462,7 @@ Stufe 1c. Das Gesamtarchiv mit Lösungen wird nicht als Arbeitsblatt angeboten.
 
 ### Fördergruppen für die Klasse
 
-Unter **Lerngruppen → Gruppe öffnen → Lernstand 5 Mathematik → Lernentwicklung →
-Fördergruppen planen** fasst Classroom pro Kompetenzbereich die Mitglieder mit
+Unter **Lerngruppen → Gruppe öffnen → Lernstand 5 Mathematik → Fördergruppen** fasst Classroom pro Kompetenzbereich die Mitglieder mit
 gleicher Teststufe zusammen. Pro Person zählt der jeweils letzte Test. Die
 Testtermine können deshalb unterschiedlich sein. Ein Mitglied kann in jedem
 Bereich einer anderen Fördergruppe angehören.
@@ -458,7 +472,10 @@ Bereich einer anderen Fördergruppe angehören.
 2. Die aktiven Mitglieder der Stufe sind vorausgewählt. Bei Bedarf einzelne
    Kürzel abwählen. Die Übungen in der Vorschau prüfen und mindestens eine
    auswählen. Arbeitsblätter bleiben im Lehrkraftbereich.
-3. **Gemeinsamen Auftrag vergeben** erstellt für diese Auswahl einen Auftrag
+3. **Auftrag prüfen** zeigt die ausgewählten Kürzel und Übungen. Mit **Auswahl
+   ändern** zur Planung zurückkehren. Ohne JavaScript die Auswahl direkt im
+   Formular prüfen und bestätigen.
+4. **Gemeinsamen Auftrag vergeben** erstellt für diese Auswahl einen Auftrag
    mit persönlichem Portalzugang, zum Beispiel „[5a] Division üben“. Die
    Lehrkraft kann die Bearbeitung in der Auftragsmatrix verfolgen.
 
