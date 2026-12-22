@@ -82,6 +82,7 @@ def seitenwechsel(aktiv: str = "", auftrag_count: int | None = None, *, katalog:
         ("katalog", "/classroom#katalog", "Übungskatalog"),
         ("material", "/classroom/ansichten", "Material"),
         ("course", "/classroom/kurse", "Meine Kurse"),
+        ("gruppen", "/classroom/gruppen", "Lerngruppen"),
     )
     if not views:
         links = links[:2]
@@ -365,22 +366,20 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
         aktionen += (f"<form method='post' action='{path}/{action}'>{revision}"
                      f"<button>{label}</button></form>")
     status = ("Automatische Aktualisierung" if view.follow_release else f"Version {versions.index(current)+1}")
-    hinweis = ("Der öffentliche Link zeigt die Gliederung. H5P-Aufgaben und Lernstände bleiben im Kursraum."
+    hinweis = ("Der öffentliche Link zeigt die Gliederung. H5P-Aufgaben öffnest du im Kursraum. Importierte Ergebnisse findest du unter Lerngruppen."
                if kind == "course" else "Die Zeitstrahl-Vorschau zeigt die öffentliche Struktur ohne Anmeldung und ohne Speicherung.")
+    from .lerngruppen import gruppen, gruppenfeld, verknuepfungen
+    liste = gruppen(app.state.db, view.owner_id)
     body = (seitenwechsel(kind, len(auftraege)) +
             f"""<div class="plan" data-owner="{view.owner_id}" data-ansicht="{view.id}">
             <a href="{basis}">← {texte['titel']}</a><h1>{html.escape(view.name)}</h1>
             <p class="plan-meta">{bereich(view.scope)} · {status} · {zugang(view)}</p>
             <div class="werkzeuge">{aktionen}{kurslink}</div>{teilen}
             <p class="hinweis">{hinweis}</p>
-            <details class="zuordnung" hidden><summary>Für meine Lerngruppen merken</summary>
-              <p>Diese Auswahl ordnet die Ansicht auf deiner Startseite in diesem Browser ein. Sie ändert keine Zugriffsrechte.</p>
-              <label>Gruppen, durch Kommas getrennt<input id="zuordnung" placeholder="6a, 6b" maxlength="240"></label>
-              <button type="button" id="zuordnen">Gruppen merken</button> <span role="status"></span>
-            </details>
+            {verknuepfungen(app.state.db, view, liste)}
             <h2>Unterricht vorbereiten</h2>
             <p>Gliederungsvorschau · Wähle die Übungen für deinen Auftrag. Dateien und Lösungen werden nicht in den Auftrag kopiert.</p>"""
-            + unterricht_html(plan, auftraege, view, current))
+            + unterricht_html(plan, auftraege, view, current, gruppenfeld(liste)))
     if can_manage:
         body += f"""<details class="gruppe" id="versionen" {'open' if diff else ''}>
           <summary>Versionsverlauf und Aktualisierung</summary>
@@ -411,7 +410,7 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
                  f"value='{html.escape(view.name)}'></label><button>Umbenennen</button></form>"
                  f"<details class='gefahr'><summary>{texte['singular']} löschen</summary>"
                  f"<form method='post' action='{path}/loeschen'>{revision}"
-                 "<label><input type='checkbox' required> Der Link verfällt. Die Quellinhalte bleiben erhalten.</label>"
+                 "<label><input type='checkbox' required> Der Link verfällt. Zuordnungen und importierte Lernstände dieser Ansicht werden gelöscht. Die Quellinhalte bleiben erhalten.</label>"
                  "<button>Endgültig löschen</button></form></details></details>")
     body += f"</div><script src='/classroom-ansichten.js?v={asset_version()}' defer></script>"
     return HTMLResponse(_cr_page(view.name, body, request, app), headers={"Cache-Control": "no-store"})

@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from hashlib import sha256
 from html import escape
+import json
 import os
 import re
 from urllib.parse import quote, urlsplit
@@ -33,13 +34,16 @@ def zugang(view):
 
 
 def startkarten(db, owner):
+    from .lerngruppen import zuordnungen
+    verbunden = zuordnungen(db, owner)
     teile = ['<div class="startkarten">']
     for kind, title, path in [("material", "Material", "ansichten"), ("course", "Kurse", "kurse")]:
         views = [v for v in list_views(db, owner_id=owner, kind=kind)
                  if permitted(db, owner, kind, v.scope, "read")]
         teile.append(f'<section><h2><a href="/classroom/{path}">{title} →</a></h2>')
         for view in sorted(views, key=lambda v: v.updated, reverse=True):
-            teile.append(f'<a class="startlink" data-ansicht="{view.id}" href="/classroom/{path}/{view.id}">'
+            namen = [name for _, name in verbunden.get(view.id, [])]
+            teile.append(f'<a class="startlink" data-gruppen="{escape(json.dumps(namen))}" data-ansicht="{view.id}" href="/classroom/{path}/{view.id}">'
                          f'<strong>{escape(view.name)}</strong><small>{zugang(view)}</small></a>')
         if views:
             teile.append('<p hidden class="ohne-zuordnung">Noch keine Zuordnung für diese Gruppe. '
@@ -256,11 +260,11 @@ def _einheit(title, meta, items, auftraege, kurs, quelle):
     return ''.join(teile) + '</details>'
 
 
-def unterricht_html(outline, auftraege, view, current):
+def unterricht_html(outline, auftraege, view, current, gruppenwahl=""):
     kurs = view.kind == "course"
     quelle = (f'<input type="hidden" name="planung" value="{view.id}">'
               f'<input type="hidden" name="stand" value="{view.revision}">'
-              f'<input type="hidden" name="fassung" value="{current}">')
+              f'<input type="hidden" name="fassung" value="{current}">' + gruppenwahl)
     if not outline:
         return "<p>Keine öffentlichen Inhalte in dieser Version.</p>"
     gruppen = sorted({m[1] for a in auftraege if (m := re.match(r"^\[([^\[\]]{1,24})\] ", a["titel"]))})

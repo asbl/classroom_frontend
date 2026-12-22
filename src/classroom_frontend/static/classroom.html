@@ -22,7 +22,10 @@
         <input id="code-input" name="code" placeholder="ABC123" autocomplete="off"
                autocapitalize="characters" spellcheck="false" maxlength="8" required>
         <span id="code-fehler" role="alert"></span>
-        <label for="pseudonym-input">Dein Kürzel</label>
+        <label><input id="persoenlich" type="checkbox"> Persönlicher Code für eine Lerngruppe</label>
+        <input id="teilnehmercode" aria-label="Persönlicher Code" type="password" placeholder="XXXXXX-XXXXXX"
+               autocomplete="off" maxlength="16" hidden disabled>
+        <label id="kuerzel-label" for="pseudonym-input">Dein Kürzel</label>
         <input id="pseudonym-input" name="pseudonym" placeholder="z. B. Tisch 3" autocomplete="off"
                spellcheck="false" maxlength="32" aria-describedby="hinweis" required>
         <span id="pseudonym-fehler" role="alert"></span>

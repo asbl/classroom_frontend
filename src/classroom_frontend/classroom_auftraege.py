@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import time
 from collections import Counter
 from classroom_core.stats import haeufigste_fehler
@@ -57,6 +58,17 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
         if not titel:
             raise ClassroomError(400, "Titel fehlt.")
         gruppe = str(form.get("gruppe") or "").strip()
+        gid = str(form.get("lerngruppe") or "")
+        gruppe_id = None
+        if gid:
+            if settings.product != "classroom" or not re.fullmatch(r"[1-9][0-9]{0,17}", gid):
+                raise ClassroomError(400, "Ungültige Lerngruppe.")
+            gruppe_id = int(gid)
+            row = db.execute("SELECT name FROM classroom_gruppen WHERE id=? AND lehrer_id=?",
+                             (gruppe_id, request.state.lehrer_id)).fetchone()
+            if not row:
+                raise ClassroomError(400, "Lerngruppe nicht verfügbar.")
+            gruppe = row[0]
         if gruppe:
             if len(gruppe) > 24 or any(c in gruppe for c in "[]"):
                 raise ClassroomError(400, "Gruppe mit maximal 24 Zeichen ohne eckige Klammern angeben.")
@@ -76,7 +88,7 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
                 pos["titel"] = entry["title"]
                 pos["planung"] = int(form["planung"])
         auftrag, code = create_auftrag(db, settings, lehrer_id=request.state.lehrer_id, titel=titel, modus=modus,
-                                       positionen=positionen, expires=expires_aus_tagen(str(form.get("tage") or "")))
+                                       positionen=positionen, gruppe_id=gruppe_id, expires=expires_aus_tagen(str(form.get("tage") or "")))
     except ClassroomError as e:
         body = f"<h1>Fehler</h1><p class='fehler'>{html.escape(e.code)}</p>" \
                "<p><a href='/classroom?neu=1'>Zurück</a></p>"
@@ -93,10 +105,14 @@ def _praesentation(request, app, auftrag, code, *, neu=False):
     pfad = f"/classroom/auftraege/{auftrag['id']}"
     url = app.state.settings.base_url + "/classroom.html"
     zugang = '<p>Über Moodle starten</p>'
+    gruppe = app.state.db.execute("SELECT 1 FROM classroom_gruppenauftraege WHERE auftrag=?",
+                                  (auftrag["id"],)).fetchone()
     if auftrag["modus"] != "lti":
-        qr = qr_svg(url + "#code=" + code)
+        qr = qr_svg(url + "#code=" + code + ("&gruppe=1" if gruppe else ""))
         zugang = f"""<div class="qr-code" role="img" aria-label="QR-Code zum Beitritt">{qr}</div>
             <p>QR-Code scannen oder Code auf <strong>{html.escape(url)}</strong> eingeben</p>"""
+    if gruppe:
+        zugang += "<p>Wähle „Persönlicher Code“ und gib zusätzlich deinen eigenen Code ein.</p>"
     moodle = (f"<p>Für Moodle eintragen <code>classroom={html.escape(code)}</code></p>"
               if auftrag["modus"] != "code" else "")
     body = f"""
@@ -143,17 +159,22 @@ def _matrix_daten(db: sqlite3.Connection, auftrag: dict, nrps: frozenset | None 
             "quelle": m["quelle"],
             "nicht_begonnen": False,
         })
+    roster = db.execute("""SELECT m.kuerzel FROM classroom_gruppenauftraege g
+        JOIN classroom_mitglieder m ON m.gruppe=g.gruppe WHERE g.auftrag=?""", (auftrag["id"],)).fetchall()
+    quelle = "gruppe" if roster else "lti"
+    if roster:
+        nrps = {r[0] for r in roster}
     if nrps:
-        schon = {z["pseudonym"] for z in zeilen if z["quelle"] == "lti"}
+        schon = {z["pseudonym"] for z in zeilen if z["quelle"] == quelle}
         for p in sorted(nrps - schon):
             zellen_html = "".join(_zelle_html({"status": "offen", "zaehler": {}}) for _ in pos)
             zeilen.append({
                 "kopf": (f"<td>{html.escape(p)} "
-                         "<span class='quelle'>lti · nicht begonnen</span></td>"),
+                         f"<span class='quelle'>{quelle} · nicht begonnen</span></td>"),
                 "zellen_html": zellen_html,
                 "zellen": [{"status": "offen", "zaehler": {}} for _ in pos],
                 "pseudonym": p,
-                "quelle": "lti",
+                "quelle": quelle,
                 "nicht_begonnen": True,
             })
         zeilen.sort(key=lambda z: (z["nicht_begonnen"], z["pseudonym"]))
@@ -224,6 +245,12 @@ def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
     pfad = f"/classroom/auftraege/{auftrag_id}"
     titel = html.escape(auftrag['titel'])
     modus = MODI[auftrag['modus']]
+    bindung = db.execute("""SELECT g.id,g.name FROM classroom_gruppen g
+        JOIN classroom_gruppenauftraege a ON a.gruppe=g.id WHERE a.auftrag=? AND g.lehrer_id=?""",
+        (auftrag_id, request.state.lehrer_id)).fetchone()
+    if bindung:
+        modus = (f'<a href="/classroom/gruppen/{bindung[0]}">{html.escape(bindung[1])}</a>'
+                 ' · Auftragscode und persönlicher Code')
     ablauf = ".".join(reversed(auftrag['expires'].split("-")))
     body = f"""
       <a href='/classroom#auftraege'>← Meine Aufträge</a>
@@ -250,9 +277,9 @@ def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
           <tbody id='matrix-body'>{zeilen or "<tr><td colspan='%d'>Noch keine Teilnahmen.</td></tr>" % daten["n_spalten"]}</tbody></table>
         </div>
         <p id="keine" hidden>Keine passenden Teilnahmen.</p>
-        <p class="hinweis">„Nicht begonnen“ umfasst beigetretene Personen ohne Start und, falls verfügbar, weitere Moodle-Kursmitglieder.
+        <p class="hinweis">„Nicht begonnen“ umfasst beigetretene Personen ohne Start und, falls verfügbar, weitere Mitglieder der Lerngruppe oder des Moodle-Kurses.
         Der Status kann manuell geändert werden. Ergebnisse zeigen die letzte abgeschlossene Runde.
-        Beim Beitritt per Code ist das Kürzel frei gewählt. Moodle ordnet das Schulkonto zu.</p>
+        Bei Gruppenaufträgen bestimmt der persönliche Code das Kürzel. Bei offenen Aufträgen ist es frei gewählt. Moodle ordnet das Schulkonto zu.</p>
         <div id='fehler-ranking'>{'<h2>Häufige Fehler in den letzten Runden</h2><ul>' + daten['ranking_html'] + '</ul>' if daten['ranking_html'] else ''}</div>
       </section>
       <section id="auswertung">
@@ -416,7 +443,7 @@ def auftrag_export_csv(request: Request, app, auftrag_id: int):
                 ["pseudonym", "quelle", "beitritt", "zuordnung"]
                 + [f"pos{i}: {p['titel']}" for i, p in enumerate(auftrag["positionen"])]])
     for m in fortschrittsmatrix(db, auftrag_id, len(auftrag["positionen"])):
-        zuordnung = 'Moodle/LTI' if m['quelle'] == 'lti' else 'Freies Üben ohne Identitätsnachweis'
+        zuordnung = 'Lerngruppe' if m['quelle'] == 'gruppe' else 'Moodle/LTI' if m['quelle'] == 'lti' else 'Freies Üben ohne Identitätsnachweis'
         w.writerow([_csv_zelle(x) for x in
                     [m["pseudonym"], m["quelle"], m["created"], zuordnung]
                     + [f"{z['status']} {json.dumps(z['zaehler'], ensure_ascii=False)}" for z in m["zellen"]]])

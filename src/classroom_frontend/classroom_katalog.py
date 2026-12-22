@@ -452,6 +452,8 @@ def _meine_auftraege_html(auftraege, db, lehrer_id, karten=""):
             fertig[aid] += 1
     heute = date.today().isoformat()
     rows = []
+    gebunden = {row[0] for row in db.execute("""SELECT b.auftrag FROM classroom_gruppenauftraege b
+        JOIN classroom_gruppen g ON g.id=b.gruppe WHERE g.lehrer_id=?""", (lehrer_id,))} if auftraege else set()
     gruppen = sorted({html.escape(_gruppe(a["titel"])[0]) for a in auftraege} - {""})
     optionen = "".join(f"<option>{gruppe}</option>" for gruppe in gruppen)
     for a in auftraege:
@@ -460,7 +462,7 @@ def _meine_auftraege_html(auftraege, db, lehrer_id, karten=""):
         ende = ".".join(reversed(a["expires"].split("-")))
         rows.append(f"""<tr data-gruppe="{html.escape(_gruppe(a['titel'])[0])}" data-ende="{html.escape(a['expires'])}" data-aktiv="{int(not abgelaufen)}">
           <td><a href="/classroom/auftraege/{aid}">{html.escape(a['titel'])}</a><br>
-          <small>{MODI[a['modus']]} · {groessen[aid]} Übungen</small></td>
+          <small>{"Auftragscode + persönlicher Code" if aid in gebunden else MODI[a['modus']]} · {groessen[aid]} Übungen</small></td>
           <td>{a['teilnehmer']}</td><td>{fertig[aid]}</td>
           <td>{'Abgelaufen' if abgelaufen else 'Aktiv'} · {ende}</td>
           <td><a href="/classroom?neu=1&amp;kopie={aid}#auswahl">Duplizieren</a></td></tr>""")
@@ -485,7 +487,7 @@ def _meine_auftraege_html(auftraege, db, lehrer_id, karten=""):
     </section>"""
 
 
-def _neu_auftrag_form(lehrer_id: int) -> str:
+def _neu_auftrag_form(lehrer_id: int, gruppenwahl="") -> str:
     # eingeklappt; klappt per JS auf, sobald der Korb Einträge hat oder #auswahl angesprungen wird
     return f"""
       <details id='auswahl'>
@@ -494,9 +496,10 @@ def _neu_auftrag_form(lehrer_id: int) -> str:
           <p id='korb-hinweis' role='status'>Übungen links auswählen.</p>
           <ol id='korb' aria-label='Ausgewählte Übungen'></ol>
           <label><span>Titel</span><input name='titel' maxlength='{MAX_TITEL}' required></label>
-          <label><span>Klasse oder Gruppe (optional)</span><input name="gruppe" list="gruppenliste"
+          {gruppenwahl}
+          <label><span>Zusatz im Titel (optional)</span><input name="gruppe" list="gruppenliste"
             maxlength="24" placeholder="z. B. 6a"></label>
-          <small>Die Gruppe erscheint im Titel, z. B. [6a] Brüche.</small>
+          <small>Ein Titelzusatz allein beschränkt den Zugang nicht.</small>
           <label><span>Zugang</span><select name='modus'>
             <option value='code'>Mit Beitrittscode</option>
             <option value='lti'>Über Moodle</option>
@@ -569,9 +572,18 @@ def katalog_page(request: Request, app) -> HTMLResponse:
             return HTMLResponse(_cr_page("Kopie nicht verfügbar",
                 "<p>Einige Übungen sind nicht mehr verfügbar. Bitte stelle einen neuen Auftrag zusammen.</p>"
                 "<a href='/classroom#katalog'>Zum Katalog</a>", request, app), status_code=409)
+        from .lerngruppen import gruppen, gruppenfeld
+        liste = gruppen(app.state.db, account["id"]) if app.state.settings.product == "classroom" else []
+        vorauswahl = request.query_params.get("lerngruppe", "")
+        if vorauswahl and vorauswahl not in {str(gid) for gid, _ in liste}:
+            return HTMLResponse("Lerngruppe nicht verfügbar.", 404)
+        if vorauswahl:
+            daten["lerngruppe"] = vorauswahl
         if kopie:
+            bindung = app.state.db.execute("SELECT gruppe FROM classroom_gruppenauftraege WHERE auftrag=?",
+                                           (kopie["id"],)).fetchone()
             gruppe, titel = _gruppe(kopie["titel"])
-            daten["kopie"] = {"gruppe": gruppe, "titel": ("Kopie – " + titel)[:MAX_TITEL - (len(gruppe) + 3 if gruppe else 0)], "modus": kopie["modus"],
+            daten["kopie"] = {"lerngruppe": str(bindung[0]) if bindung else "", "gruppe": gruppe, "titel": ("Kopie – " + titel)[:MAX_TITEL - (len(gruppe) + 3 if gruppe else 0)], "modus": kopie["modus"],
                               "liste": [{"wert": _wert(p), "titel": p["titel"]} for p in kopie["positionen"]]}
         start = "katalog" if request.query_params else "auftraege"
         # kompakte Umschaltung statt dominanter Tab-Leiste; Aufträge siehe Anker #auftraege
@@ -591,7 +603,7 @@ def katalog_page(request: Request, app) -> HTMLResponse:
                   <p id="keine-karten" hidden>Keine passenden Übungen. Prüfe auch die Filter.</p>"""
                 + "<a class='korb-link' href='#auswahl'>Zum Auftrag</a>"
                 + "<div class='katalog-layout'><div class='karten-spalte'>" + karten + "</div>"
-                + f"<aside class='seitenleiste'>{filter_html}" + _neu_auftrag_form(account['id'])
+                + f"<aside class='seitenleiste'>{filter_html}" + _neu_auftrag_form(account['id'], gruppenfeld(liste, vorauswahl))
                 + f"</aside></div></section><script src='/classroom-katalog.js?v={_v}' defer></script>")
     else:
         # auch öffentlich zweispaltig: Karten links, Filter nur in der Seitenleiste rechts

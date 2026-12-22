@@ -11,7 +11,7 @@
   const key = 'classroom-korb:' + (fertig ? fertig.dataset.geleert : form.dataset.korb);
   const hinweis = document.getElementById('korb-hinweis');
   const korb = document.getElementById('korb');
-  const felder = ['titel', 'modus', 'tage', 'gruppe'].filter(name => form?.elements[name]);
+  const felder = ['titel', 'modus', 'tage', 'gruppe', 'lerngruppe'].filter(name => form?.elements[name]);
   const symbole = {
     hoch: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     runter: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -29,15 +29,40 @@
     }
     if (katalogDaten.kapitel) {
       if (!daten.liste?.length || confirm('Für dieses Kapitel einen neuen Auftrag beginnen und die Auswahl ersetzen?')) {
-        daten = { titel: katalogDaten.kapitel };
+        daten = { titel: katalogDaten.kapitel, lerngruppe: katalogDaten.lerngruppe || '' };
       }
       history.replaceState(null, '', '/classroom?neu=1#katalog');
     }
     if (felder.includes('gruppe') && !('gruppe' in daten)) {
       daten.gruppe = sessionStorage.getItem('classroom-gruppe:' + form.dataset.korb) || '';
     }
+    if (katalogDaten.lerngruppe && !katalogDaten.kapitel && !katalogDaten.kopie) {
+      daten.lerngruppe = katalogDaten.lerngruppe;
+      history.replaceState(null, '', '/classroom?neu=1#katalog');
+    }
     liste = daten.liste || [];
     for (const name of felder) if (name in daten) form.elements[name].value = daten[name];
+    const wahl = form.elements.lerngruppe;
+    if (daten.lerngruppe && !wahl?.value) {
+      const warnung = document.createElement('p');
+      warnung.setAttribute('role', 'alert');
+      warnung.textContent = 'Gespeicherte Lerngruppe nicht mehr verfügbar. Bitte den Zugang neu wählen.';
+      hinweis.after(warnung);
+      const feld = wahl || form.elements.modus;
+      feld.selectedIndex = -1;
+      feld.required = true;
+      feld.addEventListener('change', () => {
+        feld.required = false;
+        warnung.remove();
+      }, { once: true });
+    }
+    function zugang() {
+      if (!wahl) return;
+      form.elements.gruppe.disabled = form.elements.modus.disabled = Boolean(wahl.value);
+      if (wahl.value) form.elements.modus.value = 'code';
+    }
+    wahl?.addEventListener('input', zugang);
+    zugang();
     sessionStorage.setItem(key, JSON.stringify(daten));
   } catch {
     if (hinweis) hinweis.textContent = 'Browserspeicher gesperrt. Bitte vor der Auswahl filtern.';
@@ -159,9 +184,8 @@
     const zuordnung = new Map();
     const gruppen = new Set([...gruppe.options].map(opt => opt.value));
     for (const link of links) {
-      const name = 'classroom-zuordnung:' + byId('auftraege').dataset.owner + ':' + link.dataset.ansicht;
       try {
-        const werte = JSON.parse(localStorage.getItem(name) || '[]');
+        const werte = JSON.parse(link.dataset.gruppen);
         if (!Array.isArray(werte)) continue;
         zuordnung.set(link, werte);
         for (const wert of werte) {
@@ -170,7 +194,7 @@
           byId('gruppenliste').append(new Option(wert, wert));
           gruppen.add(wert);
         }
-      } catch { /* Ohne lokale Zuordnungen fortfahren. */ }
+      } catch { /* Ohne Zuordnungen fortfahren. */ }
     }
     const suche = byId('suche'), laufzeit = byId('laufzeit'), sort = byId('sortierung');
     function update() {

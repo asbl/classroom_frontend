@@ -356,3 +356,16 @@ button:disabled { opacity: .55; cursor: default }
 #auftraege:target .startkarten { display: none }
 .wrap:has(#katalog[data-start=auftraege]):not(:has(:target)) .katalogwechsel a[href='/classroom'] { border-bottom: 3px solid currentColor; font-weight: 650 }
 .wrap:has(#katalog[data-start=auftraege]):not(:has(:target)) .katalogwechsel a[href$='#auftraege'] { border: none; font-weight: 400 }
+
+.mitglied, .mitglied > div:last-child { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center }
+.mitglied { justify-content:space-between; padding:.85rem 0; border-bottom:1px solid #8886; overflow-wrap:anywhere }
+.mitglied .inline, .zuordnung .inline { display:inline-flex; flex-wrap:wrap; gap:.5rem; margin:.25rem 0 }
+.mitglied summary, .zuordnung summary { cursor:pointer }
+.codekarten { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:1rem; margin:1rem 0 }
+.codekarten article { border:1px dashed currentColor; padding:1rem; break-inside:avoid; overflow-wrap:anywhere }
+.codekarten code { display:block; font-size:1.35rem; letter-spacing:.06em }
+.view-form textarea { font:inherit; width:100%; box-sizing:border-box }
+@media print {
+  body:has(.codekarten) :is(header,nav,footer,main > :not(.codekarten):not(:has(.codekarten))) { display:none }
+  .codekarten { color:black; grid-template-columns:1fr 1fr }
+}

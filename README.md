@@ -6,15 +6,15 @@ Kein Zugriff auf fremde Lerndaten oder Unterrichtsbestände erforderlich.
 
 ## Unterricht mit Classroom
 
-Schüler öffnen `/classroom.html` oder scannen den QR-Code und wählen ein Kürzel.
+Schüler öffnen `/classroom.html` oder scannen den QR-Code und wählen bei offenen Aufträgen ein Kürzel.
 Bei erneutem Beitritt mit demselben Code und Kürzel erscheint der bisherige Fortschritt.
-Kürzel sind frei wählbar. Für eine verbindliche Zuordnung steht Moodle zur Verfügung.
+Bei Gruppenaufträgen weist der persönliche Code das Kürzel zu. Moodle bleibt ein eigener Zugangsweg.
 Ungesendete Ergebnisse bleiben bei verfügbarem Sitzungsspeicher im aktuellen Tab.
 Bei Verbindungsproblemen den Tab offen lassen und die Übertragung erneut versuchen.
 
-Angemeldete Lehrkräfte finden auf `/classroom` ihre Aufträge. Eine optionale Gruppe
+Angemeldete Lehrkräfte finden auf `/classroom` ihre Aufträge. Ein optionales Klassenkürzel
 steht als sichtbarer Zusatz im Titel, etwa `[6a] Brüche`. Damit kann die Lehrkraft ihre
-Aufträge filtern. Die Zuordnung führt keine Mitgliederliste und beschränkt keinen Zugang.
+Aufträge filtern. Der Titelzusatz allein beschränkt den Zugang nicht.
 Favoriten gelten je Lehrkraft und Browser. Die Zeitangabe einer Übung erscheint ab
 drei Messwerten und zeigt den Median der letzten Runden je Teilnahme und Position
 aus eigenen Aufträgen. Beim Duplizieren werden Übungen im aktuellen Katalog geprüft.
@@ -30,6 +30,58 @@ In der Auftragsansicht werden Live-Matrix und Fehlerliste alle zehn Sekunden akt
 Die Auswertung zeigt den Stand beim Laden. In der Verwaltung lassen sich Ergebnisse
 exportieren, Aufträge kopieren, Codes erneuern und Aufträge löschen.
 
+## Lerngruppen und persönliche Codes
+
+Core und Frontend gemeinsam aktualisieren. Vor dem ersten Start die Classroom-Datenbank
+sichern. Der neue Core migriert auf Schema 13. Ältere Core-Versionen können diese
+Datenbank nicht öffnen.
+
+1. Unter `/classroom/gruppen` eine eigene Lerngruppe anlegen. Kürzel ohne Klarnamen
+   zeilenweise eintragen oder zunächst die Kursraum-Teilnehmer importieren.
+2. Persönliche Codes einzeln ausgeben. Die Karten sind nur bei der Erstellung zu sehen.
+   Bei Verlust den Code erneuern. Sperren und Erneuern entwerten bisherige Gruppensitzungen.
+3. Material und Kurse zuordnen. Beim Erstellen eines Auftrags die Lerngruppe ausdrücklich
+   wählen oder „Neuer Gruppenauftrag“ in der Gruppe nutzen. Der gemeinsame QR-Code
+   enthält den Auftragscode. Jedes Mitglied gibt zusätzlich seinen persönlichen Code ein.
+4. Die Live-Matrix zeigt auch Mitglieder ohne Beitritt. Die Auftragsfrist löscht nur
+   den jeweiligen Auftrag. Gruppen, Mitglieder und importierte Ergebnisse bleiben bis
+   zur gezielten Löschung erhalten. Das Löschen eines Mitglieds entfernt seine Daten
+   in den Gruppenaufträgen und seine Importe. Das Lösen der Kurszuordnung oder Löschen
+   der Ansicht entfernt die zugehörigen Importe. Vor dem Löschen einer Gruppe alle
+   gebundenen Aufträge löschen oder deren automatische Löschung abwarten.
+
+## H5P-Lernstände aus einer Sicherung übernehmen
+
+Die Administration verwendet eine freigegebene, konsistente SQLite-Sicherung des
+Kursraums und die Umgebung der Classroom-Instanz. Zuerst eine eigene Kursansicht
+mit Verwaltungsrecht mit der Zielgruppe verbinden. Gruppen-, Ansichts- und Mitglieds-IDs
+stehen in der Gruppenansicht. Die Quellgruppe in der Sicherung und die Zuordnung zur
+Lehrkraft vorab prüfen. Dieselbe Quellkennung für alle Sicherungen einer Instanz verwenden.
+
+```sh
+python -m classroom_frontend.h5p_import \
+  --datenbank /pfad/zur/kursraum-kopie.sqlite3 --quelle kursraum-schule \
+  --quellgruppe 7 --lehrkraft beispiel --gruppe 3 --ansicht 12
+```
+
+Der Standard ist ein **Probelauf** auf einer Arbeitsspeicherkopie des Ziels. Die Quelle
+wird immer schreibgeschützt geöffnet. Die Ausgabe zählt neue Teilnehmer, übernommene,
+unveränderte, ältere und unpassende Ergebnisse. Nur nach Prüfung und Sicherung des Ziels
+denselben Aufruf mit `--uebernehmen` ausführen. Fehler rollen den Import zurück.
+
+Neue aktive Teilnehmer erhalten noch keinen persönlichen Classroom-Code. Bei vorhandenen
+Mitgliedern eine JSON-Datei mit Quell-ID und Zielmitglieds-ID übergeben, beispielsweise
+`--zuordnung ids.json` mit `{"42": 17}`. Gleiche Kürzel allein genügen nicht. Widersprüche
+brechen den Import ab. Erstcodes in der Gruppe ausgeben. Gesperrte Personen bleiben gesperrt.
+
+Nur sichtbare, veröffentlichte H5P-Aktivitäten mit übereinstimmender Kurskennung,
+Aktivitäts-ID und Paket-Prüfsumme liefern Ergebnisse. Übernommen werden Lösungsstatus,
+Abschluss, Punkte, Maximalpunkte, Versuche und Zeitstempel. Antworten, Entwürfe,
+Player-Zustände, Zugangscodes und Sitzungen bleiben im Kursraum. Ein erneuter Import
+aktualisiert neuere Stände. Fehlende Einträge werden nicht gelöscht. Gelöschte Mitglieder
+können beim erneuten Import aus einer alten Sicherung wieder angelegt werden.
+Es gibt keine laufende Synchronisation.
+
 ## Lernstatistik
 
 Frontend und Core gemeinsam aktualisieren. Beim Start legt die Migration die Runden- und
@@ -43,9 +95,10 @@ mit Bearer-Token liefert nur Aggregate, keine Namen, Kommentare oder Freitexttit
 ## Material und Kurse im Unterricht
 
 Die Übersicht zeigt eigene Materialansichten und Kurse mit aktuellem Leserecht.
-„Für meine Lerngruppen merken“ speichert Bezeichnungen je Lehrkraft und Ansicht im
-lokalen Browser. Die Gruppenauswahl der Übersicht gilt im aktuellen Tab und wird für
-neue Aufträge vorgeschlagen. Sie vergibt keine Rechte und verknüpft keine Schülerkonten.
+Unter „Lerngruppen“ können Lehrkräfte ihre Materialansichten und Kurse serverseitig
+zuordnen. Der Filter der Übersicht gilt im aktuellen Tab und umfasst auch gleichlautende
+Titelzusätze. Frühere lokale Zuordnungen werden nicht automatisch übernommen.
+Materialcodes, Kursraum-Konten und Freigaben bleiben getrennt.
 
 „Unterrichten“ öffnet eine durchsuchbare Gliederung mit der Auswahl pro Stunde oder Kapitel.
 Markierte Übungen lassen sich direkt als Auftrag vergeben. Die Auswahl berücksichtigt
@@ -60,8 +113,8 @@ verfügbare Classroom-Lernapp. Bei mehreren passenden Einsätzen, H5P oder einer
 Version lässt sich ein Begleitauftrag im Katalog zusammenstellen. Dabei wird der Titel
 des Kapitels übernommen. Für den direkten Wechsel zur externen Kursdurchführung
 `OM_KURSRAUM_URL` auf die HTTPS-Basisadresse des eigenen Kursraums setzen.
-Die Lehrkraft öffnet dort `/course/<Kurskennung>`. Die Kursgliederung in Classroom
-übernimmt weder die H5P-Laufzeit noch die Lernstände aus dem Kursraum.
+Die Lehrkraft öffnet dort `/course/<Kurskennung>`. Die H5P-Aufgaben laufen weiterhin im Kursraum.
+Die Lehrkraft kann importierte Ergebnisse in der zugeordneten Lerngruppe einsehen.
 
 Im Materialeditor sind eine Suche und Sammeländerungen für Treffer verfügbar.
 „Entwurf in diesem Tab sichern“ speichert Filter und Einzelauswahl im Sitzungsspeicher

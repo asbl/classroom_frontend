@@ -73,6 +73,7 @@
     $('uebung').close();
     $('positionen').replaceChildren();
     $('beitritt-form').reset();
+    zugangsart();
     $('code-fehler').textContent = $('pseudonym-fehler').textContent = '';
     aktuell = null;
     $('beitritt').hidden = false;
@@ -119,7 +120,7 @@
     $('vergessen').hidden = false;
     $('auftrag-titel').textContent = data.auftrag.titel;
     $('mein-pseudonym').textContent = data.pseudonym;
-    $('zugang').textContent = data.quelle === 'lti' ? 'Moodle' : 'Freies Üben';
+    $('zugang').textContent = data.quelle === 'lti' ? 'Moodle' : data.quelle === 'gruppe' ? 'Lerngruppe' : 'Freies Üben';
     $('auftrag-ablauf').textContent = data.auftrag.expires.split('-').reverse().join('.');
     const pos = data.auftrag.positionen;
     const fertig = pos.filter((_, i) => stand(i) === 'erledigt').length;
@@ -323,16 +324,22 @@
       var res = await g.fetch('/api/classroom/beitreten', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: code, pseudonym: pseudonym })
+        body: JSON.stringify({ code: code, pseudonym: $('persoenlich').checked ? '' : pseudonym,
+                               teilnehmercode: $('persoenlich').checked ? $('teilnehmercode').value : '' })
       });
       var data = await res.json().catch(function () { return {}; });
       if (!res.ok) {
-        const feld = res.status === 400 ? 'pseudonym' : 'code';
+        if (data.gruppe || res.status === 400) {
+          $('persoenlich').checked = Boolean(data.gruppe);
+          zugangsart();
+        }
+        const feld = data.gruppe || res.status === 400 ? 'pseudonym' : 'code';
         $(feld + '-fehler').textContent = (data.detail || 'Beitritt fehlgeschlagen.').replace('Pseudonym', 'Kürzel');
-        $(feld + '-input').focus();
+        (data.gruppe ? $('teilnehmercode') : $(feld + '-input')).focus();
         status('');
         return;
       }
+      $('teilnehmercode').value = '';
       tokenSpeichern(data.token);
       zeigeAuftrag(data);
     } catch (e) {
@@ -341,7 +348,17 @@
     } finally { start.disabled = false; }
   }
 
+  function zugangsart() {
+    const privat = $('persoenlich').checked;
+    $('kuerzel-label').hidden = $('pseudonym-input').hidden = $('pseudonym-input').disabled = privat;
+    $('teilnehmercode').hidden = $('teilnehmercode').disabled = !privat;
+    $('teilnehmercode').required = privat;
+    if (!privat) $('teilnehmercode').value = '';
+  }
+
   function init() {
+    $('persoenlich').addEventListener('change', zugangsart);
+    zugangsart();
     $('beitritt-form').addEventListener('submit', beitritt);
     $('vergessen').addEventListener('click', function () {
       if (sitzung.offen.length && !g.confirm('Deine Ergebnisse sind noch nicht übertragen. Wirklich verwerfen und den Auftrag verlassen?')) return;
@@ -359,14 +376,17 @@
   }
 
   function einstieg() {
-    const code = new URLSearchParams(location.hash.slice(1)).get('code');
+    const start = new URLSearchParams(location.hash.slice(1));
+    const code = start.get('code');
     if (code) {
       history.replaceState(null, '', location.pathname);
       if (sitzung.offen.length && !g.confirm('Auftrag wechseln und ungesendete Ergebnisse verwerfen?')) return synchronisieren();
       tokenSpeichern('');
       zeigeBeitritt();
       $('code-input').value = code;
-      $('pseudonym-input').focus();
+      $('persoenlich').checked = start.get('gruppe') === '1';
+      zugangsart();
+      ($('persoenlich').checked ? $('teilnehmercode') : $('pseudonym-input')).focus();
     } else if (sitzung.token) synchronisieren();
     else zeigeBeitritt();
   }

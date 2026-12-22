@@ -14,25 +14,6 @@
     };
     window.addEventListener('hashchange', springen);
     requestAnimationFrame(springen);
-    const panel = plan.querySelector('.zuordnung');
-    const key = 'classroom-zuordnung:' + plan.dataset.owner + ':' + plan.dataset.ansicht;
-    try {
-      const gruppen = JSON.parse(localStorage.getItem(key) || '[]');
-      id('zuordnung').value = gruppen.join(', ');
-      panel.hidden = false;
-      id('zuordnen').onclick = () => {
-        const werte = [...new Set(id('zuordnung').value.split(',').map(g => g.trim()).filter(Boolean))];
-        const text = panel.querySelector('[role=status]');
-        if (werte.some(g => g.length > 24 || /[\[\]]/.test(g))) {
-          text.textContent = 'Bitte je Gruppe maximal 24 Zeichen ohne eckige Klammern verwenden.';
-          return;
-        }
-        try {
-          localStorage.setItem(key, JSON.stringify(werte));
-          text.textContent = 'Auf der Übersicht gespeichert.';
-        } catch { text.textContent = 'Browserspeicher nicht verfügbar.'; }
-      };
-    } catch { panel.hidden = true; }
   }
   const suche = document.querySelector('[data-suche]');
   if (suche) {
@@ -76,6 +57,18 @@
     };
   }
   for (const form of document.querySelectorAll('.stundenwahl')) {
+    const wahl = form.elements.lerngruppe;
+    const link = form.closest('.einheit').querySelector('.begleiten');
+    if (wahl && link) {
+      const ziel = new URL(link.href);
+      function aktualisiereLink() {
+        if (wahl.value) ziel.searchParams.set('lerngruppe', wahl.value);
+        else ziel.searchParams.delete('lerngruppe');
+        link.href = ziel.href;
+      }
+      wahl.addEventListener('change', aktualisiereLink);
+      aktualisiereLink();
+    }
     const submit = form.querySelector('[data-limit]');
     if (!submit) continue;
     const boxes = root => [...root.querySelectorAll('[name=pos]')];
@@ -90,7 +83,9 @@
       submit.disabled = !n || n > Number(submit.dataset.limit);
       submit.textContent = n > Number(submit.dataset.limit) ? 'Maximal ' + submit.dataset.limit + ' Übungen wählen' :
         n ? 'Auftrag mit ' + n + (n === 1 ? ' Übung' : ' Übungen') + ' erstellen' : 'Bitte Übungen auswählen';
-      const laenge = gruppe.value.trim().length;
+      gruppe.disabled = form.elements.modus.disabled = Boolean(wahl?.value);
+      if (wahl?.value) form.elements.modus.value = 'code';
+      const laenge = wahl?.value ? wahl.selectedOptions[0].text.length : gruppe.value.trim().length;
       titel.setCustomValidity(titel.value.length + (laenge ? laenge + 3 : 0) > max ? 'Bitte den Titel kürzen.' : '');
       for (const button of form.querySelectorAll('.auswahl-wechsel')) {
         const alle = boxes(button.closest('fieldset')).every(b => b.checked);
