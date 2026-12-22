@@ -104,6 +104,7 @@ def test_persoenliche_foerderung(classroom, monkeypatch):
         assert "Teilen &amp; Malnehmen" not in page.text and "Vertiefung Division" in page.text
         profil = BASIS + "?ansicht=verlauf&mitglied=1"
         assert "Erhebung vom 01.01.2025" in client.get(profil).text
+        assert "Nachtest ab " in client.get(profil).text
         assert "Erhebung vom 02.01.2025" not in client.get(profil).text
         assert "Aktive Förderaufträge" not in client.get(BASIS + "?ansicht=verlauf&mitglied=2").text
         assert client.post(profil, data={"loeschen": "1", "bestaetigt": "ja"}).is_success
@@ -204,3 +205,48 @@ def test_foerdergruppen(classroom, monkeypatch):
         person = client.get(BASIS + "?ansicht=verlauf&mitglied=2").text
         assert "Erhebung vom 01.01.2025 · 0 / 2 erledigt" in person
         assert "Erhebung vom 01.02.2025" not in person
+
+        # Vergabe am 03.02. (Schulzeit). Nachgetragene Tests und Runden am
+        # jeweiligen Stichtag dürfen die zeitliche Reihenfolge nicht verfälschen.
+        db.execute("UPDATE classroom_auftraege SET created='2025-02-02T23:30:00+00:00' WHERE id=1")
+        pid, = db.execute("SELECT id FROM classroom_pseudonyme WHERE auftrag_id=1 AND pseudonym='Igel'").fetchone()
+        for pos, zeit, n in [(0, "04T10:00", 1), (0, "04T11:00", 2), (1, "02T23:29", 1),
+                             (1, "04T12:00", 0), (1, "04T23:00", 1), (1, "06T12:00", 2)]:
+            db.execute("INSERT INTO classroom_runden(pseudonym_id,pos,erstellt,daten) VALUES(?,?,?,?)",
+                       (pid, pos, f"2025-02-{zeit}:00+00:00", json.dumps({"bearbeitet": n})))
+        for tag, wert in [(3, 0), (7, 4), (5, 3)]:
+            assert client.post(BASIS, data={"datum": f"2025-02-{tag:02}", **_werte(1, 4, 3, wert, 5, 6)}).is_success
+        seite = client.get(BASIS).text
+        assert "Nachtests · 1 von 2" in seite and "Nachtest vom 05.02.2025" in seite
+        assert 'data-label="Vor Nachtest geübt">1 von 2' in seite
+        assert 'data-label="Nachtest">3/4' in seite and "<strong>+2</strong>" in seite
+        assert 'mitglied=2">Nachtest erfassen' in seite and "Keine Runde erfasst" in seite
+        assert "Nachtest vom" not in client.get(BASIS + "?ansicht=verlauf&mitglied=2").text
+        db.execute("DELETE FROM classroom_lernstand5 WHERE datum='2025-02-05'")
+        assert "Nachtest vom 07.02.2025" in client.get(BASIS).text
+        db.execute("DELETE FROM classroom_lernstand5 WHERE datum='2025-02-01' AND mitglied=1")
+        seite = client.get(BASIS).text
+        assert "Erhebung gelöscht" in seite and "Nachtests · 0 von 2" in seite
+
+
+def test_mehrere_bereiche(classroom, monkeypatch):
+    root = classroom / "web"
+    _katalog(root)
+    monkeypatch.setenv("OM_WEBROOT", str(root))
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        client.post("/classroom/gruppen", data={"name": "5a"})
+        client.post(GRUPPE, data={"aktion": "hinzufuegen", "kuerzel": "Igel"})
+        client.post(BASIS, data={"datum": "2025-01-01", **_werte(1, 4, 3, 1, 5, 9)})
+        key = re.search(r'name="pos" value="([a-f0-9]+)"', client.get(URL).text)[1]
+        assert client.post(URL, data={"pos": key}).is_success
+        db = client.app.state.db
+        pos = json.loads(db.execute("SELECT positionen FROM classroom_auftraege").fetchone()[0])
+        pos.extend([{"set": "app|e6_sachaufgaben.html|wichtig|3"}, {"set": "unbekannt"}])
+        db.execute("UPDATE classroom_auftraege SET positionen=?,created='2025-01-01T10:00:00+00:00'",
+                   (json.dumps(pos),))
+        client.post(BASIS, data={"datum": "2025-01-02", **_werte(1, 3, 3, 1, 3, 10)})
+        vergleich = client.get(BASIS).text.split("Aktive Förderaufträge")[1]
+        assert "Division" in vergleich and "Operationsverständnis" in vergleich
+        assert "Subtraktion" not in vergleich and "ohne eindeutige Zuordnung" in vergleich
+        assert "<strong>±0</strong>" in vergleich and "<strong>-2</strong>" in vergleich

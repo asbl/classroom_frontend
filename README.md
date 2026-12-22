@@ -414,6 +414,19 @@ Nachtest verändert den Bezug eines früheren Auftrags nicht. Wird der zugehöri
 Test gelöscht, steht dort „Erhebung gelöscht“. Bei der Vergabe werden weder
 Testpunkte noch Einstufungen in den Auftrag kopiert.
 
+Der Vergleich zeigt Punkte, Einstufung und Punktdifferenz für die eindeutig
+über die ausgewählten Lernapps zugeordneten Bereiche. Als Nachtest gilt der
+erste Test derselben Version nach Ausgangstest und Vergabetag (Schulzeit).
+Entscheidend ist das Testdatum. Nachträge und Löschungen können die Auswahl
+ändern. Ab dem ersten möglichen Testtag führt **Nachtest erfassen** zur
+Eingabe für das Kürzel.
+
+**Vor Nachtest geübt** zählt jede Übung mit mindestens einer gespeicherten
+Runde mit bearbeiteten Aufgaben ab Vergabe bis zum Vortag des Nachtests einmal.
+Ohne Nachtest zählt der bisherige Zeitraum. Für den Testtag fehlt die Uhrzeit
+des Tests. Manuell abgehakte Übungen zählen zum aktuellen Erledigungsstand,
+belegen aber keine frühere Bearbeitung.
+
 Die Zuordnung beginnt mit Migration 17. Frühere Aufträge und reguläre
 Portalaufträge stehen unter **Weitere aktive Portalaufträge**, auch wenn
 sie gleich heißen. Abgelaufene Aufträge zählen nicht mit. Der Abschluss

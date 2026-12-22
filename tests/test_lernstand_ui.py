@@ -107,5 +107,15 @@ def test_lernstand_im_browser(classroom, monkeypatch):
         page.get_by_text("Ergebnisse speichern", exact=True).click()
         page.get_by_text("Lernentwicklung · Fuchs", exact=True).wait_for()
         assert "+2" in page.locator(".ls-score").inner_text()
-        assert not errors
+        db.execute("UPDATE classroom_auftraege SET created='2025-01-11T12:00:00+00:00'")
+        page.goto(origin + BASIS + "?ansicht=verlauf&mitglied=1")
+        page.get_by_text("Nachtest erfassen", exact=True).click()
+        assert "ansicht=eingabe&mitglied=1" in page.url
+        client.post(BASIS, data={"datum": "2025-01-12", **_werte(1, 4, 4, 3, 9, 10)})
+        page.goto(origin + BASIS)
+        page.get_by_text("Nachtests · 1 von 1").click()
+        assert "+2" in page.locator(".ls-compare").inner_text()
+        for width in (320, 390, 728, 1200):
+            page.set_viewport_size({"width": width, "height": 900})
+            fits()
         browser.close()

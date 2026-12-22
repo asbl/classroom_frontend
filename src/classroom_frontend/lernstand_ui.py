@@ -1,6 +1,6 @@
 """Gemeinsame Navigation, Klassenüberblick und Einzelverlauf für Lernstand 5."""
 
-from datetime import date
+from datetime import date, timedelta
 from html import escape
 
 from fastapi.responses import HTMLResponse
@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse
 from classroom_core.classroom_basis import asset_version
 from classroom_core.lernstand5 import BEREICHE, stufen
 from .classroom_konten import _cr_page
+from .foerdervergleich import foerderstand
 from .cockpit import aufgaben, fortschritt
 
 BEDARF = {"Lücken", "1a", "1b", "1"}
@@ -61,43 +62,65 @@ def _balken(basis, index, anzahl, n, gesamt):
             f'<strong>{anzahl} von {n}</strong><span aria-hidden="true">›</span></a>')
 
 
-def _foerderstand(db, gid, mid=None):
-    """Aktive Förderaufträge mit tatsächlicher Zielgruppe, auch vor der ersten Bearbeitung."""
-    rows = db.execute("""SELECT a.id,a.titel,m.id,m.kuerzel,e.datum,
-        json_array_length(a.positionen),COUNT(f.pos)
-        FROM classroom_gruppenauftraege g
-        JOIN classroom_auftraege a ON a.id=g.auftrag
-        JOIN classroom_ausgaben x ON x.auftrag=g.auftrag
-        JOIN classroom_lernstand5_auftraege l ON l.auftrag=a.id
-        JOIN classroom_mitglieder m ON m.id=l.mitglied AND m.gruppe=g.gruppe
-        LEFT JOIN classroom_lernstand5 e ON e.id=l.erhebung AND e.mitglied=m.id
-        LEFT JOIN classroom_pseudonyme p ON p.auftrag_id=a.id AND p.pseudonym=m.kuerzel AND p.quelle='gruppe'
-        LEFT JOIN classroom_fortschritt f ON f.pseudonym_id=p.id AND f.status='erledigt'
-            AND f.pos>=0 AND f.pos<json_array_length(a.positionen)
-        WHERE g.gruppe=? AND x.portal=1 AND a.expires>=? AND (? IS NULL OR m.id=?)
-        GROUP BY a.id,m.id ORDER BY a.id DESC,m.kuerzel""", (gid, date.today().isoformat(), mid, mid))
-    result = {}
-    for aid, titel, person, alias, datum, anzahl, fertig in rows:
-        result.setdefault(aid, (titel, []))[1].append((person, alias, datum, anzahl, fertig))
-    return result
+def _vergleich(gid, v):
+    if not v.basis:
+        return ""
+    if not v.uebungen:
+        return '<p>Keine eindeutige Bereichszuordnung möglich.</p>'
+    nach = v.nachtest
+    fruehestens = max(v.vergabe, v.basis.datum) + timedelta(days=1)
+    if nach:
+        info = f'Nachtest vom {nach.datum:%d.%m.%Y}'
+    elif date.today() < fruehestens:
+        info = f'Nachtest ab {fruehestens:%d.%m.%Y}'
+    else:
+        info = (f'<a href="/classroom/gruppen/{gid}/erhebungen?ansicht=eingabe&amp;mitglied={v.person}">'
+                'Nachtest erfassen</a>')
+    umfang = "Vor Nachtest geübt" if nach else "Bisher geübt"
+    teile = [f'<small>Vergabe am {v.vergabe:%d.%m.%Y} · {info}</small>',
+             f'<table class="ls-adapt ls-compare"><thead><tr><th>Bereich</th><th>Ausgangstest</th>'
+             f'<th>{umfang}</th><th>Nachtest</th><th>Änderung</th></tr></thead><tbody>']
+    for i, aktiv in sorted(v.uebungen.items()):
+        name, maximum = BEREICHE[i]
+        vorher = v.basis.punkte[i]
+        stand = f"{sum(aktiv)} von {len(aktiv)}" if any(aktiv) else "Keine Runde erfasst"
+        wert = delta = "–"
+        if nach:
+            punkte = nach.punkte[i]
+            wert = f'{punkte}/{maximum} {_marke(stufen(nach.punkte)[i])}'
+            delta = f"{punkte-vorher:+d}" if punkte != vorher else "±0"
+        teile.append(f'<tr><th scope="row">{name}</th><td data-label="Ausgangstest">'
+                     f'{vorher}/{maximum} {_marke(stufen(v.basis.punkte)[i])}</td>'
+                     f'<td data-label="{umfang}">{stand}</td><td data-label="Nachtest">{wert}</td>'
+                     f'<td data-label="Änderung"><strong>{delta}</strong></td></tr>')
+    teile.append('</tbody></table>')
+    if sum(map(len, v.uebungen.values())) < v.gesamt:
+        teile.append('<small>Übungen ohne eindeutige Zuordnung fehlen im Vergleich.</small>')
+    return "".join(teile)
 
 
 def _foerderliste(gid, jobs, einzeln=False):
     if not jobs:
         return ""
-    teile = ['<section class="ls-card"><h2>Aktive Förderaufträge</h2>']
+    teile = ['<section class="ls-card"><h2>Aktive Förderaufträge</h2>',
+             '<p class="ls-legend">Erledigt zeigt den aktuellen Stand. Als geübt zählen Übungen mit '
+             'gespeicherter Bearbeitung ab Vergabe bis zum Vortag des Nachtests. '
+             'Der erste Test nach dem Vergabetag dient als Nachtest.</p>']
     for aid, (titel, personen) in jobs.items():
         link = f'<a href="/classroom/auftraege/{aid}">{escape(titel)} · Nr. {aid}</a>'
         if not einzeln:
-            fertig = sum(gesamt == erledigt for _, _, _, gesamt, erledigt in personen)
+            fertig = sum(v.gesamt == v.erledigt for v in personen)
+            tests = sum(v.nachtest is not None for v in personen)
             teile.append(f'<details><summary>{escape(titel)} · Nr. {aid} · '
-                         f'Alle Übungen erledigt · {fertig} von {len(personen)}</summary>')
-        for person, alias, datum, gesamt, erledigt in personen:
-            test = f'Erhebung vom {date.fromisoformat(datum):%d.%m.%Y}' if datum else "Erhebung gelöscht"
+                         f'Alle Übungen erledigt · {fertig} von {len(personen)} · '
+                         f'Nachtests · {tests} von {len(personen)}</summary>')
+        for v in personen:
+            test = f'Erhebung vom {v.basis.datum:%d.%m.%Y}' if v.basis else "Erhebung gelöscht"
             name = (link if einzeln else
-                    f'<a href="/classroom/gruppen/{gid}/erhebungen?ansicht=verlauf&amp;mitglied={person}">'
-                    f'{escape(alias)}</a>')
-            teile.append(f'<p>{name} · {test} · {erledigt} / {gesamt} erledigt</p>')
+                    f'<a href="/classroom/gruppen/{gid}/erhebungen?ansicht=verlauf&amp;mitglied={v.person}">'
+                    f'{escape(v.alias)}</a>')
+            teile.append(f'<p>{name} · {test} · {v.erledigt} / {v.gesamt} erledigt</p>')
+            teile.append(_vergleich(gid, v))
         if not einzeln:
             teile.append(f'<p>{link}</p></details>')
     teile.append('</section>')
@@ -121,7 +144,7 @@ def ueberblick(db, gid):
                       f'{escape(alias)} ›</a></th>' + "".join(zellen)
                       + f'<td><a href="{basis}/{ident}/foerderung">Förderung planen</a></td></tr>')
     n = len(matrix)
-    foerderung = _foerderstand(db, gid)
+    foerderung = foerderstand(db, gid)
     jobs = db.execute("""SELECT a.id,a.titel FROM classroom_gruppenauftraege g
         JOIN classroom_auftraege a ON a.id=g.auftrag JOIN classroom_ausgaben x ON x.auftrag=a.id
         WHERE g.gruppe=? AND x.portal=1 AND a.expires>=? ORDER BY a.id DESC""",
@@ -209,7 +232,7 @@ def einzel(db, gid, personen, mid):
                         f' Ergebnis vom {date.fromisoformat(tag):%d.%m.%Y} löschen</label> '
                         f'<button name="loeschen" value="{eid}">Endgültig löschen</button></form></details>')
         body.append('</details>')
-    foerderung = _foerderstand(db, gid, mid)
+    foerderung = foerderstand(db, gid, mid)
     body.append(_foerderliste(gid, foerderung, einzeln=True))
     jobs = [a for a in aufgaben(db, gid, mid)[mid] if a["portal"] and a["ende"] >= date.today().isoformat()
             and a["id"] not in foerderung]
