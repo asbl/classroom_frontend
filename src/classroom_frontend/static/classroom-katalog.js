@@ -22,9 +22,14 @@
   let liste = [];
   try {
     if (fertig) return sessionStorage.removeItem(key);
-    let daten = JSON.parse(sessionStorage.getItem(key) || '{}');
+    let daten = {};
+    try { daten = JSON.parse(sessionStorage.getItem(key) || '{}') || {}; }
+    catch { /* Auch ohne Browserspeicher die serverseitige Gruppenauswahl verwenden. */ }
     if (katalogDaten.kopie) {
-      if (!daten.liste?.length || confirm('Aktuelle Auswahl durch die Kopie ersetzen?')) daten = katalogDaten.kopie;
+      if (!daten.liste?.length || confirm('Aktuelle Auswahl durch die Kopie ersetzen?')) {
+        daten = katalogDaten.kopie;
+        daten.ausgabe = katalogDaten.vorlage;
+      }
       history.replaceState(null, '', '/classroom?neu=1#auswahl');
     }
     if (katalogDaten.kapitel) {
@@ -34,7 +39,8 @@
       history.replaceState(null, '', '/classroom?neu=1#katalog');
     }
     if (felder.includes('gruppe') && !('gruppe' in daten)) {
-      daten.gruppe = sessionStorage.getItem('classroom-gruppe:' + form.dataset.korb) || '';
+      try { daten.gruppe = sessionStorage.getItem('classroom-gruppe:' + form.dataset.korb) || ''; }
+      catch { daten.gruppe = ''; }
     }
     if (katalogDaten.lerngruppe && !katalogDaten.kapitel && !katalogDaten.kopie) {
       daten.lerngruppe = katalogDaten.lerngruppe;
@@ -60,10 +66,31 @@
       if (!wahl) return;
       form.elements.gruppe.disabled = form.elements.modus.disabled = Boolean(wahl.value);
       if (wahl.value) form.elements.modus.value = 'code';
+      for (const block of form.querySelectorAll('[data-gruppe-id]')) {
+        block.disabled = block.hidden = block.dataset.gruppeId !== wahl.value;
+      }
     }
     wahl?.addEventListener('input', zugang);
     zugang();
-    sessionStorage.setItem(key, JSON.stringify(daten));
+    const block = form.querySelector('fieldset[data-gruppe-id]:not(:disabled)');
+    if (block && daten.ausgabe) {
+      const a = daten.ausgabe;
+      block.querySelector('[name=niveau]').value = a.niveau || '';
+      block.querySelector('[name=portal]').checked = !!a.portal;
+      block.querySelector('[name=aufgabe]').value = a.aufgabe || '';
+      block.querySelector('[name=faellig]').value = a.faellig || '';
+      const boxes = [...block.querySelectorAll('[name=ziel]')];
+      boxes.forEach(box => box.checked = a.ziel.includes(box.value));
+      if (a.ziel.length || a.teilgruppe) block.querySelector('details').open = true;
+      if (a.teilgruppe && !boxes.some(box => box.checked)) {
+        wahl.setCustomValidity('Die bisherige Teilgruppe fehlt. Bitte eine neue Auswahl treffen.');
+        form.addEventListener('change', ev => {
+          if (['lerngruppe', 'ziel'].includes(ev.target.name)) wahl.setCustomValidity('');
+        });
+      }
+    }
+    try { sessionStorage.setItem(key, JSON.stringify(daten)); }
+    catch { /* Der Korb bleibt im Arbeitsspeicher. */ }
   } catch {
     if (hinweis) hinweis.textContent = 'Browserspeicher gesperrt. Bitte vor der Auswahl filtern.';
     return;
@@ -73,6 +100,13 @@
   function speichern() {
     const daten = { liste };
     for (const name of felder) daten[name] = form.elements[name].value;
+    const block = form.querySelector('fieldset[data-gruppe-id]:not(:disabled)');
+    if (block) {
+      const ziel = [...block.querySelectorAll('[name=ziel]:checked')].map(box => box.value);
+      daten.ausgabe = { ziel, niveau: block.querySelector('[name=niveau]').value, teilgruppe: !!ziel.length || !form.elements.lerngruppe.validity.valid,
+        portal: block.querySelector('[name=portal]').checked, aufgabe: block.querySelector('[name=aufgabe]').value,
+        faellig: block.querySelector('[name=faellig]').value };
+    }
     try { sessionStorage.setItem(key, JSON.stringify(daten)); }
     catch { hinweis.textContent = 'Speichern fehlgeschlagen. Jetzt nicht filtern.'; }
   }
@@ -235,8 +269,10 @@
 
   function katalog(daten) {
     const name = 'classroom-favoriten:' + form.dataset.korb;
-    const fav = new Set();
-    try { for (const wert of JSON.parse(localStorage.getItem(name) || '[]')) fav.add(wert); }
+    const server = Array.isArray(daten.favoriten);
+    const fav = new Set(daten.favoriten || []);
+    if (server) byId('favoriten-hinweis').textContent = 'Favoriten sind auf allen Geräten verfügbar.';
+    try { if (!server) for (const wert of JSON.parse(localStorage.getItem(name) || '[]')) fav.add(wert); }
     catch { byId('favoriten-hinweis').textContent = 'Favoriten nur auf dieser Seite verfügbar.'; }
     const filter = byId('sammlung');
     const dialog = byId('vorschau');
@@ -291,9 +327,20 @@
         button.textContent = fav.has(wert) ? '★ Favorit' : '☆ Merken';
         button.setAttribute('aria-pressed', fav.has(wert));
       }
-      button.onclick = () => {
+      button.onclick = async () => {
+        if (server) {
+          button.disabled = true;
+          try {
+            const res = await fetch('/classroom/favorit', {method:'POST',
+              body:new URLSearchParams({wert, aktiv: fav.has(wert) ? '0' : '1'})});
+            if (!res.ok || res.redirected) throw Error();
+          } catch {
+            byId('favoriten-hinweis').textContent = 'Speichern fehlgeschlagen. Bitte Anmeldung prüfen.';
+            return;
+          } finally { button.disabled = false; }
+        }
         if (fav.has(wert)) fav.delete(wert); else fav.add(wert);
-        try { localStorage.setItem(name, JSON.stringify([...fav])); }
+        try { if (!server) localStorage.setItem(name, JSON.stringify([...fav])); }
         catch { byId('favoriten-hinweis').textContent = 'Favoriten nur auf dieser Seite verfügbar.'; }
         markieren();
         filtern();

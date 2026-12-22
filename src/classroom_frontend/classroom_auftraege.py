@@ -4,6 +4,8 @@ import html
 import json
 import re
 import time
+from datetime import date
+from classroom_core.gruppen import ZUGEWIESEN
 from collections import Counter
 from classroom_core.stats import haeufigste_fehler
 from fastapi import Request
@@ -75,6 +77,28 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
             titel = f"[{gruppe}] {titel}"
             if len(titel) > MAX_TITEL:
                 raise ClassroomError(400, "Bitte den Titel oder die Gruppe kürzen.")
+        expires = expires_aus_tagen(str(form.get("tage") or ""))
+        ziel = [str(x) for x in form.getlist("ziel")]
+        faellig = str(form.get("faellig") or "")
+        text = str(form.get("aufgabe") or "").strip()
+        portal = form.get("portal") == "ja"
+        if faellig:
+            try:
+                faellig = date.fromisoformat(faellig).isoformat()
+            except ValueError:
+                raise ClassroomError(400, "Ungültiges Datum.")
+            if not date.today().isoformat() <= faellig <= expires:
+                raise ClassroomError(400, "Die Frist muss zwischen heute und dem Löschdatum liegen.")
+        if not gruppe_id and (ziel or faellig or text or portal):
+            raise ClassroomError(400, "Bitte eine Lerngruppe wählen.")
+        if text and (not portal or len(text) > 2000):
+            raise ClassroomError(400, "Für eine Textabgabe die Schülerstartseite aktivieren und maximal 2000 Zeichen verwenden.")
+        if any(not re.fullmatch(r"[1-9][0-9]{0,17}", mid) for mid in ziel):
+            raise ClassroomError(400, "Teilgruppe prüfen.")
+        niveau = str(form.get("niveau") or "")
+        if niveau and (not gruppe_id or niveau not in {"Basis", "Standard", "Erweiterung"}):
+            raise ClassroomError(400, "Niveau prüfen.")
+        ausgabe = dict(niveau=niveau, ziel=list(map(int, ziel)) or None, portal=portal, aufgabe=text, faellig=faellig)
         reader = classroom_reader(settings)
         auswahl = None
         if "planung" in form:
@@ -88,7 +112,7 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
                 pos["titel"] = entry["title"]
                 pos["planung"] = int(form["planung"])
         auftrag, code = create_auftrag(db, settings, lehrer_id=request.state.lehrer_id, titel=titel, modus=modus,
-                                       positionen=positionen, gruppe_id=gruppe_id, expires=expires_aus_tagen(str(form.get("tage") or "")))
+                                       positionen=positionen, gruppe_id=gruppe_id, expires=expires, ausgabe=ausgabe)
     except ClassroomError as e:
         body = f"<h1>Fehler</h1><p class='fehler'>{html.escape(e.code)}</p>" \
                "<p><a href='/classroom?neu=1'>Zurück</a></p>"
@@ -160,7 +184,7 @@ def _matrix_daten(db: sqlite3.Connection, auftrag: dict, nrps: frozenset | None 
             "nicht_begonnen": False,
         })
     roster = db.execute("""SELECT m.kuerzel FROM classroom_gruppenauftraege g
-        JOIN classroom_mitglieder m ON m.gruppe=g.gruppe WHERE g.auftrag=?""", (auftrag["id"],)).fetchall()
+        JOIN classroom_mitglieder m ON m.gruppe=g.gruppe WHERE g.auftrag=? AND """ + ZUGEWIESEN, (auftrag["id"],)).fetchall()
     quelle = "gruppe" if roster else "lti"
     if roster:
         nrps = {r[0] for r in roster}
@@ -249,8 +273,19 @@ def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
         JOIN classroom_gruppenauftraege a ON a.gruppe=g.id WHERE a.auftrag=? AND g.lehrer_id=?""",
         (auftrag_id, request.state.lehrer_id)).fetchone()
     if bindung:
+        ausgabe = db.execute("SELECT portal,faellig,niveau,teilgruppe FROM classroom_ausgaben WHERE auftrag=?",
+                              (auftrag_id,)).fetchone()
         modus = (f'<a href="/classroom/gruppen/{bindung[0]}">{html.escape(bindung[1])}</a>'
                  ' · Auftragscode und persönlicher Code')
+        if ausgabe:
+            portal, faellig, niveau, teilgruppe = ausgabe
+            modus += " · Teilgruppe" if teilgruppe else " · gesamte Gruppe"
+            if niveau:
+                modus += " · " + html.escape(niveau)
+            if portal:
+                modus += f' · <a href="/classroom/gruppen/{bindung[0]}#abgaben">Schülerstart &amp; Abgaben</a>'
+            if faellig:
+                modus += " · fällig " + html.escape(faellig)
     ablauf = ".".join(reversed(auftrag['expires'].split("-")))
     body = f"""
       <a href='/classroom#auftraege'>← Meine Aufträge</a>

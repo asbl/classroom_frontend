@@ -11,7 +11,9 @@ Datenminimierung (Kernanforderung):
 - keine Namen, E-Mails oder Moodle-`sub` — nur Pseudonyme (Code-Modus: selbst gewählt,
   UI weist ausdrücklich darauf hin; LTI: HMAC mit Schuljahres-Salz wie codes.lti_pseudonym);
 - Fortschritt wird als Aggregat je (Pseudonym, Position) gespeichert — Status plus
-  Zähler, nie Rohantworten oder Aufgabentexte;
+  Zähler, keine Rohantworten aus den Übungen.
+- explizit angeforderte Textabgaben und Rückmeldungen gehören zum Gruppenauftrag
+  und werden zusammen mit ihm oder dem Mitglied gelöscht.
 - jeder Auftrag hat eine Löschfrist (`expires`, Default 30 Tage, max. Schuljahresende);
   cleanup_expired löscht ihn samt Pseudonymen und Fortschritt, die Lehrkraft kann jederzeit
   manuell löschen.

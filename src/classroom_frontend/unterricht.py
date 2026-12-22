@@ -36,12 +36,14 @@ def zugang(view):
 def startkarten(db, owner):
     from .lerngruppen import zuordnungen
     verbunden = zuordnungen(db, owner)
+    zuletzt = dict(db.execute("""SELECT z.ansicht,z.besucht FROM classroom_zuletzt z
+        JOIN classroom_views v ON v.id=z.ansicht WHERE v.lehrer_id=?""", (owner,)))
     teile = ['<div class="startkarten">']
     for kind, title, path in [("material", "Material", "ansichten"), ("course", "Kurse", "kurse")]:
         views = [v for v in list_views(db, owner_id=owner, kind=kind)
                  if permitted(db, owner, kind, v.scope, "read")]
         teile.append(f'<section><h2><a href="/classroom/{path}">{title} →</a></h2>')
-        for view in sorted(views, key=lambda v: v.updated, reverse=True):
+        for view in sorted(views, key=lambda v: (zuletzt.get(v.id, 0), v.updated), reverse=True):
             namen = [name for _, name in verbunden.get(view.id, [])]
             teile.append(f'<a class="startlink" data-gruppen="{escape(json.dumps(namen))}" data-ansicht="{view.id}" href="/classroom/{path}/{view.id}">'
                          f'<strong>{escape(view.name)}</strong><small>{zugang(view)}</small></a>')

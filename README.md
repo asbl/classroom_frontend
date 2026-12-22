@@ -15,7 +15,10 @@ Bei Verbindungsproblemen den Tab offen lassen und die Übertragung erneut versuc
 Angemeldete Lehrkräfte finden auf `/classroom` ihre Aufträge. Ein optionales Klassenkürzel
 steht als sichtbarer Zusatz im Titel, etwa `[6a] Brüche`. Damit kann die Lehrkraft ihre
 Aufträge filtern. Der Titelzusatz allein beschränkt den Zugang nicht.
-Favoriten gelten je Lehrkraft und Browser. Die Zeitangabe einer Übung erscheint ab
+Favoriten werden je Lehrkraft serverseitig gespeichert. Ältere Browserfavoriten bleiben
+lokal und werden nicht automatisch übernommen. Bei Material und Kursen erscheinen zuletzt
+geöffnete Ansichten zuerst. Die Suche auf der Übersicht findet Übungen, eigene Ansichten,
+Gruppennamen, Stunden und Aufträge. Die Zeitangabe einer Übung erscheint ab
 drei Messwerten und zeigt den Median der letzten Runden je Teilnahme und Position
 aus eigenen Aufträgen. Beim Duplizieren werden Übungen im aktuellen Katalog geprüft.
 Die Kopie erhält beim Anlegen einen eigenen Code und startet ohne bisherige Teilnahmen.
@@ -33,7 +36,7 @@ exportieren, Aufträge kopieren, Codes erneuern und Aufträge löschen.
 ## Lerngruppen und persönliche Codes
 
 Core und Frontend gemeinsam aktualisieren. Vor dem ersten Start die Classroom-Datenbank
-sichern. Der neue Core migriert auf Schema 13. Ältere Core-Versionen können diese
+sichern. Der neue Core migriert auf Schema 14. Ältere Core-Versionen können diese
 Datenbank nicht öffnen.
 
 1. Unter `/classroom/gruppen` eine eigene Lerngruppe anlegen. Kürzel ohne Klarnamen
@@ -49,6 +52,61 @@ Datenbank nicht öffnen.
    in den Gruppenaufträgen und seine Importe. Das Lösen der Kurszuordnung oder Löschen
    der Ansicht entfernt die zugehörigen Importe. Vor dem Löschen einer Gruppe alle
    gebundenen Aufträge löschen oder deren automatische Löschung abwarten.
+
+## Unterricht planen und wiederverwenden
+
+Unter „Lerngruppen“ die Klasse öffnen. Das Cockpit zeigt offene Zuweisungen,
+Abgaben, zuletzt vergebene Aufträge und geplante Stunden. Ein Klick auf das Kürzel
+öffnet den individuellen Stand mit den Übungsrunden der letzten sechs Wochen und häufigen Fehlern. Die Vorschau zeigt dieselbe Auswahl wie der persönliche
+Schülerbereich und bietet keine Abgabe oder Übungsstarts im Namen des Mitglieds.
+H5P-Zahlen zählen nur passende importierte Ergebnisse. Ein fehlender Stand sagt nichts
+darüber aus, ob eine Aufgabe bearbeitet wurde. Der Übungsstatus ist selbst änderbar.
+
+1. Materialansichten und Kurse einzeln oder gesammelt zuordnen. Öffentliche Ansichten
+   erscheinen auf der Schülerstartseite. Geschützte Inhalte behalten ihre eigenen Zugänge.
+2. Im Katalog oder direkt aus einer passenden Unterrichtseinheit eine Gruppe auswählen.
+   Für unterschiedliche Schwierigkeitsgrade jeweils passende Übungen auswählen und einen
+   eigenen Auftrag anlegen. Unter „Teilgruppe auswählen“ die gewünschten Kürzel markieren.
+   Ohne Auswahl gilt der Auftrag auch für künftig hinzukommende Mitglieder.
+   Basis, Standard und Erweiterung sind private Kennzeichnungen für die Lehrkraft.
+   Sie verändern die Übungen nicht. Die Frist kennzeichnet verspätete Arbeit.
+   Erst das automatische Löschdatum beendet den Zugang.
+3. „Stunde planen“ öffnet bis zu acht Phasen mit Titel, Dauer und wahlweise Material,
+   Kurs, Auftrag oder Link zu Live-Spielen. Die Spielrunde startet die Lehrkraft separat.
+   Nur die Lehrkraft sieht die Notizen. Titel sind für die Gruppe bzw. Vertretung bestimmt.
+   Nach der Freigabe erscheint der Ablauf am ausgewählten Unterrichtstag.
+   Bearbeiten speichert die Stunde wieder als Entwurf. Die Freigabe einer Stunde allein
+   gibt keine privaten Ansichten oder Aufträge frei.
+4. Über das Browsermenü den Stunden- oder Wochenplan drucken. Der Wochenplan enthält
+   auch Entwürfe und ist für die Lehrkraft bestimmt. Der optionale Vertretungslink ist
+   24 Stunden gültig. Wer ihn besitzt, sieht Zeiten, Phasentitel und öffentliche Links.
+   Er lässt sich sofort sperren. Keine vertraulichen Angaben in die Titel schreiben.
+5. Einzelne Stunden für einen anderen Tag oder gesammelt für eine andere Klasse kopieren.
+   Das Ergebnis sind Entwürfe. Die Sammelkopie behält die Termine zur Nachbearbeitung.
+   Gruppenfremde Aufträge und fehlende Quellen werden zu Textphasen. Teilnehmer, Abgaben
+   und Lernstände werden nicht übertragen. Archivierte Stunden können als Entwurf
+   wiederhergestellt werden. Beim Archivieren einer Gruppe werden die Gruppenzugänge
+   gesperrt und Vertretungslinks widerrufen. Löschfristen für Aufträge laufen weiter.
+
+## Persönlicher Zugang und Rückmeldungen
+
+Über „Mein Unterricht“ auf der Startseite oder direkt unter `/classroom/mein` melden
+sich Gruppenmitglieder mit ihrem persönlichen Code an. Dieser gilt bis zum Sperren
+oder Erneuern. Die Sitzung läuft höchstens acht Stunden. Auf geteilten Geräten im
+Portal abmelden. „Auftrag verlassen“ beendet nur die einzelne Übungsansicht.
+Das Abmelden entwertet auch die aus dieser Portalsitzung gestarteten Aufträge.
+
+Die Lehrkraft kann einen Gruppenauftrag beim Anlegen oder später in der Gruppe für
+die Schülerstartseite freigeben. Erst dann genügt der persönliche Code für diesen
+Auftrag. Bestehende Aufträge bleiben beim Update ohne Freigabe. Das Zurückziehen
+beendet laufende Sitzungen des Auftrags. Der Zugang über beide Codes bleibt möglich.
+
+Für eine Textabgabe im neuen Auftrag die Schülerstartseite aktivieren und die Frage
+eintragen. Die Antwort wird einmalig und verbindlich gespeichert. Die Lehrkraft
+antwortet unter „Abgaben & Feedback“. Die Rückmeldung kann nachträglich bearbeitet
+werden. Nur die Lehrkraft und das betreffende Mitglied sehen die Texte.
+Keine personenbezogenen Angaben eingeben. Abgaben und Rückmeldungen werden mit
+dem Auftrag oder dem Mitglied gelöscht. Das Archivieren allein löscht sie nicht.
 
 ## H5P-Lernstände aus einer Sicherung übernehmen
 

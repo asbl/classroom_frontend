@@ -369,3 +369,37 @@ button:disabled { opacity: .55; cursor: default }
   body:has(.codekarten) :is(header,nav,footer,main > :not(.codekarten):not(:has(.codekarten))) { display:none }
   .codekarten { color:black; grid-template-columns:1fr 1fr }
 }
+
+.cockpit, .portal { max-width: 100%; overflow-wrap: anywhere }
+.profil, .phase, [data-gruppe-id], .druckplan {
+  min-width: 0; margin: .85rem 0; padding: 1rem; border: 1px solid #879eb955;
+  border-radius: .8rem; background: #f5f8fc; color: #172f49;
+}
+.profil .profil { background: white }
+.profil summary { font-size: 1.05rem; font-weight: 650; cursor: pointer }
+.profil:target, .druckplan { border-left: .35rem solid #2164af }
+.profil blockquote { white-space: pre-wrap; padding: .8rem; margin: .5rem 0; background: #fff; border-left: .25rem solid #4d86c7 }
+.cockpit .zahlen a { padding: .85rem; text-decoration: none; background: #e8f2ff; border-radius: .7rem }
+.cockpit .zahlen a strong { display: block; font-size: 1.7rem }
+.phase { display: grid; grid-template-columns: minmax(0,2fr) minmax(5rem,.7fr) minmax(0,2fr); gap: .75rem }
+.phase label, .phase select, [data-gruppe-id] textarea, .profil input { width:100%; min-width:0; max-width:100%; box-sizing:border-box }
+.phase legend { font-weight: 600 }
+.phasen li { padding: .6rem 0; border-bottom: 1px solid #91a5bd50 }
+.portal { max-width: 48rem; margin:auto }
+.portal > form:first-child { float:right }
+.portal h1 { overflow-wrap:anywhere }
+[data-gruppe-id][hidden] { display:none!important }
+[data-gruppe-id] input[type=checkbox] { width: auto!important }
+[data-gruppe-id] label { display: block; margin-block: .5rem }
+[data-gruppe-id] textarea { font:inherit; min-height:5rem }
+@media (max-width: 42rem) {
+  .phase { grid-template-columns: minmax(0,1fr) 6rem }
+  .phase label:last-child { grid-column:1/-1 }
+  .profil, .phase { padding:.65rem }
+  .portal > form:first-child { float:none }
+}
+@media print {
+  body:has(.druckplan) :is(header,main > :not(.druckplan)),
+  body:has(.portal) .portal :is(form,button) { display:none!important }
+  .druckplan, .portal article { break-inside:avoid; color:black; background:white }
+}

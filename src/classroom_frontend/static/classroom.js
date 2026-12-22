@@ -119,6 +119,7 @@
     $('auftrag').hidden = false;
     $('vergessen').hidden = false;
     $('auftrag-titel').textContent = data.auftrag.titel;
+    $('portal-link').hidden = data.quelle !== 'gruppe';
     $('mein-pseudonym').textContent = data.pseudonym;
     $('zugang').textContent = data.quelle === 'lti' ? 'Moodle' : data.quelle === 'gruppe' ? 'Lerngruppe' : 'Freies Üben';
     $('auftrag-ablauf').textContent = data.auftrag.expires.split('-').reverse().join('.');

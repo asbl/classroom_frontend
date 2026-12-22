@@ -1,9 +1,21 @@
 (() => {
   'use strict';
   const id = name => document.getElementById(name);
+  if (document.querySelector('.cockpit')) {
+    function aufklappen() {
+      const ziel = id(location.hash.slice(1));
+      if (!ziel?.matches('details.profil')) return;
+      for (let el = ziel; el; el = el.parentElement) if (el.matches('details')) el.open = true;
+      ziel.scrollIntoView({block:'start'});
+    }
+    window.addEventListener('hashchange', aufklappen);
+    aufklappen();
+    return;
+  }
   const editor = id('view-rules');
   const plan = document.querySelector('.plan');
   if (plan) {
+    fetch('/classroom/zuletzt/' + plan.dataset.ansicht, {method:'POST'}).catch(() => {});
     const springen = () => {
       if (!location.hash.startsWith('#uebung-')) return;
       const ziel = [...plan.querySelectorAll('[data-anker]')].find(el => el.dataset.anker === location.hash.slice(1));
@@ -71,6 +83,21 @@
     }
     const submit = form.querySelector('[data-limit]');
     if (!submit) continue;
+    if (wahl && id('zuweisung')) {
+      const ziel = document.createElement('div');
+      form.querySelector('.plan-form').after(ziel);
+      function zuweisung() {
+        for (const feld of ziel.children) feld.hidden = feld.disabled = feld.dataset.gruppeId !== wahl.value;
+        if (!wahl.value || ziel.querySelector(':not([disabled])[data-gruppe-id]')) return;
+        const quelle = [...id('zuweisung').content.children].find(f => f.dataset.gruppeId === wahl.value);
+        if (!quelle) return;
+        const feld = quelle.cloneNode(true);
+        feld.hidden = feld.disabled = false;
+        ziel.append(feld);
+      }
+      wahl.addEventListener('change', zuweisung);
+      zuweisung();
+    }
     const boxes = root => [...root.querySelectorAll('[name=pos]')];
     const titel = form.elements.titel;
     const gruppe = form.elements.gruppe;

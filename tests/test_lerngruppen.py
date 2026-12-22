@@ -152,6 +152,11 @@ def test_import(classroom, monkeypatch, capsys):
             with pytest.raises(ValueError, match="Kurskennung"):
                 h5p_import.importieren(db, settings, path, **args)
         assert "5 / 5" in client.get(route).text
+        assert "5 / 5 Punkte" not in client.get(route + "/vorschau/1").text
+        from test_ansichten import _publish_view
+        _publish_view(client, "course", vid)
+        assert "5 / 5 Punkte" in client.get(route + "/vorschau/1").text
+        assert "5 / 5 Punkte" not in client.get(route + "/vorschau/2").text
         cards = client.post(route, data={"aktion": "ausgeben"})
         assert "Igel" in cards.text and "Fuchs" not in cards.text
         client.post(route, data={"aktion": "trennen", "id": vid, "bestaetigt": "ja"})

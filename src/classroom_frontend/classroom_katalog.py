@@ -566,6 +566,17 @@ def katalog_page(request: Request, app) -> HTMLResponse:
         kopie = next((a for a in auftraege if str(a["id"]) == request.query_params.get("kopie")), None)
         daten = {"zuletzt": list(dict.fromkeys(_wert(p) for a in auftraege[:5] for p in a["positionen"] if _wert(p) in werte))}
         daten["dauer"] = _dauer(app.state.db, account["id"], auftraege, werte)
+        globale_suche = ""
+        if app.state.settings.product == "classroom":
+            from .cockpit import suche
+            from .lerngruppen import _sichtbar
+            globale_suche = ('<form action="/classroom#katalog" class="werkzeuge" role="search">'
+                             '<input type="search" name="q" required maxlength="120" aria-label="Unterricht durchsuchen" '
+                             'placeholder="Material, Kurse, Stunden, Übungen …"><button>Suchen</button></form>')
+            if q := request.query_params.get("q"):
+                karten = suche(app.state.db, account["id"], q, _sichtbar(app.state.db, account["id"])) + karten
+            daten["favoriten"] = [r[0] for r in app.state.db.execute(
+                "SELECT wert FROM classroom_favoriten WHERE lehrer=?", (account["id"],))]
         if kapitel := request.query_params.get("kapitel"):
             daten["kapitel"] = kapitel[:MAX_TITEL]
         if kopie and any(_wert(p) not in werte for p in kopie["positionen"]):
@@ -582,6 +593,13 @@ def katalog_page(request: Request, app) -> HTMLResponse:
         if kopie:
             bindung = app.state.db.execute("SELECT gruppe FROM classroom_gruppenauftraege WHERE auftrag=?",
                                            (kopie["id"],)).fetchone()
+            if bindung:
+                quelle = app.state.db.execute("SELECT teilgruppe,portal,aufgabe,niveau FROM classroom_ausgaben WHERE auftrag=?",
+                                              (kopie["id"],)).fetchone()
+                if quelle:
+                    daten["vorlage"] = {"niveau": quelle[3], "portal": quelle[1], "aufgabe": quelle[2], "teilgruppe": quelle[0],
+                        "ziel": [str(r[0]) for r in app.state.db.execute(
+                            "SELECT mitglied FROM classroom_zielgruppe WHERE auftrag=?", (kopie["id"],))]}
             gruppe, titel = _gruppe(kopie["titel"])
             daten["kopie"] = {"lerngruppe": str(bindung[0]) if bindung else "", "gruppe": gruppe, "titel": ("Kopie – " + titel)[:MAX_TITEL - (len(gruppe) + 3 if gruppe else 0)], "modus": kopie["modus"],
                               "liste": [{"wert": _wert(p), "titel": p["titel"]} for p in kopie["positionen"]]}
@@ -591,19 +609,19 @@ def katalog_page(request: Request, app) -> HTMLResponse:
         body = (seitenwechsel(auftrag_count=len(auftraege), katalog=True,
                              views=app.state.settings.product == "classroom")
                 + _meine_auftraege_html(auftraege, app.state.db, account["id"],
-                    startkarten(app.state.db, account["id"]) if app.state.settings.product == "classroom" else "")
+                    globale_suche + startkarten(app.state.db, account["id"]) if app.state.settings.product == "classroom" else "")
                 + f"<section id='katalog' data-start='{start}' data-katalog='{html.escape(json.dumps(daten))}'><h1>Übungskatalog</h1>"
                 + """<div class="werkzeuge"><select id="sammlung" aria-label="Übungsauswahl">
                   <option value="">Alle Übungen</option><option value="favoriten">Meine Favoriten</option>
                   <option value="zuletzt">Zuletzt verwendet</option></select>
                   <button id="kompakt" aria-pressed="false">Listenansicht</button>
-                  <small id="favoriten-hinweis">Favoriten werden in diesem Browser gespeichert.</small></div>
+                  <small id="favoriten-hinweis">Favoriten für den schnellen Zugriff.</small></div>
                   <dialog id="vorschau" aria-label="Übung ausprobieren"><form method="dialog">
                     <button>← Zum Katalog</button></form></dialog>
                   <p id="keine-karten" hidden>Keine passenden Übungen. Prüfe auch die Filter.</p>"""
                 + "<a class='korb-link' href='#auswahl'>Zum Auftrag</a>"
                 + "<div class='katalog-layout'><div class='karten-spalte'>" + karten + "</div>"
-                + f"<aside class='seitenleiste'>{filter_html}" + _neu_auftrag_form(account['id'], gruppenfeld(liste, vorauswahl))
+                + f"<aside class='seitenleiste'>{filter_html}" + _neu_auftrag_form(account['id'], gruppenfeld(liste, vorauswahl, app.state.db))
                 + f"</aside></div></section><script src='/classroom-katalog.js?v={_v}' defer></script>")
     else:
         # auch öffentlich zweispaltig: Karten links, Filter nur in der Seitenleiste rechts
@@ -611,4 +629,4 @@ def katalog_page(request: Request, app) -> HTMLResponse:
                 + "<div class='katalog-layout'><div class='karten-spalte'>" + karten + "</div>"
                 + f"<aside class='seitenleiste'>{filter_html}</aside></div>")
     body += f"<script src='/classroom-filter.js?v={_v}' defer></script>"
-    return HTMLResponse(_cr_page("Katalog", body, request, app), headers={"Cache-Control": "no-cache"})
+    return HTMLResponse(_cr_page("Katalog", body, request, app), headers={"Cache-Control": "private, no-store" if eingeloggt else "no-cache"})

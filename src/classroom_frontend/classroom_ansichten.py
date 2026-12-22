@@ -371,7 +371,7 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
     status = ("Automatische Aktualisierung" if view.follow_release else f"Version {versions.index(current)+1}")
     hinweis = ("Der öffentliche Link zeigt die Gliederung. H5P-Aufgaben öffnest du im Kursraum. Importierte Ergebnisse findest du unter Lerngruppen."
                if kind == "course" else "Die Zeitstrahl-Vorschau zeigt die öffentliche Struktur ohne Anmeldung und ohne Speicherung.")
-    from .lerngruppen import gruppen, gruppenfeld, verknuepfungen
+    from .lerngruppen import gruppen, gruppenfeld, verknuepfungen, zuweisung
     liste = gruppen(app.state.db, view.owner_id)
     body = (seitenwechsel(kind, len(auftraege)) +
             f"""<div class="plan" data-owner="{view.owner_id}" data-ansicht="{view.id}">
@@ -380,6 +380,7 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
             <div class="werkzeuge">{aktionen}{kurslink}</div>{teilen}
             <p class="hinweis">{hinweis}</p>
             {verknuepfungen(app.state.db, view, liste)}
+            <template id="zuweisung">{zuweisung(app.state.db, liste)}</template>
             <h2>Unterricht vorbereiten</h2>
             <p>Gliederungsvorschau · Wähle die Übungen für deinen Auftrag. Dateien und Lösungen werden nicht in den Auftrag kopiert.</p>"""
             + unterricht_html(plan, auftraege, view, current, gruppenfeld(liste)))

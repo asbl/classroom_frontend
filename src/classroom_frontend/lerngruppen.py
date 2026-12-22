@@ -1,5 +1,6 @@
 """Verwaltung der eigenen Lerngruppen und ihrer Kursraum-Ergebnisse."""
 from html import escape
+import secrets
 import re
 import sqlite3
 
@@ -13,12 +14,13 @@ from classroom_core.view_store import list_views, permitted
 
 from .classroom_konten import _cr_page, _cr_require
 from .h5p_import import aktivitaeten
+from .cockpit import cockpit
 
 BASIS = "/classroom/gruppen"
 
 
 def gruppen(db, owner):
-    return db.execute("SELECT id,name FROM classroom_gruppen WHERE lehrer_id=? ORDER BY name",
+    return db.execute("SELECT id,name FROM classroom_gruppen WHERE lehrer_id=? AND id NOT IN (SELECT gruppe FROM classroom_archiv) ORDER BY name",
                       (owner,)).fetchall()
 
 
@@ -34,7 +36,7 @@ def verknuepfungen(db, view, liste):
     verbunden = dict(zuordnungen(db, view.owner_id).get(view.id, []))
     ziel = "lernstand" if view.kind == "course" else "inhalte"
     teile = ['<details class="zuordnung"><summary>Lerngruppen · ' + str(len(verbunden)) + '</summary>',
-             '<p>Die Zuordnung gilt auf allen Geräten. Zugangsrechte bleiben unverändert.</p>']
+             '<p>Öffentliche Links erscheinen auf der Schülerstartseite. Geschützte Inhalte behalten ihre Zugangsregeln.</p>']
     for gid, name in liste:
         if gid in verbunden:
             label = "H5P-Lernstände" if view.kind == "course" else "Zur Gruppe"
@@ -46,13 +48,34 @@ def verknuepfungen(db, view, liste):
     return "".join(teile) + f'<p><a href="{BASIS}">Lerngruppen verwalten</a></p></details>'
 
 
-def gruppenfeld(liste, vorauswahl=""):
+def gruppenfeld(liste, vorauswahl="", db=None):
     if not liste:
         return ""
     options = "".join(f'<option value="{gid}"{" selected" if str(gid) == vorauswahl else ""}>{escape(name)}</option>'
                       for gid, name in liste)
     return (f'<label>Lerngruppe<select name="lerngruppe"><option value="">Offen für Auftragscode oder Moodle</option>'
-            f'{options}</select><small>In einer Lerngruppe brauchen alle zusätzlich ihren persönlichen Code.</small></label>')
+            f'{options}</select><small>In einer Lerngruppe brauchen alle zusätzlich ihren persönlichen Code.</small></label>'
+            + (zuweisung(db, liste) if db is not None else ""))
+
+
+def zuweisung(db, liste):
+    felder = []
+    if liste:
+        for gid, name in liste:
+            personen = db.execute("SELECT id,kuerzel FROM classroom_mitglieder WHERE gruppe=? ORDER BY kuerzel", (gid,))
+            checks = "".join(f'<label><input type="checkbox" name="ziel" value="{mid}"> {escape(alias)}</label>'
+                             for mid, alias in personen)
+            felder.append(f'<fieldset data-gruppe-id="{gid}" disabled hidden><legend>{escape(name)} · Zuweisung</legend>'
+                          '<label><input type="checkbox" name="portal" value="ja"> Auf der Schülerstartseite zeigen</label>'
+                          '<small>Mit persönlichem Code ohne weiteren Auftragscode erreichbar.</small>'
+                          '<label>Niveau (nur für dich)<select name="niveau"><option value="">Ohne Einstufung</option>'
+                          '<option>Basis</option><option>Standard</option><option>Erweiterung</option></select></label>'
+                          '<label>Fällig am (optional)<input type="date" name="faellig"></label>'
+                          '<label>Textabgabe (optional)<textarea name="aufgabe" maxlength="2000" '
+                          'placeholder="Welche Frage sollen die Schüler beantworten?"></textarea></label>'
+                          '<details><summary>Teilgruppe auswählen</summary><p>Ohne Auswahl gilt der Auftrag für alle. '
+                          'Für jedes Niveau einen eigenen Auftrag erstellen.</p>' + checks + '</details></fieldset>')
+    return "".join(felder)
 
 
 def _sichtbar(db, owner):
@@ -105,12 +128,18 @@ def _ergebnisse(db, settings, gid, view):
 def _detail(db, settings, owner, gid, name):
     mitglieder = db.execute("""SELECT id,kuerzel,code_hash IS NOT NULL,gesperrt FROM classroom_mitglieder
         WHERE gruppe=? ORDER BY kuerzel""", (gid,)).fetchall()
-    auftraege = db.execute("""SELECT a.id,a.titel FROM classroom_gruppenauftraege g
-        JOIN classroom_auftraege a ON a.id=g.auftrag WHERE g.gruppe=? AND a.lehrer_id=? ORDER BY a.id DESC""",
+    auftraege = db.execute("""SELECT a.id,a.titel,g.sitzung,x.portal FROM classroom_gruppenauftraege g
+        JOIN classroom_auftraege a ON a.id=g.auftrag LEFT JOIN classroom_ausgaben x ON x.auftrag=g.auftrag WHERE g.gruppe=? AND a.lehrer_id=? ORDER BY a.id DESC""",
                            (gid, owner)).fetchall()
     ansichten = {row[0] for row in db.execute("SELECT ansicht FROM classroom_gruppenansichten WHERE gruppe=?", (gid,))}
+    if db.execute("SELECT 1 FROM classroom_archiv WHERE gruppe=?", (gid,)).fetchone():
+        from .stunden import uebersicht
+        return (f'<a href="{BASIS}">← Lerngruppen</a><h1>{escape(name)} · Archiv</h1>'
+                '<p>Zugänge gesperrt. Du kannst Stunden für eine neue Gruppe kopieren.</p>'
+                + _aktion("reaktivieren", "Gruppe wiederherstellen") + uebersicht(db, gid, owner))
     teile = [f"""<a href="{BASIS}">← Lerngruppen</a><h1>{escape(name)}</h1>
       <p>Gruppe {gid} · {len(mitglieder)} Teilnehmer · {len(auftraege)} Aufträge</p>
+      {cockpit(db, settings, gid, owner, mitglieder)}
       <nav class="seitenwechsel"><a href="#personen">Teilnehmer</a><a href="#inhalte">Material und Kurse</a>
         <a href="#aufgaben">Aufträge</a><a href="#lernstand">H5P-Lernstände</a></nav>
       <h2 id="personen">Teilnehmer</h2>
@@ -130,10 +159,18 @@ def _detail(db, settings, owner, gid, name):
         teile.append(_aktion("entfernen", "Teilnehmer löschen", mid,
                              warnung="Alle zugehörigen Gruppenauftragsdaten und importierten Lernstände löschen."))
         teile.append('</div></article>')
-    teile.append('<h2 id="inhalte">Material und Kurse</h2><p>Die Zuordnung dient der Unterrichtsplanung. '
+    teile.append('<h2 id="inhalte">Material und Kurse</h2><p>Veröffentlichte Ansichten erscheinen auf der Schülerstartseite. '
                  'Materialcodes und Kursraum-Zugänge bleiben separat.</p>')
     kurse = []
-    for view in _sichtbar(db, owner):
+    sichtbar = _sichtbar(db, owner)
+    offen = [v for v in sichtbar if v.id not in ansichten]
+    if len(offen) > 1:
+        checks = "".join(f'<label><input type="checkbox" name="ansicht" value="{v.id}"> {escape(v.name)}</label>'
+                         for v in offen)
+        teile.append('<details class="profil"><summary>Mehrere Inhalte zuordnen</summary>'
+                     '<form method="post" class="view-form">' + checks +
+                     '<button name="aktion" value="sammeln">Auswahl zuordnen</button></form></details>')
+    for view in sichtbar:
         path = "kurse" if view.kind == "course" else "ansichten"
         teile.append(f'<article class="mitglied"><a href="/classroom/{path}/{view.id}">{escape(view.name)}</a>'
                      f'<small>{"Kurs" if view.kind == "course" else "Material"} · Ansicht {view.id}</small>')
@@ -146,9 +183,15 @@ def _detail(db, settings, owner, gid, name):
             teile.append(_aktion("verbinden", "Zuordnen", view.id))
         teile.append('</article>')
     teile.append(f'<h2 id="aufgaben">Aufträge</h2><a class="knopf" href="/classroom?neu=1&amp;lerngruppe={gid}#katalog">Neuer Gruppenauftrag</a>')
-    for aid, titel in auftraege:
+    teile.append('<p>Mit Freigabe genügt der persönliche Code. Beim Zurückziehen enden laufende Sitzungen '
+                 'dieses Auftrags. Bisherige Abgaben und Rückmeldungen bleiben gespeichert.</p>')
+    for aid, titel, nonce, portal in auftraege:
         teile.append(f'<p><a href="/classroom/auftraege/{aid}">{escape(titel)}</a> · '
                      f'<a href="/classroom/auftraege/{aid}#auswertung">Auswertung</a></p>')
+        label = "Von der Schülerstartseite nehmen" if portal else "Auf Schülerstartseite freigeben"
+        teile.append(f'<form method="post" class="inline"><input type="hidden" name="id" value="{aid}">'
+                     f'<input type="hidden" name="stand" value="{nonce}">'
+                     f'<button name="aktion" value="{"zurueck" if portal else "freigabe"}">{label}</button></form>')
     teile.append('<h2 id="lernstand">H5P-Lernstände</h2><p>Stand der letzten Übernahme aus dem Kursraum. '
                  'Die Übernahme erfolgt lokal über die Administration.</p>')
     if not kurse:
@@ -157,6 +200,7 @@ def _detail(db, settings, owner, gid, name):
         teile.append(f'<h3>{escape(view.name)} · Ansicht {view.id}</h3>')
         teile.append(_ergebnisse(db, settings, gid, view))
     teile.append('<h2>Gruppe verwalten</h2>')
+    teile.append(_aktion("archivieren", "Gruppe archivieren", warnung="Gruppenzugänge und Vertretungslinks sperren."))
     if auftraege:
         teile.append('<p>Zum Löschen zuerst die zugehörigen Aufträge löschen oder deren Ablauf abwarten.</p>')
     else:
@@ -168,6 +212,9 @@ def _aendern(db, settings, owner, gid, form):
     aktion = form.get("aktion")
     ident = int(str(form.get("id", "0")))
     codes = []
+    if aktion not in ("reaktivieren", "loeschen") and db.execute(
+            "SELECT 1 FROM classroom_archiv WHERE gruppe=?", (gid,)).fetchone():
+        raise ValueError
     if not 0 <= ident < 2**63:
         raise ValueError
     if aktion in ("trennen", "entfernen", "loeschen", "sperren") and form.get("bestaetigt") != "ja":
@@ -196,6 +243,26 @@ def _aendern(db, settings, owner, gid, form):
             db.execute("UPDATE classroom_mitglieder SET code_hash=NULL,ticket=NULL,gesperrt=1 WHERE id=?", (ident,))
         else:
             db.execute("DELETE FROM classroom_mitglieder WHERE id=?", (ident,))
+    elif aktion in ("freigabe", "zurueck"):
+        portal = aktion == "freigabe"
+        if not db.execute("""SELECT 1 FROM classroom_gruppenauftraege g
+                LEFT JOIN classroom_ausgaben x ON x.auftrag=g.auftrag
+                WHERE g.auftrag=? AND g.gruppe=? AND g.sitzung=? AND coalesce(x.portal,0)!=?""",
+                (ident, gid, str(form.get("stand")), portal)).fetchone():
+            raise ValueError
+        db.execute("""INSERT INTO classroom_ausgaben(auftrag,teilgruppe,portal,faellig,aufgabe)
+                      VALUES(?,0,?,'','') ON CONFLICT(auftrag) DO UPDATE SET portal=excluded.portal""",
+                   (ident, portal))
+        if not portal:
+            db.execute("UPDATE classroom_gruppenauftraege SET sitzung=? WHERE auftrag=?",
+                       (secrets.token_hex(16), ident))
+    elif aktion == "sammeln":
+        ids = {str(v.id): v.id for v in _sichtbar(db, owner)}
+        auswahl = set(form.getlist("ansicht"))
+        if not auswahl or not auswahl <= ids.keys():
+            raise ValueError
+        for key in auswahl:
+            db.execute("INSERT OR IGNORE INTO classroom_gruppenansichten VALUES(?,?)", (gid, ids[key]))
     elif aktion in ("verbinden", "trennen"):
         if ident not in {v.id for v in _sichtbar(db, owner)}:
             raise ValueError
@@ -203,6 +270,11 @@ def _aendern(db, settings, owner, gid, form):
             db.execute("INSERT INTO classroom_gruppenansichten VALUES(?,?)", (gid, ident))
         else:
             db.execute("DELETE FROM classroom_gruppenansichten WHERE gruppe=? AND ansicht=?", (gid, ident))
+    elif aktion == "archivieren" and form.get("bestaetigt") == "ja":
+        db.execute("INSERT INTO classroom_archiv VALUES(?)", (gid,))
+        db.execute("UPDATE classroom_stunden SET gast=NULL,bis=NULL WHERE gruppe=?", (gid,))
+    elif aktion == "reaktivieren":
+        db.execute("DELETE FROM classroom_archiv WHERE gruppe=?", (gid,))
     elif aktion == "loeschen":
         db.execute("DELETE FROM classroom_gruppen WHERE id=?", (gid,))
     else:
@@ -211,6 +283,11 @@ def _aendern(db, settings, owner, gid, form):
 
 
 def registrieren(app):
+    from . import schuelerportal, stunden
+    if getattr(getattr(app.state, "settings", None), "product", None) == "classroom":
+        schuelerportal.registrieren(app)
+        stunden.registrieren(app)
+
     @app.get(BASIS)
     @app.post(BASIS)
     async def alle(request: Request):
@@ -231,10 +308,13 @@ def registrieren(app):
             return RedirectResponse(f"{BASIS}/{gid}", 303)
         cards = "".join(f'<a class="startlink" href="{BASIS}/{gid}"><strong>{escape(name)} →</strong>'
                         f'<small>Gruppe {gid}</small></a>' for gid, name in gruppen(db, owner))
+        archiv = "".join(f'<p><a href="{BASIS}/{gid}">{escape(name)} · Wiederherstellen</a></p>'
+                         for gid, name in db.execute("""SELECT id,name FROM classroom_gruppen
+                         JOIN classroom_archiv ON gruppe=id WHERE lehrer_id=?""", (owner,)))
         body = ('<h1>Lerngruppen</h1><p>Teilnehmer, Materialien, Kurse und Aufträge gemeinsam verwalten.</p>'
                 f'<div class="startkarten">{cards}</div><h2>Neue Lerngruppe</h2>'
                 '<form method="post" class="view-form"><label>Gruppenkürzel<input name="name" required '
-                'maxlength="24" placeholder="6a"></label><button>Gruppe anlegen</button></form>')
+                'maxlength="24" placeholder="6a"></label><button>Gruppe anlegen</button></form>' + ('<h2>Archiv</h2>' + archiv if archiv else ''))
         return HTMLResponse(_cr_page("Lerngruppen", body, request, app), headers={"Cache-Control": "no-store"})
 
     @app.get(BASIS + "/{gid}")
@@ -260,7 +340,7 @@ def registrieren(app):
         if form is None:
             body = _detail(db, app.state.settings, owner, gid, row[0])
         else:
-            cards = "".join(f'<article>{escape(row[0])} · <strong>{escape(alias)}</strong><br>Persönlicher Code '
+            cards = "".join(f'<article>{escape(row[0])} · <strong>{escape(alias)}</strong><br>Persönlicher Code · /classroom/mein '
                             f'<code>{code[:6]}-{code[6:]}</code></article>' for alias, code in codes)
             body = (f'<h1>Persönliche Codes · {escape(row[0])}</h1><p>Nur jetzt sichtbar. Einzeln und vertraulich verteilen. '
                     f'Diese Seite kann gedruckt werden.</p><div class="codekarten">{cards}</div>'
