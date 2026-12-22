@@ -75,12 +75,15 @@ def editor_html(view, release, outline):
             rows.append(f"<label><span>{escape(entry['title'])}<small>{category}</small></span>{select}</label>")
         groups.append(f"<details><summary>{escape(lesson.get('date', ''))} · {escape(lesson['title'])}"
                       f" ({len(rows)})</summary>{''.join(rows)}</details>")
-    notice = ("Änderungen sind nach dem Speichern öffentlich sichtbar." if view.public_id else
+    notice = ("Änderungen sind nach dem Speichern öffentlich sichtbar." if view.published else
               "Dein Entwurf bleibt bis zur Veröffentlichung privat.")
     return f"""
     <a href="{path}">← Zur Ansicht</a>
     <h1>{escape(view.name)}</h1>
-    <p class="hint">{escape(view.scope)} · Version {release[:12]} · {notice}</p>
+    <p class="hint">{notice}</p>
+    <details class="hint"><summary>Technische Details</summary>
+      {escape(view.scope)} · Version <code>{release[:12]}</code>
+    </details>
     <div class="view-editor">
       <form method="post" action="{path}/probe" target="zeitstrahl" id="view-rules">
         <input type='hidden' name='revision' value='{view.revision}'>
@@ -89,7 +92,7 @@ def editor_html(view, release, outline):
         <div class="view-filters">{''.join(filters)}<label>Reihenfolge{order}</label></div>
         <p class="hint">Fehlende Fachangaben werden aus der Stunde ergänzt, wenn sie eindeutig sind.</p>
         <label class="view-manual"><input type="checkbox" name="manual" value="yes"{' checked' if rules.manual else ''}>
-          Nur manuell eingeblendete Einträge zeigen</label>
+          Nur einzeln eingeblendete Materialien zeigen</label>
         <label class="view-manual"><input type="checkbox" name="learning" value="yes"{' checked' if rules.learning else ''}>
           PDFs und Übungen mit Klassen- oder Einzelcode freigeben</label>
         <p class="hint">Die Gliederung bleibt öffentlich. Für Dateien gilt die Klasse des Codes,
@@ -102,8 +105,8 @@ def editor_html(view, release, outline):
         <p class="hint">Einblenden und Ausblenden haben Vorrang vor den Filtern.</p>
         <div class="view-items">{''.join(groups) or '<p>Keine sichtbaren Materialien.</p>'}</div>
       </form>
-      <section><h2>Live-Vorschau</h2>
-        <iframe title="Zeitstrahl-Vorschau" name="zeitstrahl" src="{path}/vorschau"></iframe>
+      <section><h2>Vorschau</h2>
+        <iframe title="Materialvorschau" name="zeitstrahl" src="{path}/vorschau"></iframe>
       </section>
     </div>
     <script defer src="/classroom-ansichten.js?v={asset_version()}"></script>"""

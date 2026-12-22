@@ -134,7 +134,7 @@ def _nrps_pseudonyme(request: Request, app, auftrag: dict) -> frozenset | None:
     """NRPS-Pseudonyme nur für Deep-Linking-Aufträge mit gespeicherter memberships_url."""
     if not (auftrag.get("lti_ref") and auftrag.get("lti_memberships_url")):
         return None
-    from .classroom_nrps import NrpsCache, lti_pseudonyme_set
+    from .plugin_adapters.lti.nrps import NrpsCache, lti_pseudonyme_set
     cache = getattr(app.state, "nrps_cache", None)
     if cache is None:
         cache = app.state.nrps_cache = NrpsCache()

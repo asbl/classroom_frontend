@@ -181,10 +181,15 @@ def test_material_view_anlegen_navigation_und_public_filter(classroom):
         assert client.post("/classroom/kurse", data={"name": "Falscher Typ", "scope": "klasse-05"}
                            ).status_code == 400
 
+        overview = client.get("/classroom/ansichten").text
+        assert "Materialsammlung" in overview and "Veröffentlichung" in overview
+        assert "Release-Scope" not in overview and "Noch keine Views" not in overview
         detail = client.get(f"/classroom/ansichten/{view_id}")
         assert detail.status_code == 200
         assert "Meine Klasse" in detail.text and "Gliederungsvorschau" in detail.text
         assert "Öffentliche Übung" in detail.text and "Version zwei" in detail.text
+        assert "Veröffentlichungslink" in detail.text and "Versionsverlauf" in detail.text
+        assert "Ansicht verwalten" in detail.text and "Release-Versionen" not in detail.text
         for marker in ("INTERN", "LOESUNG", "HIDDEN", "GEHEIM"):
             assert marker not in detail.text
 
@@ -365,7 +370,8 @@ def test_entwurf_und_ungueltige_altlinks(classroom, monkeypatch):
         assert _submit(client, detail + "/zurueckziehen").status_code == 200
         assert client.get(old).status_code == 404
         second = _publish_view(client, "material", ident)
-        assert old != second
+        assert old == second
+        assert client.get(old).status_code == 200
         _submit(client, detail + "/loeschen")
         new = _create(client, "material", "klasse-05")
         assert _publish_view(client, "material", new) not in (old, second)
@@ -590,7 +596,9 @@ def test_editor_vorschau_filter_und_automatische_aktualisierung(classroom):
         page = client.get(editor)
         assert page.status_code == 200 and "Geheim" not in page.text
         assert "2025/26" in page.text and "2026/27" in page.text
+        assert "Technische Details" in page.text and "Materialvorschau" in page.text
         assert "Inhalte bearbeiten" in client.get(path).text
+        assert "Neue Materialien automatisch übernehmen" in client.get(path).text
         keys = re.findall(r"name='(item-[a-f0-9]{64})'", page.text)
         assert len(keys) == 3
         cpu, sheet, exercise = keys
@@ -645,7 +653,7 @@ def test_editor_automatik_bei_wechsel_auf_kurs_beenden(classroom):
         assert _submit(client, path + "/folgen").status_code == 200
         _publish(classroom, settings, _catalog(scope, "Kurs", kind="course"))
         assert client.get(link).status_code == 404
-        assert "Automatik beenden" in client.get(path).text
+        assert "Automatische Aktualisierung beenden" in client.get(path).text
         assert _submit(client, path + "/release", {"release_id": first}).status_code == 200
         assert "Grundlagen" in client.get(link).text
 
@@ -707,10 +715,11 @@ def test_lerngruppen_schreibweisen_und_geschuetztes_vorschaubild(classroom):
         assert client.post(base + "/pdf/" + pdf_token, headers=other).status_code == 404
 
 
-def test_lernzugang_nur_fuer_freigegebene_einsaetze(classroom):
+def test_lernzugang_nur_fuer_freigegebene_einsaetze(classroom, monkeypatch):
     from classroom_core.catalog.manifest_v1 import from_manifest_v1, normalize_paths_for_release
     from classroom_core.codes import create_code, verify_code
 
+    monkeypatch.setenv("TEACHER_API_TOKEN", "stats")
     settings = Settings.from_env()
     scope = "klasse-05"
     files = {scope + "/" + name + ".pdf": b"%PDF-1.6 " + name.encode()
@@ -746,6 +755,7 @@ def test_lernzugang_nur_fuer_freigegebene_einsaetze(classroom):
         assert "data-pdf" not in client.get(link).text
         data = client.get(base, headers=auth).json()
         assert "Geheim" not in data["html"] and data["html"].count("data-pdf") == 1
+        assert db.execute("SELECT type FROM events WHERE type='session'").fetchall() == [("session",)]
         pdf = re.search('data-pdf="([a-f0-9]+)"', data["html"])[1]
         app = next(iter(data["exercises"]))
         download = base + "/pdf/" + pdf
@@ -761,9 +771,34 @@ def test_lernzugang_nur_fuer_freigegebene_einsaetze(classroom):
         assert auth["X-Code"] not in response.text
         score = {"stars": 3, "correct": 5, "total": 5}
         assert client.post(result, headers=auth, json={**score, "correct": 6}).status_code == 400
-        assert client.post(result, headers=shared, json=score).status_code == 200
+        shared_score = {**score, "correct": 4, "withHelp": 1, "durationMs": 6000,
+                        "eventId": "shared-round"}
+        assert client.post(result, headers=shared, json=shared_score).status_code == 200
+        assert client.post(result, headers=shared, json=shared_score).status_code == 200
         assert db.execute("SELECT COUNT(*) FROM user_storage").fetchone()[0] == 0
         assert client.post(result, headers=auth, json=score).status_code == 200
+        rounds = db.execute(
+            "SELECT set_id,stunde,version,data FROM events WHERE type='round' ORDER BY id").fetchall()
+        assert len(rounds) == 2
+        assert {(row[0], row[1]) for row in rounds} == {("teilen", "eins")}
+        assert all(row[2] for row in rounds)
+        assert json.loads(rounds[0][3]) == {
+            "stars": 3, "correct": 4, "total": 5, "withHelp": 1, "durationMs": 6000,
+        }
+        response = client.get("/api/classroom/statistik", headers={"Authorization": "Bearer stats"})
+        assert response.status_code == 200
+        body = response.json()
+        assert body["nutzung"]["code_art"] == "pseudonyme"
+        material = body["material"]
+        assert material["nutzung"]["code_art"] == "zugangscodes"
+        assert material["nutzung"]["logins"] == 1
+        assert material["nutzung"]["runden"] == 2
+        assert material["nutzung"]["aufgaben"] == 0
+        round_group, = [group for group in material["pro_set"] if group["event_art"] == "round"]
+        assert (round_group["n"], round_group["ok0"], round_group["okHint"], round_group["wrong"]) == (
+            10, 9, 1, 0)
+        assert (round_group["runden"], round_group["codes"], round_group["ms"], round_group["zeit_n"]) == (
+            2, 2, 6000, 5)
         assert client.post(result, headers=auth, json={**score, "stars": 1}).json()["stars"] == 3
         assert client.get("/api/userstorage", headers=auth).json()["items"]["done"]["om:eins:teilen"]["stars"] == 3
         uid = verify_code(db, shared["X-Code"], settings.code_pepper)["id"]
@@ -846,6 +881,9 @@ def test_materialdomain_mit_import_und_rueckweg(classroom, monkeypatch):
         _login(client)
         assert _submit(client, detail + "/zurueckziehen").status_code == 200
         assert client.get(host + "/lernen", headers=headers).status_code == 404
+        assert _publish_view(client, "material", ident) == link
+        assert client.get(host + "/lernen", headers=headers).status_code == 200
+        assert "Gebundene Stunde" in client.get(host + "/lernen", headers=headers).json()["html"]
     monkeypatch.setenv("OM_DATA_DIR", str(target.data_dir))
     monkeypatch.delenv("OM_MATERIAL_HOST")
     monkeypatch.delenv("OM_MATERIAL_VIEWS")

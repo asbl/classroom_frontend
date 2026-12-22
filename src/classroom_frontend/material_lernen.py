@@ -1,5 +1,6 @@
 """Codegeschütztes Lernen in einer veröffentlichten Materialansicht."""
 
+import re
 import time
 
 from fastapi import Request
@@ -8,8 +9,15 @@ from fastapi.responses import JSONResponse, Response
 
 from classroom_core.catalog.release import ReleaseError
 from classroom_core.codes import verify_code
-from classroom_core.userstorage import DiagnoseError, save_view_result, view_done
-from classroom_core.view_learning import LearningInputError, complete_learning_action, learning_content
+from classroom_core.stats import MAX_MS
+from classroom_core.userstorage import DiagnoseError, view_done
+from classroom_core.view_learning import (
+    LearningInputError,
+    complete_learning_action,
+    complete_round,
+    complete_session,
+    learning_content,
+)
 from classroom_core.view_rules import entries
 from classroom_core.view_store import public_view
 
@@ -19,8 +27,8 @@ _HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 # Eigene Erweiterung für die vorhandenen Mathe- und Informatik-Engines.
 _BRIDGE = b"""<script>
 for (const engine of [window.LA, window.IA]) {
-  engine?.ext?.register({name: 'classroom-view', round({stars, correct, total}) {
-    parent.postMessage({type: 'classroom-round', stars, correct, total}, location.origin);
+  engine?.ext?.register({name: 'classroom-view', round({stars, correct, total, withHelp, durationMs}) {
+    parent.postMessage({type: 'classroom-round', stars, correct, total, withHelp, durationMs}, location.origin);
   }});
 }
 </script>"""
@@ -71,7 +79,7 @@ async def learn_material(app, request, public_id, operation="", token="", *, bin
         return _error(404)
     settings, db = app.state.settings, app.state.db
     code = request.headers.get("X-Code", "")
-    payload, result = None, None
+    payload, result, event_id = None, None, None
     if operation == "app":
         code = (await request.form()).get("code")
     elif operation in ("stand", "diagnose", "feedback"):
@@ -83,8 +91,22 @@ async def learn_material(app, request, public_id, operation="", token="", *, bin
             return _error(400)
         if operation == "stand":
             result = {k: payload.get(k) for k in ("stars", "correct", "total")}
+            with_help = payload.get("withHelp", 0)
+            duration = payload.get("durationMs")
+            event_id = payload.get("eventId")
             if (not all(type(v) is int for v in result.values()) or not 0 <= result["stars"] <= 3
-                    or not 0 <= result["correct"] <= result["total"] <= 10000 or not result["total"]):
+                    or not 0 <= result["correct"] <= result["total"] <= 10000 or not result["total"]
+                    or type(with_help) is not int or not 0 <= with_help
+                    or result["correct"] + with_help > result["total"]):
+                return _error(400)
+            if duration is not None:
+                if type(duration) is not int or not 0 <= duration <= MAX_MS:
+                    return _error(400)
+                result["durationMs"] = duration
+            if "withHelp" in payload:
+                result["withHelp"] = with_help
+            if event_id is not None and (not isinstance(event_id, str)
+                                         or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", event_id)):
                 return _error(400)
             result["ts"] = int(time.time())
     who = verify_code(db, code, settings.code_pepper) if isinstance(code, str) else None
@@ -124,10 +146,10 @@ async def learn_material(app, request, public_id, operation="", token="", *, bin
         return Response(content + _BRIDGE, media_type="text/html", headers={
             **_HEADERS, "Content-Security-Policy": _SANDBOX, "Referrer-Policy": "no-referrer"})
     if operation == "stand":
-        if who["kind"] == "einzeln":
-            try:
-                result = save_view_result(db, who["id"], content, result)
-            except ValueError:
-                return _error(409)
+        try:
+            result = complete_round(db, who, content, result, event_id)
+        except ValueError:
+            return _error(409)
         return JSONResponse(result, headers=_HEADERS)
+    complete_session(db, who)
     return _overview(content, db, who, view.name)

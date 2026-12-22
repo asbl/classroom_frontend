@@ -48,4 +48,29 @@ test('Erste Diagnose bleibt bei Änderung erhalten und wird nicht überschrieben
   assert.strictEqual(same[key + '|erst'], undefined);
 });
 
+test('HTTP-Fehler behalten den Status für eine verständliche Fehlermeldung', () => {
+  assert.strictEqual(learning.httpError(503).status, 503);
+});
+
+test('Zugangsfehler unterscheiden Code, Material, Wartung und Netzwerk', () => {
+  assert.strictEqual(learning.accessErrorMessage(learning.httpError(403)), 'Überprüfe deinen Code.');
+  assert.strictEqual(learning.accessErrorMessage(learning.httpError(404)),
+    'Dieses Material ist gerade nicht verfügbar.');
+  assert.strictEqual(learning.accessErrorMessage(learning.httpError(503)),
+    'Material ist gerade vorübergehend nicht verfügbar.');
+  assert.strictEqual(learning.accessErrorMessage(new TypeError('fetch failed')),
+    'Keine Verbindung. Versuche es erneut.');
+});
+
+test('Speicherfehler nennen Netzwerk, abgelaufene Anmeldung und erneuten Versuch', () => {
+  assert.strictEqual(learning.saveErrorMessage(new TypeError('fetch failed')),
+    'Keine Verbindung. Dein Ergebnis konnte nicht gespeichert werden. Erneut versuchen.');
+  assert.strictEqual(learning.saveErrorMessage(learning.httpError(500)),
+    'Dein Ergebnis konnte nicht gespeichert werden. Erneut versuchen.');
+  assert.strictEqual(learning.saveErrorMessage(learning.httpError(403)),
+    'Deine Anmeldung ist abgelaufen. Melde dich erneut an.');
+  assert.strictEqual(learning.saveErrorMessage(learning.httpError(500), 'Deine Einschätzung'),
+    'Deine Einschätzung konnte nicht gespeichert werden. Erneut versuchen.');
+});
+
 console.log(count + ' JavaScript-Tests bestanden');

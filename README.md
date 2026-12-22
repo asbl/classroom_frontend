@@ -17,23 +17,25 @@ mit Bearer-Token liefert nur Aggregate, keine Namen, Kommentare oder Freitexttit
 ## Meine Ansichten und Meine Kurse
 
 Bei `OM_PRODUCT=classroom` erscheinen „Meine Ansichten“ und „Meine Kurse“ neben „Meine Aufträge“.
-Admins vergeben unter „Freigaben verwalten“ je Benutzername, Bereich und Release-Scope ein Recht.
+Admins vergeben unter „Freigaben verwalten“ je Benutzername und Materialsammlung oder Kurs ein Recht.
 Die Rechte bauen aufeinander auf.
 
-- **Lesen** erlaubt die Gliederungsvorschau des aktiven Releases und eigener vorhandener Views.
-- **Verwalten** erlaubt zusätzlich eigene Entwürfe, Umbenennen, Versionswahl, Rollback und Löschen.
+- **Lesen** erlaubt die Gliederungsvorschau der aktiven Version und eigener vorhandener Ansichten.
+- **Verwalten** erlaubt zusätzlich eigene Entwürfe, Umbenennen, Versionswahl,
+  Wiederherstellen einer früheren Version und Löschen.
 - **Veröffentlichen** erlaubt zusätzlich die anonyme Gliederung unter `/classroom/ansicht/<uuid>`
   beziehungsweise `/classroom/kurs/<uuid>`.
 
-Admins können alle Scopes verwenden. Die Verwaltung einer View bleibt ihrem Eigentümer vorbehalten.
-Neue und aus Schema 8 übernommene Views sind Entwürfe. Bisherige numerische Links verfallen.
+Admins können alle Bereiche verwenden. Die Verwaltung einer Ansicht bleibt ihrem Eigentümer vorbehalten.
+Neue und aus Schema 8 übernommene Ansichten sind Entwürfe. Bisherige numerische Links verfallen.
 Nach der Veröffentlichung werden Namens- und Versionswechsel direkt unter demselben Link sichtbar.
-Zurückziehen, Löschen oder Herabstufen des Veröffentlichungsrechts entwertet den Link.
-Eine erneute Veröffentlichung erzeugt eine neue UUID.
+Zurückziehen sperrt den Link, ohne seine UUID zu löschen; Löschen entfernt die Ansicht und ihren Link.
+Eine erneute Veröffentlichung verwendet dieselbe UUID und damit dieselbe Domainbindung wieder.
+Erst Löschen und Neuanlegen erzeugt einen neuen Veröffentlichungslink.
 
-Die Versionswahl gilt ausschließlich für die jeweilige View. Die öffentliche Gliederung enthält keine
-Datei-Downloads, Lösungen, verborgenen Kapitel oder Paketinhalte. Kurseditor, Lerngruppen,
-Lernstände und die Domainbindung sind nicht Teil dieses MVP.
+Die Versionswahl gilt ausschließlich für die jeweilige Ansicht. Die öffentliche Gliederung enthält keine
+Datei-Downloads, Lösungen, verborgenen Kapitel oder Paketinhalte. Kurseditor und Lerngruppen
+sind nicht Teil dieses MVP.
 
 ### Zeitstrahl für Material
 

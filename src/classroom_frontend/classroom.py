@@ -41,9 +41,8 @@ from .classroom_api import (
     api_beitreten,
     api_fortschritt_get,
     api_fortschritt_put,
-    lti_auftrag_id,
-    lti_join,
 )
+from .plugin_adapters.lti.classroom import lti_auftrag_id, lti_join
 from .classroom_konten import (
     cr_2fa,
     cr_2fa_page,
@@ -70,9 +69,9 @@ from .classroom_auftraege import (
     auftrag_matrix_json,
     auftrag_rotate,
 )
-from .classroom_spiele import spiele_page, spiele_start
+from .plugin_adapters.live_spiele import spiele_page, spiele_start
 from .classroom_plugins import plugins_page, installieren_post, entfernen_post, start_post, karten_page
-from .classroom_deeplink import deep_link_page  # classroom_core.lti ruft classroom.deep_link_page
+from .plugin_adapters.lti.deeplink import deep_link_page  # Core-LTI-Adapter ruft classroom.deep_link_page
 from .classroom_zugang import zugang_lehrkraft
 from .classroom_ansichten import register_ansichten
 
