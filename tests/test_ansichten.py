@@ -400,7 +400,12 @@ def test_material_zeitstrahl_entwurf_und_veroeffentlichung(classroom):
         ident = _create(client, "material", "klasse-05", "Klasse 5 & 6")
         detail = f"/classroom/ansichten/{ident}"
         preview = detail + "/vorschau"
-        assert preview in client.get(detail).text
+        plan = client.get(detail).text
+        assert f'data-src="{preview}"' in plan
+        assert plan.count('<details class="zeile" open>') == 1
+        assert plan.count('<details class="zeile">') == 1
+        assert "GEHEIM" not in plan
+        assert 'name="pos"' not in plan
         draft = client.get(preview)
         assert draft.status_code == 200 and draft.headers["cache-control"] == "no-store"
         assert client.get("/classroom-zeitstrahl.css").status_code == 200
@@ -409,6 +414,10 @@ def test_material_zeitstrahl_entwurf_und_veroeffentlichung(classroom):
         assert client.get(preview, follow_redirects=False).status_code == 303
         page = client.get(link).text
         assert page == draft.text
+        assert 'class="stundenwahl"' not in page
+        for marker in ('class="nr-zeile"', 'class="stufe', 'class="datum"', 'class="spalten"',
+                       "Blatt &lt;eins&gt;", "Fördermaterial", "Weitere Übungen", "Nr. 2 ★★: Teile"):
+            assert plan.count(marker) == page.count(marker) > 0
         assert page.index("Neue Stunde") < page.index("Frühere Stunde")
         assert page.count('<details class="zeile">') == 2
         for label in ("Klasse 5 &amp; 6", "<b>09</b><span>Mär</span>", "Blätter", "Blatt &lt;eins&gt;",
@@ -527,6 +536,9 @@ def test_vorschaubilder_nur_angemeldet_und_im_gewaehlten_release(classroom):
         page = client.get(detail + "/vorschau").text
         urls = re.findall(r'<img [^>]*src="([^"]+)"', page)
         assert len(urls) == 4 and len(set(urls)) == 2
+        plan = client.get(detail).text
+        assert re.findall(r'<img [^>]*src="([^"]+)"', plan) == urls
+        assert "Intern" not in plan and ".jpg" not in plan
         assert 'class="thumb quer klein"' in page and ".jpg" not in page
         assert "Intern" not in page and "<img" not in client.get(link).text
         url = urls[0]

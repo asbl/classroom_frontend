@@ -233,7 +233,12 @@ zuordnen. Der Filter der Übersicht gilt im aktuellen Tab und umfasst auch gleic
 Titelzusätze. Frühere lokale Zuordnungen werden nicht automatisch übernommen.
 Materialcodes, Kursraum-Konten und Freigaben bleiben getrennt.
 
-„Unterrichten“ öffnet eine durchsuchbare Gliederung mit der Auswahl pro Stunde oder Kapitel.
+„Unterrichten“ öffnet bei Material den durchsuchbaren Zeitstrahl und bei Kursen die Kapitel.
+Die erste Stunde ist aufgeklappt. Der Haken neben der Aufgabennummer wählt alle
+zuweisbaren Stufen dieser Nummer. Für einzelne Varianten die Nummer aufklappen.
+Die Schülervorschau zeigt die gespeicherte Ansicht ohne Downloads. Beim Wechsel
+bleiben geöffnete Stunden, Nummern und die bisherige Auftragsauswahl erhalten.
+Die Suche filtert nur die Planung.
 Markierte Übungen lassen sich direkt als Auftrag vergeben. Die Auswahl berücksichtigt
 die gespeicherten Materialfilter und die aktuell verfügbare Version. Bestehende Aufträge
 mit derselben Klasse, Stundenkennung und demselben Set sind mit ihrer Auswertung verlinkt.

@@ -18,6 +18,8 @@ from classroom_core.view_rules import apply_rules, entries
 from classroom_core.view_store import get_view, list_views, permitted
 from classroom_core.classroom_basis import ClassroomError
 
+from .material_zeitstrahl import _lesson
+
 
 def bereich(scope):
     if KLASSE_RE.fullmatch(scope):
@@ -119,7 +121,8 @@ def _ziele(reader, view, catalog):
 def planung(settings, view, current, reader=None):
     """Zuordnung über die Einsatzkennung. Nur die gefilterte Gliederung gelangt ins HTML."""
     # Dieselbe geprüfte Metadatenprojektion wie in der Vorschau, ohne Paketdateien.
-    _, _, state, _, _, _, envelope = _selection(settings.release_root, view.scope, view.kind, current, False)
+    _, _, state, _, projection, _, envelope = _selection(
+        settings.release_root, view.scope, view.kind, current, view.kind == "material")
     catalog = envelope.catalog
     geeignet = any(item.player == "lernapp" or item.kind in ("presentation", "qmd") or (view.kind == "course" and item.player != "h5p"
                     and not item.material_id.startswith("h5p:")) for item in catalog.items.values())
@@ -135,9 +138,9 @@ def planung(settings, view, current, reader=None):
             extras[sha256(p.placement_id.encode()).hexdigest()] = {"leselink": links[p.placement_id]}
         if len(ziele) == 1:
             extras[sha256(p.placement_id.encode()).hexdigest()] = {"ziel": ziele[0]}
-    bearbeitbar = _outline(catalog, editable=True)
     if view.kind == "material":
-        return apply_rules(bearbeitbar, view.rules, extras=extras), ""
+        return apply_rules(projection, view.rules, extras=extras), ""
+    bearbeitbar = _outline(catalog, editable=True)
     for lesson in bearbeitbar:
         for entry in entries(lesson):
             entry.update(extras.get(entry.pop("key"), {}))
@@ -219,26 +222,18 @@ def ursprung(db, owner, positionen):
     return f'<a href="/classroom/{path}/{view.id}#{ziel}">Zum Unterricht · {escape(view.name)}</a>'
 
 
-def _einheit(title, meta, items, auftraege, kurs, quelle):
-    ziele = {e["ziel"][0] for e in items if "ziel" in e}
-    gruppen = defaultdict(list)
-    for e in items:
-        gruppen[e.get("sheet", "")].append(e)
-    teile = [f'<details class="einheit"><summary><strong>{escape(title)}</strong>'
-             f'<small>{escape(meta)} · {len(items)} Inhalte · {len(ziele)} für Aufträge</small></summary>',
-             '<form class="stundenwahl" method="post" action="/classroom/auftraege">' + quelle]
+def _stufenwahl(items):
+    teile = []
     stufen = sorted({stufe(e["title"]) for e in items if "ziel" in e} - {0})
     if stufen:
         optionen = "".join(f'<option value="{n}">Stufe {n}</option>' for n in stufen)
         teile.append('<label>Übungen auswählen<select class="stufenwahl"><option value="">Alle Stufen</option>'
                      + optionen + '</select></label>')
-    for sheet, group in gruppen.items():
-        teile.append('<fieldset>')
-        if sheet:
-            teile.append(f'<legend>{escape(sheet)}</legend>')
-        if sum("ziel" in e for e in group) > 1:
-            teile.append('<button type="button" class="auswahl-wechsel">Auswahl aufheben</button>')
-        teile.append('<ul>' + ''.join(_eintrag(e) for e in group) + '</ul></fieldset>')
+    return "".join(teile)
+
+
+def _auftrag(title, ziele, auftraege, kurs):
+    teile = []
     if ziele:
         teile.append(f"""<div class="plan-form">
           <label>Titel<input name="titel" required maxlength="{MAX_TITEL}" value="{escape(title[:MAX_TITEL])}"></label>
@@ -259,7 +254,46 @@ def _einheit(title, meta, items, auftraege, kurs, quelle):
         for a in treffer:
             teile.append(f'<p><a href="/classroom/auftraege/{a["id"]}">{escape(a["titel"])}</a> · '
                          f'<a href="/classroom/auftraege/{a["id"]}#auswertung">Auswertung</a></p>')
-    return ''.join(teile) + '</details>'
+    return "".join(teile)
+
+
+def _kurskapitel(title, meta, items, auftraege, quelle):
+    ziele = {e["ziel"][0] for e in items if "ziel" in e}
+    gruppen = defaultdict(list)
+    for e in items:
+        gruppen[e.get("sheet", "")].append(e)
+    teile = [f'<details class="einheit"><summary><strong>{escape(title)}</strong>'
+             f'<small>{escape(meta)} · {len(items)} Inhalte · {len(ziele)} für Aufträge</small></summary>',
+             '<form class="stundenwahl" method="post" action="/classroom/auftraege">' + quelle]
+    teile.append(_stufenwahl(items))
+    for sheet, group in gruppen.items():
+        teile.append('<fieldset>')
+        if sheet:
+            teile.append(f'<legend>{escape(sheet)}</legend>')
+        if sum("ziel" in e for e in group) > 1:
+            teile.append('<button type="button" class="auswahl-wechsel">Auswahl aufheben</button>')
+        teile.append('<ul>' + ''.join(_eintrag(e) for e in group) + '</ul></fieldset>')
+    return "".join(teile) + _auftrag(title, ziele, auftraege, True) + "</details>"
+
+
+def _materialstunde(lesson, auftraege, quelle, images, first):
+    items = list(entries(lesson))
+    ziele = {e["ziel"][0] for e in items if "ziel" in e}
+
+    def formular(content):
+        teile = ['<form class="stundenwahl" method="post" action="/classroom/auftraege">', content]
+        # Lesefassungen und Sonderfälle außerhalb der Übungsspalte bleiben erreichbar.
+        extra = [e for e in items if e.get("display") != "exercises" and ("leselink" in e or "ziel" in e)]
+        if extra:
+            teile.append('<ul class="lesefassungen">' + "".join(_eintrag(e) for e in extra) + '</ul>')
+        if ziele:
+            teile.append('<div class="plan-auswahl"><button type="button" class="auswahl-wechsel">Auswahl aufheben</button>'
+                         + _stufenwahl(items) + '<output aria-live="polite"></output></div>')
+        teile.append(quelle)
+        teile.append(_auftrag(lesson["title"], ziele, auftraege, False))
+        return "".join(teile)
+
+    return _lesson(lesson, images, exercise_row=_eintrag, wrap_content=formular, expanded=first)
 
 
 def unterricht_html(outline, auftraege, view, current, gruppenwahl=""):
@@ -270,17 +304,23 @@ def unterricht_html(outline, auftraege, view, current, gruppenwahl=""):
     if not outline:
         return "<p>Keine öffentlichen Inhalte in dieser Version.</p>"
     gruppen = sorted({m[1] for a in auftraege if (m := re.match(r"^\[([^\[\]]{1,24})\] ", a["titel"]))})
+    suche = ('<label class="plansuche">Inhalte suchen <input type="search" data-suche=".einheit" '
+             'placeholder="Titel oder Thema"></label>' if kurs else
+             '<div class="plan-suche"><input type="search" aria-label="Zeitstrahl durchsuchen" '
+             'data-suche=".materialplan .zeile" placeholder="Suchen …">'
+             '<button type="button" data-alle hidden>Alle öffnen</button></div>')
     teile = ['<datalist id="plangruppen">' + ''.join(f'<option>{escape(g)}</option>' for g in gruppen) + '</datalist>',
-             '<label class="plansuche">Inhalte suchen <input type="search" data-suche=".einheit" placeholder="Titel oder Thema"></label>',
-             '<p class="suchleer" hidden>Keine passenden Inhalte.</p>']
+             suche, '<p class="suchleer" hidden>Keine passenden Inhalte.</p>']
+    if not kurs:
+        bilder = f"/classroom/ansichten/{view.id}/vorschau/bild"
+        teile.append('<div class="materialplan">')
+        for index, lesson in enumerate(outline):
+            teile.append(_materialstunde(lesson, auftraege, quelle, bilder, index == 0))
+        return "".join(teile) + "</div>"
     for lesson in outline:
-        if kurs:
-            teile.append(f'<h3>{escape(lesson["title"])}</h3>')
-            for i, section in enumerate(lesson["sections"], 1):
-                teile.append(_einheit(section["title"], f"Kapitel {i}", section["entries"], auftraege, True, quelle))
-        else:
-            meta = " · ".join(filter(None, [".".join(reversed(lesson.get("date", "").split("-"))), lesson.get("topic")]))
-            teile.append(_einheit(lesson["title"], meta or "Stunde", list(entries(lesson)), auftraege, False, quelle))
+        teile.append(f'<h3>{escape(lesson["title"])}</h3>')
+        for i, section in enumerate(lesson["sections"], 1):
+            teile.append(_kurskapitel(section["title"], f"Kapitel {i}", section["entries"], auftraege, quelle))
     return "".join(teile)
 
 

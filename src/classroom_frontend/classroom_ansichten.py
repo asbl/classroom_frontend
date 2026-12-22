@@ -227,6 +227,8 @@ async def ansichten_page(request: Request, app, kind: str) -> Response:
         return denied
     texte = _texte(kind)
     views = list_views(app.state.db, owner_id=request.state.lehrer_id, kind=kind)
+    from .lerngruppen import zuordnungen
+    verbunden = zuordnungen(app.state.db, request.state.lehrer_id)
     rows = []
     belegt = set()
     for view in views:
@@ -237,9 +239,11 @@ async def ansichten_page(request: Request, app, kind: str) -> Response:
         edit = (f'<a href="{path}/bearbeiten">Bearbeiten</a>' if kind == 'material' and
                 permitted(app.state.db, view.owner_id, kind, view.scope, 'manage') else '')
         datum = ".".join(reversed(view.updated[:10].split("-")))
+        gruppen = ", ".join(html.escape(name) for _, name in verbunden.get(view.id, ()))
+        gruppeninfo = f"<small>Lerngruppen · {gruppen}</small>" if gruppen else ""
         rows.append(f"""<article class="plan-karte"><small>{bereich(view.scope)} · Geändert am {datum}</small>
           <h2><a href="{path}">{html.escape(view.name)}</a></h2>
-          <p>{zugang(view)}</p><div class="werkzeuge"><a class="knopf" href="{path}">Unterrichten</a>
+          <p>{zugang(view)}</p>{gruppeninfo}<div class="werkzeuge"><a class="knopf" href="{path}">Unterrichten</a>
           {edit}<a href="{path}/vorschau" target="_blank" rel="noopener">Schüleransicht ↗</a></div></article>""")
     body = (seitenwechsel(kind, len(list_auftraege(app.state.db, request.state.lehrer_id)))
             + f"<h1>{texte['titel']}</h1><p>{texte['beschreibung']}</p>"
@@ -363,27 +367,43 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
     aktionen = f'<a class="knopf" href="{path}/vorschau" target="_blank" rel="noopener">Als Schüler ansehen ↗</a>'
     if kind == "material" and can_manage:
         aktionen += f'<a class="knopf" href="{path}/bearbeiten">Inhalte bearbeiten</a>'
+    rueckzug = ""
     if can_publish:
         action, label = (("zurueckziehen", "Veröffentlichung zurückziehen") if view.published
                          else ("veroeffentlichen", "Veröffentlichen"))
-        aktionen += (f"<form method='post' action='{path}/{action}'>{revision}"
-                     f"<button>{label}</button></form>")
+        schalter = f"<form method='post' action='{path}/{action}'>{revision}<button>{label}</button></form>"
+        if kind == "material" and view.published:
+            rueckzug = ('<details class="gefahr"><summary>Veröffentlichung verwalten</summary>'
+                        '<p>Nach dem Zurückziehen ist der bisherige Link nicht mehr erreichbar.</p>'
+                        + schalter + '</details>')
+        else:
+            aktionen += schalter
     status = ("Automatische Aktualisierung" if view.follow_release else f"Version {versions.index(current)+1}")
-    hinweis = ("Der öffentliche Link zeigt die Gliederung. H5P-Aufgaben öffnest du im Kursraum. Importierte Ergebnisse findest du unter Lerngruppen."
-               if kind == "course" else "Die Zeitstrahl-Vorschau zeigt die öffentliche Struktur ohne Anmeldung und ohne Speicherung.")
     from .lerngruppen import gruppen, gruppenfeld, verknuepfungen, zuweisung
     liste = gruppen(app.state.db, view.owner_id)
     body = (seitenwechsel(kind, len(auftraege)) +
-            f"""<div class="plan" data-owner="{view.owner_id}" data-ansicht="{view.id}">
-            <a href="{basis}">← {texte['titel']}</a><h1>{html.escape(view.name)}</h1>
+            f'<div class="plan" data-owner="{view.owner_id}" data-ansicht="{view.id}">')
+    if kind == "material":
+        badge = "public" if view.published else "draft"
+        text, _, zugriffsart = zugang(view).partition(" · ")
+        body += f"""<div class="ansicht-kopf">
+            <div><h1>{html.escape(view.name)} <span class="plan-status {badge}">{text}</span></h1>
+            <p class="plan-meta">{bereich(view.scope)} · {status} · {zugriffsart}</p></div>
+            <div class="werkzeuge">{aktionen}</div></div>
+            <div id="schuelerblick" hidden>
+              <iframe title="Schülervorschau" data-src="{path}/vorschau"></iframe>
+            </div><div id="vorbereitung">{teilen}"""
+    else:
+        body += f"""<a href="{basis}">← {texte['titel']}</a><h1>{html.escape(view.name)}</h1>
             <p class="plan-meta">{bereich(view.scope)} · {status} · {zugang(view)}</p>
             <div class="werkzeuge">{aktionen}{kurslink}</div>{teilen}
-            <p class="hinweis">{hinweis}</p>
-            {verknuepfungen(app.state.db, view, liste)}
-            <template id="zuweisung">{zuweisung(app.state.db, liste)}</template>
-            <h2>Unterricht vorbereiten</h2>
-            <p>Gliederungsvorschau · Wähle die Übungen für deinen Auftrag. Dateien und Lösungen werden nicht in den Auftrag kopiert.</p>"""
-            + unterricht_html(plan, auftraege, view, current, gruppenfeld(liste)))
+            <p class="hinweis">Der öffentliche Link zeigt die Gliederung. H5P-Aufgaben öffnest du im Kursraum.
+            Importierte Ergebnisse findest du unter Lerngruppen.</p>"""
+    body += (verknuepfungen(app.state.db, view, liste)
+             + f'<template id="zuweisung">{zuweisung(app.state.db, liste)}</template>'
+             + ('<h2 title="Gliederungsvorschau">Zeitstrahl</h2>' if kind == "material" else
+                '<h2>Unterricht vorbereiten</h2><p class="hinweis">Gliederungsvorschau · Wähle Übungen für deinen Auftrag.</p>')
+             + unterricht_html(plan, auftraege, view, current, gruppenfeld(liste)) + rueckzug)
     if can_manage:
         body += f"""<details class="gruppe" id="versionen" {'open' if diff else ''}>
           <summary>Versionsverlauf und Aktualisierung</summary>
@@ -416,6 +436,8 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
                  f"<form method='post' action='{path}/loeschen'>{revision}"
                  "<label><input type='checkbox' required> Der Link verfällt. Zuordnungen und importierte Lernstände dieser Ansicht werden gelöscht. Die Quellinhalte bleiben erhalten.</label>"
                  "<button>Endgültig löschen</button></form></details></details>")
+    if kind == "material":
+        body += "</div>"
     body += f"</div><script src='/classroom-ansichten.js?v={asset_version()}' defer></script>"
     return HTMLResponse(_cr_page(view.name, body, request, app), headers={"Cache-Control": "no-store"})
 
