@@ -31,6 +31,7 @@ from classroom_core.view_store import (
 )
 
 from .classroom_konten import _cr_page, _cr_require
+from .lernstand import build_verzeichnis
 from .material_zeitstrahl import material_page
 from .material_lernen import register_learning_view
 from .unterricht import bereich, planung, unterricht_html, vergleich, verfuegbare_bereiche, zugang
@@ -88,6 +89,8 @@ def seitenwechsel(aktiv: str = "", auftrag_count: int | None = None, *, katalog:
         links = links[:2]
     else:
         links = (("start", "/classroom", "Übersicht"), *links[2:], *links[:2])
+    if views and build_verzeichnis() is not None:
+        links += (("lernstand", "/classroom/lernstand/", "Diagnose & Förderung"),)
     links += (("spiele", "/classroom/spiele", "Live-Spiele"),)
     klasse = "seitenwechsel katalogwechsel" if katalog else "seitenwechsel"
     teile = [f"<nav class='{klasse}' aria-label='Ansicht'>"]

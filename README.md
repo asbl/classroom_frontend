@@ -233,3 +233,22 @@ per Rate-Limit gebremst, Schreibzugriffe im Cookie-Bereich (/classroom) zusätzl
 per Origin-Check (CSRF) geschützt, Logout nur per POST. Keine Tokens oder Codes in Logs.
 Nicht mit einer existierenden Datenbank neu initialisieren. Für Bestände nur eine
 geprüfte Classroom-Instanz mit ihren bisherigen Schlüsseln einbinden.
+
+## Diagnose & Förderung
+
+Mit `OM_LERNSTAND_DIR` auf dem absoluten Pfad zum fertigen Lernstand-Build
+(Vite mit relativer Basis `./`) erscheint der Menüpunkt im Lehrkraftbereich.
+Ohne Konfiguration oder bei fehlender Startseite bzw. fehlendem Katalog bleibt
+der Eintrag verborgen. Der Einstieg ist `/classroom/lernstand/`.
+
+Nur einen geprüften Build schreibgeschützt außerhalb des öffentlichen Webroots
+einbinden. Sein JavaScript läuft unter der Classroom-Domain mit Lehrkraftrechten.
+Niemals das Projektverzeichnis, Uploads oder einen von Benutzern beschreibbaren
+Ordner einbinden. Jede Datei einschließlich des Komplettarchivs mit Lösungen
+erfordert eine aktive Lehrkraftsitzung. Damit erhalten **alle aktiven Lehrkräfte**
+Zugriff auf diesen Materialbestand.
+
+Die App verarbeitet Excel und erstellt Briefe und Förderhefte weiter im Browser.
+Classroom speichert dabei keine Ergebnisse. Vor dem Verlassen der Seite die
+gewünschten Dateien herunterladen. Auf gemeinsam genutzten Geräten anschließend
+die App zurücksetzen, den Tab schließen und persönliche Downloads entfernen.

@@ -74,6 +74,7 @@ from .classroom_plugins import plugins_page, installieren_post, entfernen_post, 
 from .plugin_adapters.lti.deeplink import deep_link_page  # Core-LTI-Adapter ruft classroom.deep_link_page
 from .classroom_zugang import zugang_lehrkraft
 from .classroom_ansichten import register_ansichten
+from .lernstand import register_lernstand
 
 
 def register_classroom(app) -> None:
@@ -229,6 +230,7 @@ def register_classroom(app) -> None:
     async def _rotate(request: Request, auftrag_id: int):
         return await auftrag_rotate(request, app, auftrag_id)
 
+    register_lernstand(app)
     register_ansichten(app, "material")
     register_ansichten(app, "course")
     from .lerngruppen import registrieren
