@@ -2,10 +2,178 @@
 <title>Classroom · Meine Ansichten</title>
 <style>
 :root{--ink:var(--foreground,#172943);--line:var(--border,#dbe4ed);--paper:var(--card,#fff);--soft:color-mix(in srgb,var(--ink) 5%,transparent);--sub:color-mix(in srgb,var(--ink) 70%,transparent);--blue:light-dark(#1857ac,#95c3ff);--tint:color-mix(in srgb,var(--blue) 9%,transparent);--green:light-dark(#117457,#76d9b6);--r:var(--radius,12px);color-scheme:light}
-*{box-sizing:border-box}body{margin:0;color:var(--ink);font:14px/1.45 var(--font-sans,system-ui,sans-serif)}main{max-width:980px;margin:auto}button,select,input{font:inherit;color:inherit}button,select{cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 13px;font-size:13px;font-weight:600}button:hover,select:hover{background:var(--soft)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}button:disabled{opacity:.5;cursor:default}.primary,.primary:hover{color:white;background:#1858b3;border-color:transparent}.primary:hover{filter:brightness(1.13)}.plain{border:0;padding:5px;color:var(--sub)}.link{color:var(--blue)}.flex,nav,header,footer,.row,.chapter{display:flex;align-items:center;gap:10px}.grow{flex:1;min-width:0}.wrap{flex-wrap:wrap}.end{margin-left:auto}nav{gap:4px;background:var(--soft);border-radius:10px;padding:4px;margin-bottom:24px}nav button{flex:1;border:0;color:var(--sub);padding:6px;min-height:34px}nav .current{color:var(--blue);background:var(--paper);box-shadow:0 1px 4px #14295620}svg{width:17px;height:17px;flex:none}h1,h2,h3,p{margin:0}h1{font-size:30px;letter-spacing:-1px;line-height:1.2}h2{font-size:18px;letter-spacing:-.4px}h3{font-size:16px}small,.sub{font-size:13px;color:var(--sub)}.badge{display:inline-flex;align-items:center;gap:6px;color:var(--green);background:color-mix(in srgb,currentColor 10%,transparent);font-size:12px;font-weight:600;padding:4px 9px;border-radius:20px}.badge:before{content:"";background:currentColor;border-radius:50%;width:7px;height:7px}.draft{color:var(--sub)}header{flex-wrap:wrap;margin-bottom:22px}.meta{margin-top:7px;color:var(--sub);font-size:13px}.meta svg{width:15px}.bar{margin:18px 0 10px}.box{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:12px}.chapter{width:100%;text-align:left;border:0;justify-content:start;padding:16px;gap:14px;border-radius:0}.chapter strong{display:block;font-size:17px;letter-spacing:-.35px}.chapter small{display:block;font-weight:400;margin-top:3px}.art{width:98px;height:70px;border-radius:9px}.row{padding:12px 18px;border-top:1px solid var(--line);gap:13px}.row strong{display:block;font-size:14px;font-weight:600}label.row{cursor:pointer}label.row:hover{background:var(--soft)}.picked{background:var(--tint)}.ico{display:grid;place-items:center;width:34px;height:36px;border-radius:9px;background:var(--tint);color:var(--blue);flex:none}.doc{background:color-mix(in srgb,var(--green) 11%,transparent);color:var(--green)}input[type=checkbox]{width:18px;height:18px;accent-color:#1858b3;cursor:pointer;margin:0}footer{margin-top:16px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--blue) 24%,transparent);background:var(--tint);border-radius:12px;flex-wrap:wrap}footer b{color:var(--blue)}.dim{opacity:.62}.sheet{background:var(--paper);color:var(--ink);padding:22px;border:1px solid var(--line);width:min(420px,95%);border-radius:16px;box-shadow:0 12px 40px #10224026}.sheet::backdrop{background:#10203966}.sheet p{margin:14px 0}.sheet input:not([type=checkbox]){background:var(--soft);border:1px solid var(--line);width:100%;padding:10px;border-radius:7px;margin:6px 0 14px}.sheet button{margin-top:6px}.sheet svg.qr{width:154px;height:154px;display:block;margin:auto}.danger{color:var(--destructive,#b93738)}.notice{padding:12px;background:var(--tint);border-radius:9px;margin:12px 0}.stretch{width:100%;justify-content:space-between;text-align:left}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:16px}.grid button{display:block;text-align:left;padding:16px;border-radius:14px}.grid .art{width:100%;height:115px;margin-bottom:12px}.grid p{margin-top:6px;font-weight:400}.grid .flex{margin-top:12px}.up{transform:rotate(180deg)}.flag{font-size:12px;color:var(--sub);text-align:center;margin:15px 0}.sheet h2{flex:1}.sheet .flex{flex-wrap:wrap}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:14px/1.45 var(--font-sans,system-ui,sans-serif)}main{max-width:980px;margin:auto}button,select,input{font:inherit;color:inherit}button,select{cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 13px;font-size:13px;font-weight:600}button:hover,select:hover{background:var(--soft)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}button:disabled{opacity:.5;cursor:default}.primary,.primary:hover{color:white;background:#1858b3;border-color:transparent}.primary:hover{filter:brightness(1.13)}.plain{border:0;padding:5px;color:var(--sub)}.link{color:var(--blue)}.flex,nav,header,footer{display:flex;align-items:center;gap:10px}.grow{flex:1;min-width:0}.wrap{flex-wrap:wrap}.end{margin-left:auto}nav{gap:4px;background:var(--soft);border-radius:10px;padding:4px;margin-bottom:24px}nav button{flex:1;border:0;color:var(--sub);padding:6px;min-height:34px}nav .current{color:var(--blue);background:var(--paper);box-shadow:0 1px 4px #14295620}svg{width:17px;height:17px;flex:none}h1,h2,h3,p{margin:0}h1{font-size:30px;letter-spacing:-1px;line-height:1.2}h2{font-size:18px;letter-spacing:-.4px}h3{font-size:16px}small,.sub{font-size:13px;color:var(--sub)}.badge{display:inline-flex;align-items:center;gap:6px;color:var(--green);background:color-mix(in srgb,currentColor 10%,transparent);font-size:12px;font-weight:600;padding:4px 9px;border-radius:20px}.badge:before{content:"";background:currentColor;border-radius:50%;width:7px;height:7px}.draft{color:var(--sub)}header{flex-wrap:wrap;margin-bottom:22px}.meta{margin-top:7px;color:var(--sub);font-size:13px}.meta svg{width:15px}.bar{margin:18px 0 10px}.box{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:12px}.art{width:98px;height:70px;border-radius:9px}input[type=checkbox]{width:18px;height:18px;accent-color:#1858b3;cursor:pointer;margin:0}footer{margin-top:16px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--blue) 24%,transparent);background:var(--tint);border-radius:12px;flex-wrap:wrap}footer b{color:var(--blue)}.sheet{background:var(--paper);color:var(--ink);padding:22px;border:1px solid var(--line);width:min(420px,95%);border-radius:16px;box-shadow:0 12px 40px #10224026}.sheet::backdrop{background:#10203966}.sheet p{margin:14px 0}.sheet input:not([type=checkbox]){background:var(--soft);border:1px solid var(--line);width:100%;padding:10px;border-radius:7px;margin:6px 0 14px}.sheet button{margin-top:6px}.sheet svg.qr{width:154px;height:154px;display:block;margin:auto}.danger{color:var(--destructive,#b93738)}.notice{padding:12px;background:var(--tint);border-radius:9px;margin:12px 0}.stretch{width:100%;justify-content:space-between;text-align:left}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:16px}.grid button{display:block;text-align:left;padding:16px;border-radius:14px}.grid .art{width:100%;height:115px;margin-bottom:12px}.grid p{margin-top:6px;font-weight:400}.grid .flex{margin-top:12px}.flag{font-size:12px;color:var(--sub);text-align:center;margin:15px 0}.sheet h2{flex:1}.sheet .flex{flex-wrap:wrap}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:var(--foreground,#e1ebff);--paper:var(--card,#192537);--line:var(--border,#38455b)}}
-@media(max-width:580px){nav button{font-size:12px;padding:5px 1px;gap:4px}nav svg{display:none}nav{margin-bottom:16px}header{margin-bottom:14px}header>.grow{flex-basis:100%}h1{font-size:26px}.chapter{gap:9px;padding:11px}.chapter strong{font-size:15px}.chapter small,small,.sub{font-size:12px}.art{width:65px;height:60px}.row{padding:11px;gap:9px}.row strong{font-size:13px}.bar{gap:4px}.bar h2{font-size:16px}footer{padding:12px}footer .grow{flex-basis:100%}footer .primary{flex:1}button,select{padding:8px 10px}.meta{gap:6px}.ico{width:30px;height:32px}.sheet{padding:16px}}
+@media(max-width:580px){nav button{font-size:12px;padding:5px 1px;gap:4px}nav svg{display:none}nav{margin-bottom:16px}header{margin-bottom:14px}header>.grow{flex-basis:100%}h1{font-size:26px}.art{width:65px;height:60px}.bar{gap:4px}.bar h2{font-size:16px}footer{padding:12px}footer .grow{flex-basis:100%}footer .primary{flex:1}button,select{padding:8px 10px}.meta{gap:6px}.sheet{padding:16px}}
+/* Aus classroom-zeitstrahl.css, auf die Materialansicht begrenzt */
+@scope (.material) {
+:scope {
+  --ink: #17191d;
+  --muted: #6b7078;
+  --line: #e3e4e7;
+  --line-stark: #c9cbd0;
+  --fehler: #a1140f;
+  --ok: #1c6b2f;
+  --bg: #ffffff;
+}
+
+* { box-sizing: border-box; }
+
+:scope {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+a { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Kopfzeile ------------------------------------------------------------- */
+
+.top {
+  display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: baseline;
+  max-width: 56rem; margin: 0 auto; padding: 1.3rem 1.2rem .8rem;
+  border-bottom: 1px solid var(--line);
+  /* sticky: Status (Klasse · Gruppe) und „Code vergessen“ bleiben bei langem Zeitstrahl erreichbar */
+  position: sticky; top: 0; z-index: 10; background: var(--bg);
+}
+
+.brand { font-weight: 600; letter-spacing: -.01em; }
+
+.status { margin: 0 0 0 auto; color: var(--muted); font-size: .88rem; text-align: right; }
+.fuss {
+  display: flex; gap: .4rem; justify-content: center;
+  padding: 1.4rem 1.2rem 2rem;
+  color: var(--muted); font-size: .8rem;
+}
+:scope {
+  --blatt: #1f5fa8; --blatt-hell: #eaf1fa;
+  --foerder: #0f766e; --foerder-hell: #eef7f6; --foerder-linie: #b9dcd7;
+  --ueben: #ef6c00; --ueben-hell: #fff6ee; --flaeche: #f5f6f8;
+}
+
+/* Vorschaubild der ersten Seite */
+.thumb { display: block; flex: none; width: 92px; height: 122px; object-fit: cover; object-position: top;
+  background: #fff; border: 1px solid var(--line-stark); border-radius: 3px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.thumb.klein { width: 40px; height: 53px; }
+.thumb.quer { object-position: center; }
+.thumb.klein.quer { width: 56px; height: 32px; }
+.thumb.leer { background: repeating-linear-gradient(180deg, #fff 0 7px, #eef0f2 7px 8px); }
+.stunde-thema { margin: 0; color: var(--muted); font-size: .9rem; }
+.datum { display: flex; flex-direction: column; align-items: baseline; flex: none; min-width: 2.6rem; line-height: 1.1; }
+.datum b { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.datum span { font-size: .82rem; color: var(--muted); }
+.liste-titel { margin: 1.6rem 0 .2rem; font-size: .78rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.zeilen { border-bottom: 1px solid var(--line); }
+details.zeile { border-top: 1px solid var(--line); }
+details.zeile > summary { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto 1rem; gap: .3rem 1rem; align-items: center;
+  padding: .85rem 0; cursor: pointer; list-style: none; }
+details.zeile > summary::-webkit-details-marker { display: none; }
+details.zeile > summary::after { content: "\25BE"; color: var(--muted); grid-column: 4; grid-row: 1; }
+details.zeile[open] > summary::after { content: "\25B4"; }
+details.zeile[open] { background: var(--flaeche); margin: 0 -.6rem; padding: 0 .6rem; border-radius: .6rem; }
+.zeile-text { display: flex; flex-direction: column; min-width: 0; }
+.zeile-text .stunde-titel { font-weight: 600; line-height: 1.3; }
+.zeile-text .stunde-thema { font-size: .85rem; }
+.zeile-bilder { display: flex; gap: .3rem; align-items: flex-end; grid-column: 3; grid-row: 1; }
+.zeile-stand { grid-column: 2 / 4; display: flex; align-items: center; gap: .6rem; }
+.balken { appearance: none; display: block; width: 9rem; max-width: 40%; height: 6px; border: 0;
+  border-radius: 3px; background: var(--line); overflow: hidden; }
+.balken::-webkit-progress-bar { background: var(--line); }
+.balken::-webkit-progress-value { background: var(--ok); }
+.balken::-moz-progress-bar { background: var(--ok); }
+.stand { font-size: .8rem; color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
+.stand.fertig { color: var(--ok); font-weight: 700; }
+.marke.extra-marke { align-self: flex-start; margin-top: .2rem; background: var(--foerder); color: #fff; }
+
+/* Aufgeklappt: Blätter | Online üben */
+.zeile-inhalt { padding: 0 0 1rem; }
+.spalten { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1rem 1.4rem;
+  background: #fff; border: 1px solid var(--line-stark); border-radius: .8rem; padding: .9rem; }
+.spalten.eine { grid-template-columns: minmax(0, 1fr); }
+.spalten-kopf { margin: 0 0 .5rem; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.spalten-kopf.foerder { margin-top: 1rem; color: var(--foerder); }
+.spalte > .spalten-kopf:first-child { margin-top: 0; }
+.bzeilen { list-style: none; margin: 0; padding: 0; }
+.bzeile { display: flex; gap: .7rem; align-items: center; padding: .35rem 0; }
+.bzeile .thumb.klein { width: 46px; height: 61px; }
+.bzeile-titel { display: block; font-weight: 600; line-height: 1.25; }
+.bzeile-links { font-size: .86rem; }
+.bzeilen.foerder .link { color: var(--foerder); }
+.ue-gruppe { margin: 0 0 .7rem; }
+.ue-gruppe-kopf { display: flex; align-items: center; gap: .45rem; margin: 0 0 .3rem; font-size: .82rem; font-weight: 600; color: var(--muted); }
+.ue-gruppe-kopf .thumb.klein { width: 20px; height: 27px; box-shadow: none; }
+details.nr-zeile { border: 1px solid var(--line); border-radius: .55rem; margin: 0 0 .3rem; background: #fff; }
+details.nr-zeile > summary { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .6rem; min-height: 2.8rem; padding: .3rem .65rem; cursor: pointer; list-style: none; }
+details.nr-zeile > summary::-webkit-details-marker { display: none; }
+.nr-titel { display: flex; align-items: baseline; gap: .6rem; flex: 1 1 12rem; min-width: 0; }
+details.nr-zeile > summary b { flex: none; min-width: 2.9rem; }
+details.nr-zeile .nr-name { overflow-wrap: anywhere; font-size: .93rem; line-height: 1.35; }
+.nr-stand { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .4rem; margin-left: auto; }
+details.nr-zeile.ist-ueben { border: 2px solid var(--ueben); }
+details.nr-zeile.alles > summary, details.nr-zeile.ist-ok > summary { color: var(--muted); }
+details.nr-zeile[open] { border-color: var(--ink); }
+details.nr-zeile > .uebungen { margin-left: .8rem; margin-right: .8rem; }
+.punkte { display: inline-flex; flex-wrap: wrap; gap: .45rem; align-items: center; margin-left: auto; color: var(--ok); }
+.punkte svg { display: block; width: 1rem; height: 1rem; }
+.stufenzahl { display: inline-flex; align-items: center; gap: .25rem; font-size: .8rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); }
+.stufenzahl::before { content: ''; width: .6rem; height: .6rem; border-radius: 50%; }
+.stufenzahl.stufe-1::before { background: #2e7d32; }
+.stufenzahl.stufe-2::before { background: #ef6c00; }
+.stufenzahl.stufe-3::before { background: #c62828; }
+.zeile-inhalt > .diagnose, .zeile-inhalt > .extra { background: #fff; }
+
+@media (max-width: 40rem) {
+  .spalten { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 34rem) {
+  details.zeile > summary { grid-template-columns: 2.6rem minmax(0, 1fr) 1rem; }
+  details.zeile > summary::after { grid-column: 3; }
+  .zeile-bilder { grid-column: 2; grid-row: 3; }
+  .zeile-stand { grid-column: 2 / 4; grid-row: 2; }
+  .bkarte, .foerder .bkarte { grid-template-columns: 64px minmax(0, 1fr); }
+  .bkarte .thumb, .foerder .bkarte .thumb { width: 64px; height: 85px; }
+  .hervor-kopf .stunde-titel { font-size: 1.15rem; }
+}
+.status { font-weight:normal; letter-spacing:normal; line-height:inherit }
+:scope { color-scheme:light; overflow-wrap:anywhere; border-radius:12px; }
+.material-content { max-width:56rem; margin:auto; padding:1.6rem 1.2rem 1rem }
+.timeline { border-top:1px solid var(--line) }
+:scope .fuss { margin-top:0; border:0; background:none }
+.nr-zeile ul {padding:0 12px 0 30px;font-size: .88rem}
+.nr-zeile li+li {margin-top:5px}
+:scope .choice {display:flex;align-items:center;gap:8px}
+:scope .choice>details {flex:1;min-width:0}
+:scope .choice input {margin-bottom:5px}
+:scope .choice:has(:checked) details {border-color:#8baed9;background:#f1f6fd}
+:scope .choice input:focus-visible {outline-color:#1857ac}
+:scope .choice.inactive {opacity:.55}
+:scope .choice .bzeile-titel {flex:1}
+:scope .choice .thumb {flex-shrink:0}
+:scope .choice .nr-titel {flex-basis:10rem}
+:scope .choice .nr-stand {gap:.3rem}
+:scope .choice .nr-name {min-width:0}
+:scope .choice input {flex:none}
+:scope .choice label {cursor:pointer}
+:scope .top {margin-bottom:0}
+}
+@media(max-width:480px){.material .material-content{padding:1rem .8rem}.material .top{padding:1rem .8rem}.material .spalten{padding:.65rem}}
 </style>
+<template id="stunden"><div class="zeilen">
+<details class="zeile"><summary><time class="datum" datetime="2026-12-16"><b>16</b><span>Dez</span></time><span class="zeile-text"><span class="stunde-titel">Teiler entdecken mit Legionären</span><span class="stunde-thema">Teilbarkeit / Teiler</span></span><span class="zeile-bilder"><span class="thumb leer klein" aria-hidden="true"></span></span><span class="zeile-stand"><span class="balken" aria-hidden="true"></span><span class="stand offen">4 Übungen</span></span></summary><div class="zeile-inhalt"><div class="spalten">
+<div class="spalte"><h3 class="spalten-kopf">Blätter</h3><ul class="bzeilen"><li class="bzeile"><span class="thumb leer klein" aria-hidden="true"></span><span class="bzeile-titel">Legionäre in Reih und Glied</span></li></ul><h3 class="spalten-kopf foerder">Fördermaterial</h3><ul class="bzeilen foerder"><li class="bzeile"><span class="thumb leer klein" aria-hidden="true"></span><span class="bzeile-titel">Teiler mit Plättchen finden</span></li></ul></div>
+<div class="spalte"><h3 class="spalten-kopf">Online üben</h3><div class="ue-gruppe"><p class="ue-gruppe-kopf"><span class="thumb leer klein" aria-hidden="true"></span>Legionäre in Reih und Glied</p>
+<details class="nr-zeile"><summary><span class="nr-titel"><b>Nr. 1</b><span class="nr-name">Legionäre in gleich langen Reihen</span></span><span class="nr-stand"><span class="punkte"><span class="stufenzahl stufe-1" role="img" aria-label="Stufe 1, Anzahl 1">1</span></span></span></summary><ul><li>Nr. 1 ★ Legionäre in gleich langen Reihen</li></ul></details>
+<details class="nr-zeile"><summary><span class="nr-titel"><b>Nr. 2</b><span class="nr-name">Teiler erkennen</span></span><span class="nr-stand"><span class="punkte"><span class="stufenzahl stufe-1" role="img" aria-label="Stufe 1, Anzahl 1">1</span><span class="stufenzahl stufe-2" role="img" aria-label="Stufe 2, Anzahl 1">1</span></span></span></summary><ul><li>Nr. 2 ★ Teiler erkennen</li><li>Nr. 2 ★★ Teiler erkennen</li></ul></details>
+<details class="nr-zeile"><summary><span class="nr-titel"><b>Nr. 3</b><span class="nr-name">Alle Teiler einer Zahl finden</span></span><span class="nr-stand"><span class="punkte"><span class="stufenzahl stufe-3" role="img" aria-label="Stufe 3, Anzahl 1">1</span></span></span></summary><ul><li>Nr. 3 ★★★ Alle Teiler einer Zahl finden</li></ul></details></div></div></div></div></details>
+<details class="zeile"><summary><time class="datum" datetime="2026-12-14"><b>14</b><span>Dez</span></time><span class="zeile-text"><span class="stunde-titel">Vielfache im Punktefeld</span><span class="stunde-thema">Teilbarkeit / Vielfache</span></span><span class="zeile-bilder"><span class="thumb leer klein" aria-hidden="true"></span></span><span class="zeile-stand"><span class="balken" aria-hidden="true"></span><span class="stand offen">3 Übungen</span></span></summary><div class="zeile-inhalt"><div class="spalten">
+<div class="spalte"><h3 class="spalten-kopf">Blätter</h3><ul class="bzeilen"><li class="bzeile"><span class="thumb leer klein" aria-hidden="true"></span><span class="bzeile-titel">Punktefelder untersuchen</span></li></ul></div>
+<div class="spalte"><h3 class="spalten-kopf">Online üben</h3><div class="ue-gruppe"><p class="ue-gruppe-kopf"><span class="thumb leer klein" aria-hidden="true"></span>Punktefelder untersuchen</p>
+<details class="nr-zeile"><summary><span class="nr-titel"><b>Nr. 1</b><span class="nr-name">Vielfache markieren</span></span><span class="nr-stand"><span class="punkte"><span class="stufenzahl stufe-1" role="img" aria-label="Stufe 1, Anzahl 1">1</span></span></span></summary><ul><li>Nr. 1 ★ Vielfache markieren</li></ul></details>
+<details class="nr-zeile"><summary><span class="nr-titel"><b>Nr. 2</b><span class="nr-name">Gemeinsame Vielfache finden</span></span><span class="nr-stand"><span class="punkte"><span class="stufenzahl stufe-1" role="img" aria-label="Stufe 1, Anzahl 1">1</span><span class="stufenzahl stufe-2" role="img" aria-label="Stufe 2, Anzahl 1">1</span></span></span></summary><ul><li>Nr. 2 ★ Gemeinsame Vielfache finden</li><li>Nr. 2 ★★ Gemeinsame Vielfache finden</li></ul></details></div></div></div></div></details></div></template>
 <main id="app"></main><dialog class="sheet" id="sheet"></dialog>
 <template id="qr"><svg class="qr" viewBox="0 0 185 185"><g transform="scale(5)"><path fill="#fff" d="M0 0h37v37h-37z"/><path class="qrline" stroke="#17191d" d="M4 4.5h7m2 0h1m2 0h2m2 0h1m3 0h1m1 0h7m-29 1h1m5 0h1m4 0h1m1 0h3m2 0h2m2 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h4m1 0h2m1 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m3 0h2m3 0h2m1 0h2m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h2m4 0h1m3 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m1 0h3m1 0h1m1 0h1m3 0h3m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-20 1h2m4 0h1m1 0h1m-17 1h1m2 0h1m1 0h1m1 0h1m2 0h4m2 0h2m1 0h2m1 0h2m1 0h1m-26 1h1m3 0h1m3 0h3m1 0h1m1 0h1m1 0h1m2 0h1m1 0h7m-28 1h2m1 0h1m1 0h2m1 0h1m4 0h5m1 0h2m1 0h1m2 0h1m1 0h1m-27 1h1m1 0h1m2 0h1m1 0h3m2 0h2m1 0h2m1 0h2m2 0h2m1 0h2m-28 1h1m4 0h2m3 0h2m1 0h1m2 0h1m1 0h1m3 0h1m1 0h1m2 0h1m-25 1h2m1 0h2m3 0h3m7 0h1m1 0h1m1 0h3m-28 1h2m3 0h1m1 0h1m2 0h8m1 0h3m1 0h1m3 0h1m-29 1h2m1 0h3m1 0h1m3 0h1m5 0h2m1 0h1m1 0h2m1 0h1m-24 1h3m1 0h3m1 0h7m1 0h4m5 0h2m-29 1h2m6 0h1m3 0h1m1 0h1m3 0h1m2 0h4m1 0h1m1 0h1m-25 1h3m2 0h3m1 0h3m1 0h1m2 0h1m3 0h3m1 0h1m-25 1h2m3 0h4m2 0h3m1 0h1m3 0h2m3 0h1m-29 1h3m2 0h4m4 0h1m3 0h1m1 0h7m1 0h2m-21 1h1m1 0h2m3 0h1m2 0h3m3 0h1m1 0h1m1 0h1m-29 1h7m6 0h3m1 0h1m1 0h2m1 0h1m1 0h1m3 0h1m-29 1h1m5 0h1m2 0h4m2 0h1m1 0h1m1 0h2m3 0h2m1 0h1m-28 1h1m1 0h3m1 0h1m1 0h3m7 0h7m2 0h2m-29 1h1m1 0h3m1 0h1m2 0h3m1 0h1m2 0h3m4 0h1m3 0h1m-28 1h1m1 0h3m1 0h1m4 0h1m1 0h2m1 0h6m3 0h4m-29 1h1m5 0h1m1 0h2m4 0h1m2 0h1m1 0h5m1 0h1m1 0h2m-29 1h7m2 0h1m2 0h2m1 0h1m1 0h1m2 0h3m1 0h2m1 0h1"/></g></svg></template>
 <script>
@@ -39,47 +207,120 @@ const chapters=[
 const app=document.querySelector('main'),sheet=document.querySelector('dialog'),url='https://example.org/klasse-05'
 let mode=1,editing=false,live=true,group='5a',nameView='Klasse 05',msg='',opened=[true,false],chosen=new Set(['01','02']),hiddenRows=new Set(),pending=new Set()
 function status(){return live?'<span class="badge">Öffentlich</span>':'<span class="badge draft">Entwurf</span>'}
-function go(n){editing=false;mode=n;msg='';render()}
+function go(n){remember();editing=false;mode=n;msg='';render()}
 function btn(text,fn,cls='',ic=''){return `<button class="${cls}" onclick="${fn}">${ic?icon(ic):''}${text}</button>`}
-function chapter([title,date,items],n){
- const visible=items.map((_,i)=>i).filter(i=>editing||!hiddenRows.has(''+n+i))
- if(!visible.length)return ''
- const count=visible.filter(i=>i>0).length
- const info=[date,visible.includes(0)?'1 Arbeitsblatt':'',count?count+(count===1?' Übung':' Übungen'):''].filter(Boolean).join(' · ')
- return `<section class="box"><button class="chapter" aria-expanded="${opened[n]}" onclick="opened[${n}]=!opened[${n}];render()">
- ${art(n)}<span class="grow"><strong>${title}</strong><small>${info}</small></span>${icon('down',opened[n]?'up':'')}</button>
- ${!opened[n]?'':visible.map(i=>{
- const id=''+n+i,can=mode===1&&(i||editing),picked=editing?!pending.has(id):chosen.has(id)
- const tag=can?'label':'div'
- return `<${tag} class="row ${editing&&!picked?'dim':can&&picked&&!editing?'picked':''}">
- <span class="ico ${i?'':'doc'}">${icon(i?'task':'doc')}</span>
- <span class="grow"><strong>${items[i]}</strong><small>${i?'Übung '+i:'Arbeitsblatt'}</small></span>
- ${can?`<input aria-label="${editing?'Sichtbar':'Für Auftrag auswählen'} · ${items[i]}" type="checkbox" ${picked?'checked':''} onchange="toggleItem('${id}',this.checked)">`:''}</${tag}>`
- }).join('')}</section>`
+const expanded=new Set()
+function toggleLessons(){
+ const visible=[...app.querySelectorAll('details.zeile')]
+ const next=!visible.every(row=>row.open)
+ visible.forEach(row=>row.open=next)
+ remember()
 }
-function toggleItem(id,on){
- let s=editing?pending:chosen
- if(editing?!on:on)s.add(id);else s.delete(id)
- render();document.querySelectorAll('input[type=checkbox]').forEach(x=>{if(x.getAttribute('aria-label').endsWith(chapters[+id[0]][2][+id[1]]))x.focus({preventScroll:true})})
+app.addEventListener('toggle',event=>{
+ if(!event.target.matches('details.zeile'))return
+ remember()
+ const control=app.querySelector('.bar button')
+ if(control)control.textContent=[...app.querySelectorAll('details.zeile')].every(row=>row.open)?'Alle schließen':'Alle öffnen'
+},true)
+function remember(){
+ app.querySelectorAll('details.zeile').forEach(row=>opened[row.dataset.index]=row.open)
+ app.querySelectorAll('.nr-zeile').forEach(row=>row.open?expanded.add(row.dataset.key):expanded.delete(row.dataset.key))
 }
-function edit(){editing=true;pending=new Set(hiddenRows);msg='';render()}
-function save(){hiddenRows=pending;hiddenRows.forEach(id=>chosen.delete(id));editing=false;msg='Sichtbarkeit im Entwurf übernommen.';render()}
+function thumbnail(n,help){
+ const color=help?'#178276':'#20528c'
+ return `<svg class="thumb klein" viewBox="0 0 90 120" aria-hidden="true">
+ <rect width="90" height="120" fill="white"/><path fill="${color}" d="M6 6h78v9H6zM7 19h45v3H7z"/>
+ <svg x="7" y="27" width="76" height="38" viewBox="0 0 140 100" preserveAspectRatio="xMidYMid slice">${art(help?1:n).split('slice">')[1].split('</svg>')[0]}</svg>
+ ${[72,88,104].map(y=>`<circle cx="10" cy="${y}" r="3" fill="${color}"/><path d="M17 ${y}h62m-62 5h46" stroke="#adbac8" stroke-width="2"/>`).join('')}</svg>`
+}
+function choice(item,key,title){
+ const wrap=document.createElement(item.matches('li')?'li':'div')
+ wrap.className='choice'
+ item.before(wrap)
+ if(item.matches('li')){
+   wrap.classList.add('bzeile')
+   wrap.append(...item.childNodes)
+   item.remove()
+ }else wrap.append(item)
+ const box=document.createElement('input')
+ box.type='checkbox'
+ box.dataset.key=key
+ box.setAttribute('aria-label',(editing?'Sichtbar: ':'Für Auftrag: ')+title)
+ box.checked=editing?!pending.has(key):chosen.has(key)
+ wrap.classList.toggle('inactive',editing&&!box.checked)
+ box.setAttribute('onchange','changeChoice(this)')
+ box.toggleAttribute('checked',box.checked)
+ wrap.append(box)
+}
+function changeChoice(box){
+ const key=box.dataset.key
+   remember()
+   const set=editing?pending:chosen
+   if(editing?!box.checked:box.checked)set.add(key);else set.delete(key)
+   render()
+   app.querySelector('input[data-key="'+key+'"]').focus({preventScroll:true})
+ }
+function material(student){
+ const fragment=document.querySelector('#stunden').content.cloneNode(true)
+ fragment.querySelectorAll('.zeile').forEach((row,n)=>{
+   row.dataset.index=n
+   row.open=opened[n]
+   row.querySelectorAll('.thumb').forEach(t=>t.outerHTML=thumbnail(n,!!t.closest('.foerder')))
+   const doc=row.querySelector('.bzeilen:not(.foerder)')
+   if(!editing&&hiddenRows.has(n+'0')){
+     doc.previousElementSibling.remove();doc.remove()
+     row.querySelector('.zeile-bilder').replaceChildren()
+     row.querySelector('.ue-gruppe-kopf').textContent='Weitere Übungen'
+   }else if(editing)choice(doc.querySelector('li'),n+'0',chapters[n][2][0])
+   const help=row.querySelector('ul.foerder')
+   if(help){
+     if(editing)choice(help.querySelector('li'),n+'h',help.textContent)
+     else if(hiddenRows.has(n+'h')){help.previousElementSibling.remove();help.remove()}
+   }
+   row.querySelectorAll('.nr-zeile').forEach((item,i)=>{
+     const key=''+n+(i+1)
+     item.dataset.key=key
+     item.open=expanded.has(key)
+     if(!editing&&hiddenRows.has(key))item.remove()
+     else if(!student)choice(item,key,chapters[n][2][i+1])
+   })
+   const count=row.querySelectorAll('.nr-zeile li').length
+   row.querySelector('.stand').textContent=count===1?'1 Übung':count+' Übungen'
+   if(!count){row.querySelector('.zeile-stand').remove();row.querySelector('.ue-gruppe').parentNode.remove()}
+
+   row.querySelectorAll('.spalte').forEach(col=>{if(!col.querySelector('.bzeile,.ue-gruppe'))col.remove()})
+   if(row.querySelectorAll('.spalte').length<2)row.querySelector('.spalten').classList.add('eine')
+   if(!row.querySelector('.spalte'))row.remove()
+ })
+ const host=document.createElement('div')
+ host.append(fragment)
+ return `<section class="material">
+ ${student?'<div class="top"><span class="brand">Online‑Material</span><h1 class="status">Klasse 05</h1></div>':''}
+ <div class="material-content"><div class="timeline">${host.querySelector('.zeile')?host.innerHTML:'Noch keine Stunden'}</div></div>
+ ${student?'<div class="fuss">Online-Material · Vorschau ohne Downloads</div>':''}</section>`
+}
+function edit(){remember();editing=true;pending=new Set(hiddenRows);msg='';render()}
+function save(){remember();hiddenRows=pending;hiddenRows.forEach(id=>chosen.delete(id));editing=false;msg='Sichtbarkeit im Entwurf übernommen.';render()}
 function render(){
  let head=`<nav aria-label="Mockups">${['Meine Ansichten','Unterricht planen','Schülervorschau'].map((t,i)=>btn(t,'go('+i+')',mode===i?'current':'',['list','book','eye'][i])).join('')}</nav>`
  if(!mode){
  app.innerHTML=head+`<header><div class="grow"><h1>Meine Ansichten</h1><p class="meta">Material für deine Lerngruppen</p></div></header>
  <div class="grid">${[nameView,'Teilbarkeit · Fördergruppe'].map((t,i)=>`<button onclick="openView(${i})">${art(i)}<h2>${t}</h2><p class="sub">Mathematik · ${i?'5b':'5a'} · 2 Themen</p><div class="flex">${i?'<span class="badge draft">Entwurf</span>':status()}<span class="end link">Öffnen →</span></div></button>`).join('')}</div>`+demo();return}
  let student=mode===2
- app.innerHTML=head+`<header><div class="grow"><div class="flex wrap"><h1>${nameView}</h1>${student?'':status()}</div>
- <div class="flex meta wrap">Mathematik <span>·</span> Teilbarkeit ${student?'':'<span>·</span>'+icon('group')+' 5a'}</div></div>
- ${student?btn('Zur Planung','go(1)'):editing?btn('Abbrechen','go(1)')+btn('Übernehmen','save()','primary','check'):
+ if(student){
+   app.innerHTML=head+material(true)+demo()
+   return
+ }
+ app.innerHTML=head+`<header><div class="grow"><div class="flex wrap"><h1>${nameView}</h1>${status()}</div>
+ <div class="flex meta wrap">Mathematik <span>·</span> Teilbarkeit ${'<span>·</span>'+icon('group')+' 5a'}</div></div>
+ ${editing?btn('Abbrechen','go(1)')+btn('Übernehmen','save()','primary','check'):
  btn('Bearbeiten','edit()','','edit')+btn(live?'Teilen':'Veröffentlichen','share()','primary','share')+'<button aria-label="Ansicht verwalten" onclick="manage()">'+icon('more')+'</button>'}</header>
  ${msg?'<p role="status" class="notice">'+msg+'</p>':''}
- <div class="flex bar wrap"><h2 class="grow">${student?'Unterrichtsmaterial':editing?'Sichtbarkeit bearbeiten':'Material & Übungen'}</h2>
- ${btn(opened.every(Boolean)?'Alle schließen':'Alle öffnen','opened.fill(!opened.every(Boolean));render()','plain link')}</div>
+ <div class="flex bar wrap"><h2 class="grow">${editing?'Sichtbarkeit bearbeiten':'Zeitstrahl'}</h2>
+ ${btn(opened.every(Boolean)?'Alle schließen':'Alle öffnen','toggleLessons()','plain link')}</div>
  ${editing?'<p class="notice">Angehakte Inhalte sind sichtbar. '+(live?'Änderungen werden beim Übernehmen sofort öffentlich.':'')+'</p>':''}
- ${chapters.map(chapter).join('')}${!editing&&hiddenRows.size===7?'<p class="notice">Keine sichtbaren Inhalte.</p>':''}
- ${student?'<p class="sub">Die Vorschau zeigt nur die öffentliche Gliederung.</p>':editing?'':`<footer><div class="grow"><b>${chosen.size===1?'1 Übung':chosen.size+' Übungen'} ausgewählt</b><br><small>Für einen neuen Auftrag</small></div>
+ ${material(false)}
+ ${editing?'':`<footer><div class="grow"><b>${chosen.size===1?'1 Aufgabe':chosen.size+' Aufgaben'} ausgewählt</b><br><small>Alle Stufen der gewählten Nummern</small></div>
  <select aria-label="Lerngruppe" onchange="group=this.value">${['5a','5b'].map(g=>'<option value="'+g+'" '+(g===group?'selected':'')+'>Gruppe '+g+'</option>').join('')}</select>
  <button class="primary" onclick="assign()" ${chosen.size?'':'disabled'}>Auftrag erstellen ${icon('arrow')}</button></footer>`}`+demo()
 }
@@ -94,13 +335,13 @@ function openView(i){
 }
 function manage(){dialog('Ansicht verwalten','<p>Version 3 · 16. Dezember 2026<br><small>Feste Version · 754e82da09c1</small></p>'+btn('Versionsverlauf','versions()','stretch','book')+(live?btn('Veröffentlichung zurückziehen','withdraw()','stretch danger'):'') )}
 function versions(){dialog('Versionsverlauf','<p><b>Version 3 · aktuell</b><br>16. Dezember · Teiler entdecken mit Legionären ergänzt</p><p><b>Version 2</b><br>14. Dezember · Vielfache im Punktefeld ergänzt</p>'+btn('Zurück','manage()'))}
-function withdraw(){dialog('Veröffentlichung zurückziehen?','<p>Die Ansicht ist dann über den öffentlichen Link nicht mehr erreichbar.</p>'+btn('Abbrechen','sheet.close()')+' '+btn('Zurückziehen','live=false;sheet.close();render()','danger'))}
+function withdraw(){dialog('Veröffentlichung zurückziehen?','<p>Die Ansicht ist dann über den öffentlichen Link nicht mehr erreichbar.</p>'+btn('Abbrechen','sheet.close()')+' '+btn('Zurückziehen','remember();live=false;sheet.close();render()','danger'))}
 function share(){
- if(!live){dialog('Ansicht veröffentlichen?','<p>Alle mit dem Link sehen die freigegebene Gliederung.</p>'+btn('Veröffentlichen','live=true;render();share()','primary'));return}
+ if(!live){dialog('Ansicht veröffentlichen?','<p>Alle mit dem Link sehen die freigegebene Gliederung.</p>'+btn('Veröffentlichen','remember();live=true;render();share()','primary'));return}
  dialog('Klasse 05 teilen','<p>Alle mit dem Link sehen die öffentliche Gliederung. Aufträge bleiben in der Lerngruppe.</p>'+document.querySelector('#qr').innerHTML+'<label>Beispiellink<input readonly value="'+url+'" onclick="this.select()"></label><button class="primary" onclick="copyLink(this)">'+icon('copy')+' Link kopieren</button> '+btn('Schülervorschau','sheet.close();go(2)','plain link'))
 }
 async function copyLink(b){try{await navigator.clipboard.writeText(url);b.textContent='Link kopiert'}catch{sheet.querySelector('input').select();b.textContent='Link markiert'}}
 function assign(){dialog('Auftrag für '+group,'<p>'+Array.from(chosen).sort().map(id=>'• '+chapters[+id[0]][2][+id[1]]).join('<br>')+'</p><label>Titel<input maxlength="70" value="Teilbarkeit üben"></label><label>Fällig am (optional)<input type="date"></label><p class="sub">Nur die Übungen werden übernommen. Im Mockup wird nichts verschickt.</p>'+btn('Abbrechen','sheet.close()')+' '+btn('Entwurf vormerken','done()','primary'))}
-function done(){msg='Auftragsentwurf für '+group+' im Mockup vorgemerkt. Nichts wurde versendet.';sheet.close();render()}
+function done(){remember();msg='Auftragsentwurf für '+group+' im Mockup vorgemerkt. Nichts wurde versendet.';sheet.close();render()}
 render()
 </script></html>
