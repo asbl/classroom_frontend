@@ -91,14 +91,17 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
                 raise ClassroomError(400, "Die Frist muss zwischen heute und dem Löschdatum liegen.")
         if not gruppe_id and (ziel or faellig or text or portal):
             raise ClassroomError(400, "Bitte eine Lerngruppe wählen.")
+        datei = form.get("datei") == "ja"
+        if datei and not text:
+            raise ClassroomError(400, "Für einen Datei-Upload bitte einen Abgabeauftrag eintragen.")
         if text and (not portal or len(text) > 2000):
-            raise ClassroomError(400, "Für eine Textabgabe die Schülerstartseite aktivieren und maximal 2000 Zeichen verwenden.")
+            raise ClassroomError(400, "Für eine Abgabe die Schülerstartseite aktivieren und maximal 2000 Zeichen verwenden.")
         if any(not re.fullmatch(r"[1-9][0-9]{0,17}", mid) for mid in ziel):
             raise ClassroomError(400, "Teilgruppe prüfen.")
         niveau = str(form.get("niveau") or "")
         if niveau and (not gruppe_id or niveau not in {"Basis", "Standard", "Erweiterung"}):
             raise ClassroomError(400, "Niveau prüfen.")
-        ausgabe = dict(niveau=niveau, ziel=list(map(int, ziel)) or None, portal=portal, aufgabe=text, faellig=faellig)
+        ausgabe = dict(datei=datei, niveau=niveau, ziel=list(map(int, ziel)) or None, portal=portal, aufgabe=text, faellig=faellig)
         reader = classroom_reader(settings)
         auswahl = None
         if "planung" in form:

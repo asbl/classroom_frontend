@@ -403,3 +403,7 @@ button:disabled { opacity: .55; cursor: default }
   body:has(.portal) .portal :is(form,button) { display:none!important }
   .druckplan, .portal article { break-inside:avoid; color:black; background:white }
 }
+
+.portal .view-form:has(input[type=file]) { grid-template-columns: minmax(0,1fr) }
+.portal input[type=file] { min-width:0; padding:.55rem; background:#fff; border:1px dashed #7396c2 }
+.portal input::file-selector-button { padding:.45rem; color:#154e99; background:#e8f2ff; border:0; border-radius:.4rem }

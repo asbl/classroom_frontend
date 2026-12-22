@@ -77,6 +77,7 @@
       const a = daten.ausgabe;
       block.querySelector('[name=niveau]').value = a.niveau || '';
       block.querySelector('[name=portal]').checked = !!a.portal;
+      block.querySelector('[name=datei]').checked = !!a.datei;
       block.querySelector('[name=aufgabe]').value = a.aufgabe || '';
       block.querySelector('[name=faellig]').value = a.faellig || '';
       const boxes = [...block.querySelectorAll('[name=ziel]')];
@@ -104,6 +105,7 @@
     if (block) {
       const ziel = [...block.querySelectorAll('[name=ziel]:checked')].map(box => box.value);
       daten.ausgabe = { ziel, niveau: block.querySelector('[name=niveau]').value, teilgruppe: !!ziel.length || !form.elements.lerngruppe.validity.valid,
+        datei: block.querySelector('[name=datei]').checked,
         portal: block.querySelector('[name=portal]').checked, aufgabe: block.querySelector('[name=aufgabe]').value,
         faellig: block.querySelector('[name=faellig]').value };
     }

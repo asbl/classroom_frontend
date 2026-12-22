@@ -63,7 +63,7 @@ def _zeit(text):
     return zeit.astimezone(timezone.utc).isoformat()
 
 
-def importieren(db, settings, path, *, quelle, quellgruppe, gruppe, ansicht, lehrkraft, zuordnung=None):
+def importieren(db, settings, path, *, quelle, quellgruppe, gruppe, ansicht, lehrkraft, zuordnung=None, sync_id=None):
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", quelle):
         raise ValueError("Ungültige Quellkennung.")
     mapping = {} if zuordnung is None else zuordnung
@@ -72,7 +72,10 @@ def importieren(db, settings, path, *, quelle, quellgruppe, gruppe, ansicht, leh
             or any(type(mid) is not int or not 0 < mid < 2**63 for mid in mapping.values())):
         raise ValueError("Zuordnung enthält unbekannte Personen.")
     report = dict(teilnehmer=len(personen), neu=0, uebernommen=0, unveraendert=0, aelter=0, nicht_passend=0)
+    unbekannt = set()
     with db:
+        if sync_id is not None and db.execute("SELECT 1 FROM classroom_archiv WHERE gruppe=?", (gruppe,)).fetchone():
+            raise ValueError("Gruppe archiviert.")
         row = db.execute("""SELECT g.lehrer_id FROM classroom_gruppen g JOIN classroom_lehrer l ON l.id=g.lehrer_id
             JOIN classroom_gruppenansichten ga ON ga.gruppe=g.id
             WHERE g.id=? AND l.username=? AND l.aktiv=1 AND ga.ansicht=?""",
@@ -85,6 +88,8 @@ def importieren(db, settings, path, *, quelle, quellgruppe, gruppe, ansicht, leh
             raise ValueError("Kurskennung weicht ab oder der Kurs hat keine sichtbaren H5P-Pakete.")
         src = db.execute("""SELECT id,gruppe,ansicht,erstellt FROM classroom_h5p_quellen
             WHERE quelle=? AND kurs=? AND quellgruppe=?""", (quelle, slug, quellgruppe)).fetchone()
+        if sync_id is not None and (not src or src[0] != sync_id):
+            raise ValueError("Die ursprüngliche Zuordnung ist nicht mehr vorhanden.")
         jetzt = datetime.now(timezone.utc).isoformat()
         if src:
             if src[1:] != (gruppe, ansicht, erstellt):
@@ -103,6 +108,9 @@ def importieren(db, settings, path, *, quelle, quellgruppe, gruppe, ansicht, leh
                 if alt[0] != seit or (mid is not None and mid != alt[1]):
                     raise ValueError(f"Widersprüchliche Zuordnung für Quell-ID {pid}.")
                 continue
+            if sync_id is not None:
+                unbekannt.add(pid)
+                continue
             if mid is not None:
                 if not db.execute(
                         "SELECT 1 FROM classroom_mitglieder WHERE gruppe=? AND id=?", (gruppe, mid)).fetchone():
@@ -118,6 +126,8 @@ def importieren(db, settings, path, *, quelle, quellgruppe, gruppe, ansicht, leh
                 report["neu"] += 1
             db.execute("INSERT INTO classroom_h5p_personen VALUES(?,?,?,?)", (sid, pid, seit, mid))
         for pid, ident, paket, geloest, fertig, punkte, maximum, versuche, zeit in staende:
+            if pid in unbekannt:
+                continue
             paket = paket.lower() if isinstance(paket, str) else ""
             if (ident, paket) not in erlaubt:
                 report["nicht_passend"] += 1
@@ -138,6 +148,8 @@ def importieren(db, settings, path, *, quelle, quellgruppe, gruppe, ansicht, leh
             else:
                 db.execute("INSERT OR REPLACE INTO classroom_h5p_stand VALUES(?,?,?,?,?,?,?,?,?,?)", key + werte)
                 report["uebernommen"] += 1
+    if sync_id is not None:
+        report["unbekannt"] = len(unbekannt)
     return report
 
 

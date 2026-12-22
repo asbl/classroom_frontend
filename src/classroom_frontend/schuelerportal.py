@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from classroom_core.classroom_basis import hash_join_code, make_token, token_ablauf
 from classroom_core.gruppen import eintragen
 from .classroom_konten import _cr_bremse, _cr_require, _ip
+from . import dateiabgabe
 from .cockpit import aufgaben, fortschritt, h5p, inhalte, oeffentlich, profil
 
 URL = "/classroom/mein"
@@ -68,13 +69,19 @@ def start(db, settings, person, vorschau=False):
             if not vorschau:
                 teile.append(f'<form method="post" action="{URL}/start/{aid}"><button>Übungen öffnen</button></form>')
             if a["text"]:
-                teile.append(f'<h4>Textabgabe</h4><p>{e(a["text"])}</p>')
-                if a["antwort"]:
-                    teile.append(f'<blockquote>{e(a["antwort"])}</blockquote>')
+                teile.append(f'<h4>Abgabe</h4><p>{e(a["text"])}</p>')
+                if a["zeit"]:
+                    teile.append(dateiabgabe.anzeige(a, "" if vorschau else f"{URL}/datei/{aid}"))
+                elif vorschau and a["datei"]:
+                    teile.append(f"<p>Text oder Datei · {dateiabgabe.HINWEIS}</p>")
                 elif not vorschau:
-                    teile.append(f"""<form method="post" class="view-form" action="{URL}/abgabe/{aid}">
-                      <label>Deine Antwort<textarea name="text" required maxlength="6000" rows="5"></textarea></label>
-                      <small>Nur deine Lehrkraft sieht die Antwort. Nach dem Absenden ist sie verbindlich.</small>
+                    upload = (f'<label>Datei auswählen<input type="file" name="datei" accept="{dateiabgabe.ACCEPT}"></label>'
+                              f'<small>{dateiabgabe.HINWEIS}. Keine Namen oder persönlichen Metadaten verwenden.</small>'
+                              if a["datei"] else "")
+                    teile.append(f"""<form method="post" enctype="multipart/form-data" class="view-form" action="{URL}/abgabe/{aid}">
+                      <label>{"Text oder Datei" if upload else "Deine Antwort"}
+                      <textarea name="text" {"" if upload else "required"} maxlength="6000" rows="5"></textarea></label>{upload}
+                      <small>Nur du und deine Lehrkraft sehen die Antwort. Nach dem Absenden ist sie verbindlich.</small>
                       <button>Antwort abgeben</button></form>""")
                 if a["feedback"]:
                     teile.append(f'<h4>Rückmeldung deiner Lehrkraft</h4><blockquote>{e(a["feedback"])}</blockquote>')
@@ -134,7 +141,23 @@ def registrieren(app):
     @app.post(URL + "/{aktion}/{aid}")
     async def handeln(request: Request, aktion: str, aid: int):
         db, settings = app.state.db, app.state.settings
-        form = await request.form()
+        text, datei = "", None
+        if aktion == "abgabe":
+            _, vorher = _session(db, request)
+            if not vorher:
+                return _login("Bitte neu anmelden.", 401)
+            auftrag = next((a for a in _liste(db, vorher[1], vorher[0]) if a["id"] == aid), None)
+            if not auftrag:
+                return seite("Auftrag nicht verfügbar.", 404)
+            if not auftrag["text"] or auftrag["zeit"]:
+                return seite("Abgabe nicht möglich.", 409)
+            try:
+                text, datei = await dateiabgabe.lesen(request, auftrag["datei"])
+            except dateiabgabe.ZuGross:
+                return seite(f'<p>Maximal 5 MiB pro Datei.</p><a href="{URL}#a{aid}">Zurück</a>', 413)
+            except (ValueError, dateiabgabe.MultiPartException):
+                return seite(f'<p>Bitte Dateiname, Format und Inhalt prüfen. {dateiabgabe.HINWEIS}.</p>'
+                             f'<a href="{URL}#a{aid}">Zurück</a>', 400)
         with db:
             digest, person = _session(db, request)
             if not person:
@@ -150,12 +173,41 @@ def registrieren(app):
                 token = make_token(settings, aid, "portal." + digest + nonce,
                                    min(bis, token_ablauf(settings, a["ende"])), "gruppe")
                 return RedirectResponse("/classroom.html#cr=" + token, 303, headers=HEADERS)
-            text = str(form.get("text", "")).strip()
-            if aktion != "abgabe" or not a["text"] or not 1 <= len(text) <= 6000 or a["antwort"]:
+            if (aktion != "abgabe" or not a["text"] or len(text) > 6000 or a["zeit"]
+                    or not (text or datei) or (datei and not a["datei"])
+                    or a["nonce"] != auftrag["nonce"]):
                 return seite("Abgabe nicht möglich.", 409)
             db.execute("INSERT INTO classroom_abgaben(auftrag,mitglied,antwort,erstellt) VALUES(?,?,?,?)",
                        (aid, mid, text, datetime.now(timezone.utc).isoformat()))
+            if datei:
+                db.execute("INSERT INTO classroom_dateien VALUES(?,?,?,?)", (aid, mid, *datei))
         return RedirectResponse(f"{URL}#a{aid}", 303, headers=HEADERS)
+
+    @app.get(URL + "/datei/{aid}")
+    async def eigene_datei(request: Request, aid: int):
+        db = app.state.db
+        with db:
+            _, person = _session(db, request)
+            if not person:
+                return _login("Bitte neu anmelden.", 401)
+            mid, gid, *_ = person
+            if not any(a["id"] == aid for a in _liste(db, gid, mid)):
+                return seite("Nicht verfügbar.", 404)
+            return dateiabgabe.download(db, aid, mid)
+
+    @app.get("/classroom/gruppen/{gid}/datei/{aid}/{mid}")
+    async def abgabe_datei(request: Request, gid: int, aid: int, mid: int):
+        if denied := _cr_require(request, app):
+            return denied
+        db = app.state.db
+        with db:
+            if not db.execute("""SELECT 1 FROM classroom_gruppen g
+                    JOIN classroom_gruppenauftraege b ON b.gruppe=g.id
+                    JOIN classroom_mitglieder m ON m.gruppe=g.id
+                    WHERE g.lehrer_id=? AND g.id=? AND b.auftrag=? AND m.id=?""",
+                    (request.state.lehrer_id, str(gid), str(aid), str(mid))).fetchone():
+                return seite("Nicht verfügbar.", 404)
+            return dateiabgabe.download(db, aid, mid)
 
     @app.get("/classroom/gruppen/{gid}/vorschau/{mid}")
     async def vorschau(request: Request, gid: int, mid: int):

@@ -92,7 +92,7 @@ def _quelle(src, digest):
     src.commit()
 
 
-def test_import(classroom, monkeypatch, capsys):
+def _kursraum(classroom):
     settings = Settings.from_env()
     raw = _catalog("kurs-zahlen", "Zahlen", kind="course").model_dump(mode="json", by_alias=True)
     mid = "h5p:course-1:a1"
@@ -106,6 +106,11 @@ def test_import(classroom, monkeypatch, capsys):
     path = classroom / "synthetisch.sqlite3"
     with closing(sqlite3.connect(path)) as src:
         _quelle(src, digest)
+    return settings, path, digest
+
+
+def test_import(classroom, monkeypatch, capsys):
+    settings, path, digest = _kursraum(classroom)
     vorher = path.read_bytes()
     with TestClient(create_app(), base_url="https://classroom.example.org") as client:
         _login(client)

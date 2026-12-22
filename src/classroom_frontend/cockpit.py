@@ -9,6 +9,7 @@ from classroom_core.gruppen import ZUGEWIESEN
 from classroom_core.view_store import get_view, permitted, public_view
 
 from .h5p_import import aktivitaeten
+from .dateiabgabe import anzeige
 
 
 def inhalte(db, gid, owner):
@@ -54,11 +55,13 @@ def aufgaben(db, gid, mid=None):
     """Einschließlich noch nicht begonnener Zuweisungen. Keine Verknüpfung freier Kürzel."""
     result = defaultdict(list)
     rows = db.execute("""SELECT m.id,a.id,a.titel,a.expires,a.positionen,x.portal,x.faellig,x.aufgabe,
-        b.antwort,b.rueckmeldung,b.erstellt,b.version,p.id FROM classroom_mitglieder m
+        b.antwort,b.rueckmeldung,b.erstellt,b.version,p.id,d.auftrag,f.name,length(f.inhalt),g.sitzung FROM classroom_mitglieder m
         JOIN classroom_gruppenauftraege g ON g.gruppe=m.gruppe
         JOIN classroom_auftraege a ON a.id=g.auftrag
         LEFT JOIN classroom_ausgaben x ON x.auftrag=g.auftrag
         LEFT JOIN classroom_abgaben b ON b.auftrag=g.auftrag AND b.mitglied=m.id
+        LEFT JOIN classroom_dateiaufgaben d ON d.auftrag=g.auftrag
+        LEFT JOIN classroom_dateien f ON f.auftrag=g.auftrag AND f.mitglied=m.id
         LEFT JOIN classroom_pseudonyme p ON p.auftrag_id=a.id AND p.quelle='gruppe' AND p.pseudonym=m.kuerzel
         WHERE m.gruppe=? AND (? IS NULL OR m.id=?) AND """ + ZUGEWIESEN +
         " ORDER BY nullif(x.faellig,'') IS NULL,x.faellig,a.id DESC", (gid, mid, mid))
@@ -69,7 +72,7 @@ def aufgaben(db, gid, mid=None):
         JOIN classroom_mitglieder m ON m.gruppe=g.gruppe AND m.kuerzel=p.pseudonym
         WHERE p.quelle='gruppe' AND g.gruppe=? AND (? IS NULL OR m.id=?)""", (gid, mid, mid)):
         staende[pid][pos] = (status, json.loads(zahlen), zeit[:10])
-    for person, aid, titel, ende, pos, portal, frist, text, antwort, feedback, zeit, version, pid in rows:
+    for person, aid, titel, ende, pos, portal, frist, text, antwort, feedback, zeit, version, pid, datei, name, size, nonce in rows:
         details = []
         fertig = 0
         for i, eintrag in enumerate(json.loads(pos)):
@@ -77,8 +80,9 @@ def aufgaben(db, gid, mid=None):
             fertig += status == "erledigt"
             details.append((eintrag["titel"], status, z, stand))
         result[person].append(dict(id=aid, titel=titel, ende=ende, portal=portal, frist=frist, text=text,
+                                   datei=bool(datei), dateiname=name, bytes=size, nonce=nonce,
                                    antwort=antwort, feedback=feedback, zeit=zeit, version=version or 0,
-                                   fertig=fertig, details=details, offen=fertig < len(details) or (text and not antwort)))
+                                   fertig=fertig, details=details, offen=fertig < len(details) or (text and not zeit)))
     return result
 
 
@@ -162,17 +166,18 @@ def cockpit(db, settings, gid, owner, personen):
         texte = [a for a in liste if a["text"]]
         zeilen.append(f'<tr><th><a href="#profil-{mid}">{name}</a></th><td>{len(liste)-anzahl} / {len(liste)}</td>'
                       f'<td>{sum(k[3] for k in h)} / {len(h) if h else "–"}</td>'
-                      f'<td>{sum(bool(a["antwort"]) for a in texte)} / {len(texte)}</td>'
+                      f'<td>{sum(bool(a["zeit"]) for a in texte)} / {len(texte)}</td>'
                       f'<td><a href="{basis}/vorschau/{mid}">Vorschau</a></td></tr>')
         profile.append(f'<details id="profil-{mid}" class="profil"><summary>{name} · {anzahl} offen</summary>'
                        + verlauf.get(mid, "") + profil(liste, h) + '</details>')
         for a in texte:
-            if not a["antwort"]:
+            if not a["zeit"]:
                 continue
             aid = a["id"]
+            inhalt = anzeige(a, f"{basis}/datei/{aid}/{mid}")
             abgaben.append(f"""<details class="profil"><summary>{name} · {e(a['titel'])} ·
               {"Beantwortet" if a['feedback'] else "Rückmeldung offen"} · {e(a['zeit'][:10])}</summary>
-              <p>{e(a['text'])}</p><blockquote>{e(a['antwort'])}</blockquote>
+              <p>{e(a['text'])}</p>{inhalt}
               <form class="view-form" method="post" action="{basis}/feedback">
               <input type="hidden" name="auftrag" value="{aid}"><input type="hidden" name="mitglied" value="{mid}">
               <input type="hidden" name="version" value="{a['version']}">
@@ -201,7 +206,7 @@ def cockpit(db, settings, gid, owner, personen):
       <div class="tablewrap"><table class="liste"><thead><tr><th>Kürzel</th><th>Aufträge</th>
       <th>H5P</th><th>Abgaben</th><th>Schülersicht</th></tr></thead><tbody>{''.join(zeilen)}</tbody></table></div>
       {''.join(profile)}</details><details class="profil" id="abgaben"><summary>Abgaben &amp; Feedback ({len(abgaben)})</summary>
-      {''.join(abgaben) or '<p>Noch keine Textabgaben.</p>'}</details></section>"""
+      {''.join(abgaben) or '<p>Noch keine Abgaben.</p>'}</details></section>"""
 
 
 def suche(db, owner, begriff, views):

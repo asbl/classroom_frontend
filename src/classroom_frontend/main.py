@@ -16,6 +16,7 @@ from classroom_core.lti import register_lti
 from classroom_core.routes import register_learning_routes
 from classroom_core.runtime import learning_lifespan
 from . import classroom
+from .h5p_sync import synchronisation
 from .material_domain import register_domain
 
 PACKAGE = Path(__file__).parent
@@ -35,7 +36,8 @@ async def lifespan(app):
     async with learning_lifespan(app):
         if not app.state.db.execute("SELECT 1 FROM classroom_lehrer WHERE aktiv=1 AND rolle='admin'").fetchone():
             raise RuntimeError('Zuerst lokal ein Administratorkonto einrichten')
-        yield
+        async with synchronisation(app):
+            yield
 
 
 def create_app():

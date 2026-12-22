@@ -36,7 +36,7 @@ exportieren, Aufträge kopieren, Codes erneuern und Aufträge löschen.
 ## Lerngruppen und persönliche Codes
 
 Core und Frontend gemeinsam aktualisieren. Vor dem ersten Start die Classroom-Datenbank
-sichern. Der neue Core migriert auf Schema 14. Ältere Core-Versionen können diese
+sichern. Der neue Core migriert auf Schema 15. Ältere Core-Versionen können diese
 Datenbank nicht öffnen.
 
 1. Unter `/classroom/gruppen` eine eigene Lerngruppe anlegen. Kürzel ohne Klarnamen
@@ -101,12 +101,32 @@ die Schülerstartseite freigeben. Erst dann genügt der persönliche Code für d
 Auftrag. Bestehende Aufträge bleiben beim Update ohne Freigabe. Das Zurückziehen
 beendet laufende Sitzungen des Auftrags. Der Zugang über beide Codes bleibt möglich.
 
-Für eine Textabgabe im neuen Auftrag die Schülerstartseite aktivieren und die Frage
-eintragen. Die Antwort wird einmalig und verbindlich gespeichert. Die Lehrkraft
-antwortet unter „Abgaben & Feedback“. Die Rückmeldung kann nachträglich bearbeitet
-werden. Nur die Lehrkraft und das betreffende Mitglied sehen die Texte.
-Keine personenbezogenen Angaben eingeben. Abgaben und Rückmeldungen werden mit
-dem Auftrag oder dem Mitglied gelöscht. Das Archivieren allein löscht sie nicht.
+### Text und Dateien abgeben
+
+Im Katalog oder in der Material- bzw. Kursansicht die Lerngruppe wählen, die
+Schülerstartseite aktivieren und den Abgabeauftrag eintragen. Mit „Datei als
+Antwort erlauben“ können die zugewiesenen Mitglieder Text, eine Datei oder beides
+zusammen verbindlich abgeben. Bestehende Textaufgaben bleiben reine Textaufgaben.
+Unter „Abgaben & Feedback“ kann die Lehrkraft die Anlage herunterladen und
+individuell antworten. Die persönliche Schülerseite bietet den Download der
+eigenen Abgabe, solange der Auftrag freigegeben und gültig ist.
+
+- Maximal **5 MiB** pro Abgabe, eine Datei, zusätzlich bis zu 6000 Zeichen Text.
+- Zulässig sind PDF, PNG, JPG/JPEG sowie UTF-8-Dateien mit den Endungen TXT, MD,
+  CSV, PY, JAVA, JS, HTML, CSS und JSON. Dateinamen mit einem Buchstaben, einer
+  Ziffer, Minus oder Unterstrich beginnen. Keine Pfade oder personenbezogenen
+  Angaben in Namen, Inhalten und Metadaten verwenden.
+- Classroom prüft Größe, Dateinamen und je nach Format Textkodierung oder
+  Dateikennung. Es gibt keinen Virenscanner. Fremde Dateien vor dem Öffnen prüfen.
+  Der Browser bekommt einen Download ohne Inline-Vorschau. Quellcode, CSV und
+  JSON erhalten beim Download zusätzlich die Endung `.txt`.
+- Die Anlage liegt in der Classroom-Datenbank. Abgabe, Datei und Rückmeldung
+  werden mit Auftrag oder Mitglied gelöscht. Archivierung und Zurückziehen
+  einer Freigabe lassen die Daten bestehen. Speicherplatz und Sicherungen
+  entsprechend dimensionieren.
+- Ein vorgeschalteter Proxy muss den Upload einschließlich Formulardaten zulassen,
+  etwa mit `client_max_body_size 6m` für `/classroom/mein/abgabe/` bei nginx.
+  Auch bei größeren Proxygrenzen bleibt das Dateilimit der Anwendung bestehen.
 
 ## H5P-Lernstände aus einer Sicherung übernehmen
 
@@ -138,7 +158,43 @@ Abschluss, Punkte, Maximalpunkte, Versuche und Zeitstempel. Antworten, Entwürfe
 Player-Zustände, Zugangscodes und Sitzungen bleiben im Kursraum. Ein erneuter Import
 aktualisiert neuere Stände. Fehlende Einträge werden nicht gelöscht. Gelöschte Mitglieder
 können beim erneuten Import aus einer alten Sicherung wieder angelegt werden.
-Es gibt keine laufende Synchronisation.
+
+## Automatischer Kursraum-Abgleich
+
+Nach dem ersten bestätigten Import steht die Import-ID in der Lerngruppe unter
+„H5P-Lernstände“. Die Administration gibt pro Quellkennung die lesbare SQLite-Datei
+und die gewünschten **Import-IDs** frei. Das sind weder Quellgruppen- noch
+Ansichts-IDs. Beispiel für die Umgebung des Classroom-Dienstes:
+
+```sh
+export OM_H5P_SYNC='{"kursraum-schule":{"datenbank":"/srv/freigaben/kursraum.sqlite3","importe":[1,4]}}'
+export OM_H5P_SYNC_SEKUNDEN=300
+```
+
+Die Datei muss im Dateisystem des Dienstes verfügbar sein. Für getrennte Systeme
+eine regelmäßig aktualisierte, konsistente SQLite-Sicherung atomar bereitstellen.
+Eine statische Kopie liefert nur ihren gespeicherten Stand. Beim direkten Zugriff
+auf eine lokale SQLite-Datenbank im WAL-Modus müssen auch die zugehörigen
+WAL- und SHM-Dateien zugänglich sein. Keine laufende Datenbank einzeln kopieren.
+Classroom öffnet die Quelle ausschließlich lesend. Der Abgleich überträgt Daten
+nur vom Kursraum nach Classroom.
+
+Nach dem Neustart prüft der Dienst fällige Importe und wiederholt den Abgleich
+standardmäßig alle fünf Minuten. Das Intervall lässt sich zwischen 30 und 86400
+Sekunden wählen. Mehrere Worker teilen die Laufreservierung über die Datenbank.
+Ohne `OM_H5P_SYNC` bleibt der automatische Abgleich aus. Nach Änderungen den
+Dienst neu starten. Ungültige Konfiguration deaktiviert die Automatik und erzeugt
+einen Logeintrag.
+
+Nur bereits zugeordnete, aktive Quellpersonen werden berücksichtigt. Neue oder
+in Classroom entfernte Personen werden übersprungen. Neue Mitglieder über
+einen geprüften manuellen Import zuordnen. Archivierte Gruppen werden ausgesetzt.
+Das Lösen der Kurszuordnung entfernt Import und Abgleichstatus. Für eine neue
+Zuordnung die neue Import-ID ausdrücklich freigeben. Ältere Stände überschreiben
+keine neueren. Bei widersprüchlichen Zeitstempeln, ersetzten Gruppen oder
+fehlenden Rechten bleibt der letzte erfolgreiche Stand erhalten. Den letzten
+Versuch, Fehler und übersprungene Einträge zeigt die Gruppenansicht in UTC.
+Nach einem Fehler versucht es der Dienst im nächsten Intervall erneut.
 
 ## Lernstatistik
 

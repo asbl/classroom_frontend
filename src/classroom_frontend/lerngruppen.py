@@ -15,6 +15,7 @@ from classroom_core.view_store import list_views, permitted
 from .classroom_konten import _cr_page, _cr_require
 from .h5p_import import aktivitaeten
 from .cockpit import cockpit
+from .dateiabgabe import HINWEIS
 
 BASIS = "/classroom/gruppen"
 
@@ -71,8 +72,10 @@ def zuweisung(db, liste):
                           '<label>Niveau (nur für dich)<select name="niveau"><option value="">Ohne Einstufung</option>'
                           '<option>Basis</option><option>Standard</option><option>Erweiterung</option></select></label>'
                           '<label>Fällig am (optional)<input type="date" name="faellig"></label>'
-                          '<label>Textabgabe (optional)<textarea name="aufgabe" maxlength="2000" '
+                          '<label>Abgabeauftrag (optional)<textarea name="aufgabe" maxlength="2000" '
                           'placeholder="Welche Frage sollen die Schüler beantworten?"></textarea></label>'
+                          '<label><input type="checkbox" name="datei" value="ja"> Datei als Antwort erlauben</label>'
+                          f'<small>{HINWEIS}. Abgabeauftrag und Schülerstartseite erforderlich.</small>'
                           '<details><summary>Teilgruppe auswählen</summary><p>Ohne Auswahl gilt der Auftrag für alle. '
                           'Für jedes Niveau einen eigenen Auftrag erstellen.</p>' + checks + '</details></fieldset>')
     return "".join(felder)
@@ -91,8 +94,8 @@ def _aktion(aktion, label, ident=None, *, warnung=""):
     return f'<details class="gefahr"><summary>{label}</summary>{button}</details>' if warnung else button
 
 
-def _ergebnisse(db, settings, gid, view):
-    imports = db.execute("""SELECT id,importiert,kurs FROM classroom_h5p_quellen
+def _ergebnisse(db, settings, gid, view, jobs):
+    imports = db.execute("""SELECT id,importiert,kurs,quelle FROM classroom_h5p_quellen
         WHERE gruppe=? AND ansicht=? ORDER BY id""", (gid, view.id)).fetchall()
     if not imports:
         return '<p>Noch kein Import für diesen Kurs.</p>'
@@ -101,7 +104,14 @@ def _ergebnisse(db, settings, gid, view):
     except ReleaseError:
         return '<p>Kursversion derzeit nicht verfügbar.</p>'
     teile = []
-    for sid, zeit, kurs in imports:
+    for sid, zeit, kurs, quelle in imports:
+        automatisch = jobs.get(sid, (None,))[0] == quelle
+        status = "Manuell"
+        if automatisch:
+            sync = db.execute("SELECT datetime(versuch,'unixepoch'),status FROM classroom_h5p_sync WHERE quelle=?",
+                              (sid,)).fetchone()
+            status = f"Automatisch · {sync[0]} UTC · {escape(sync[1])}" if sync else "Automatisch · wartet auf ersten Lauf"
+        teile.append(f"<p><strong>Import {sid}</strong> · {status}</p>")
         rows, verborgen = [], 0
         for alias, ident, paket, geloest, fertig, score, maximum, versuche, stand in db.execute("""
             SELECT m.kuerzel,s.aktivitaet,s.paket,s.geloest,s.abgeschlossen,s.punkte,s.maximum,
@@ -117,7 +127,7 @@ def _ergebnisse(db, settings, gid, view):
             rows.append(f"<tr><td>{escape(alias)}</td><td>{escape(kapitel)} · {escape(titel)}</td>"
                         f"<td>{'Ja' if geloest else 'Nein'}</td><td>{'Ja' if fertig else 'Nein'}</td>"
                         f"<td>{punkte}</td><td>{versuche}</td><td>{stand[:10]}</td></tr>")
-        teile.append(f"<p>Import vom {zeit[:10]} · {len(rows)} Lernstände · {verborgen} aus anderen Versionen</p>")
+        teile.append(f"<p>Letzte Übernahme {zeit[:10]} {zeit[11:16]} UTC · {len(rows)} Lernstände · {verborgen} aus anderen Versionen</p>")
         if rows:
             teile.append('<div class="tablewrap"><table class="liste"><thead><tr><th>Kürzel</th>'
                          '<th>Aktivität</th><th>Gelöst</th><th>Abgeschlossen</th><th>Punkte</th>'
@@ -125,7 +135,7 @@ def _ergebnisse(db, settings, gid, view):
     return "".join(teile)
 
 
-def _detail(db, settings, owner, gid, name):
+def _detail(db, settings, owner, gid, name, jobs):
     mitglieder = db.execute("""SELECT id,kuerzel,code_hash IS NOT NULL,gesperrt FROM classroom_mitglieder
         WHERE gruppe=? ORDER BY kuerzel""", (gid,)).fetchall()
     auftraege = db.execute("""SELECT a.id,a.titel,g.sitzung,x.portal FROM classroom_gruppenauftraege g
@@ -193,12 +203,12 @@ def _detail(db, settings, owner, gid, name):
                      f'<input type="hidden" name="stand" value="{nonce}">'
                      f'<button name="aktion" value="{"zurueck" if portal else "freigabe"}">{label}</button></form>')
     teile.append('<h2 id="lernstand">H5P-Lernstände</h2><p>Stand der letzten Übernahme aus dem Kursraum. '
-                 'Die Übernahme erfolgt lokal über die Administration.</p>')
+                 'Die Administration richtet den automatischen Abgleich pro Import ein.</p>')
     if not kurse:
         teile.append('<p>Ordne zuerst einen Kurs zu.</p>')
     for view in kurse:
         teile.append(f'<h3>{escape(view.name)} · Ansicht {view.id}</h3>')
-        teile.append(_ergebnisse(db, settings, gid, view))
+        teile.append(_ergebnisse(db, settings, gid, view, jobs))
     teile.append('<h2>Gruppe verwalten</h2>')
     teile.append(_aktion("archivieren", "Gruppe archivieren", warnung="Gruppenzugänge und Vertretungslinks sperren."))
     if auftraege:
@@ -338,7 +348,7 @@ def registrieren(app):
         except (ValueError, sqlite3.IntegrityError):
             return HTMLResponse("Bitte Kürzel, Zuordnung und Bestätigung prüfen. Keine Änderungen übernommen.", 409)
         if form is None:
-            body = _detail(db, app.state.settings, owner, gid, row[0])
+            body = _detail(db, app.state.settings, owner, gid, row[0], getattr(app.state, "h5p_jobs", {}))
         else:
             cards = "".join(f'<article>{escape(row[0])} · <strong>{escape(alias)}</strong><br>Persönlicher Code · /classroom/mein '
                             f'<code>{code[:6]}-{code[6:]}</code></article>' for alias, code in codes)
