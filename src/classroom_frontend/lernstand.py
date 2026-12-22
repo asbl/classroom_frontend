@@ -53,7 +53,9 @@ def register_lernstand(app) -> None:
             # Die Vite-App rendert nur innerhalb von #app. Ihre relativen
             # URLs bleiben durch den abschließenden Schrägstrich erhalten.
             page = (root / "index.html").read_text(encoding="utf-8")
-            back = '<nav aria-label="Classroom"><a href="/classroom">← Zurück zu Classroom</a></nav>'
+            back = ('<nav aria-label="Classroom"><a href="/classroom">← Zurück zu Classroom</a> · '
+                    '<a href="/classroom/gruppen" target="_blank" rel="noopener">'
+                    'Ergebnisse in Lerngruppe eintragen ↗</a></nav>')
             return HTMLResponse(page.replace("<body>", "<body>" + back, 1), headers=_HEADERS)
 
         path = root / datei

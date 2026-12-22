@@ -151,7 +151,7 @@ def _detail(db, settings, owner, gid, name, jobs):
       <p>Gruppe {gid} · {len(mitglieder)} Teilnehmer · {len(auftraege)} Aufträge</p>
       {cockpit(db, settings, gid, owner, mitglieder)}
       <nav class="seitenwechsel"><a href="#personen">Teilnehmer</a><a href="#inhalte">Material und Kurse</a>
-        <a href="#aufgaben">Aufträge</a><a href="#lernstand">H5P-Lernstände</a></nav>
+        <a href="#aufgaben">Aufträge</a><a href="{BASIS}/{gid}/erhebungen">Lernstand 5 Mathematik</a><a href="#lernstand">H5P-Lernstände</a></nav>
       <h2 id="personen">Teilnehmer</h2>
       <form class="view-form" method="post"><input type="hidden" name="aktion" value="hinzufuegen">
       <label>Kürzel, eines pro Zeile<textarea name="kuerzel" placeholder="Fuchs 17" rows="3" required></textarea></label>
@@ -167,7 +167,7 @@ def _detail(db, settings, owner, gid, name, jobs):
         if aktiv:
             teile.append(_aktion("sperren", "Zugang sperren", mid, warnung="Auch laufende Sitzungen sperren."))
         teile.append(_aktion("entfernen", "Teilnehmer löschen", mid,
-                             warnung="Alle zugehörigen Gruppenauftragsdaten und importierten Lernstände löschen."))
+                             warnung="Alle zugehörigen Gruppenauftragsdaten und Lernstände einschließlich Lernstand 5 löschen."))
         teile.append('</div></article>')
     teile.append('<h2 id="inhalte">Material und Kurse</h2><p>Veröffentlichte Ansichten erscheinen auf der Schülerstartseite. '
                  'Materialcodes und Kursraum-Zugänge bleiben separat.</p>')

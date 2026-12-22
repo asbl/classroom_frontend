@@ -385,3 +385,29 @@ Die App verarbeitet Excel und erstellt Briefe und Förderhefte weiter im Browser
 Classroom speichert dabei keine Ergebnisse. Vor dem Verlassen der Seite die
 gewünschten Dateien herunterladen. Auf gemeinsam genutzten Geräten anschließend
 die App zurücksetzen, den Tab schließen und persönliche Downloads entfernen.
+
+### Ergebnisse in der Lerngruppe
+
+Unter **Lerngruppen → Gruppe öffnen → Lernstand 5 Mathematik** können Lehrkräfte
+auch ohne den optionalen Build Ergebnisse erfassen. Dafür Core mit Migration 16
+und Frontend gemeinsam einsetzen. Vor dem ersten Start die Datenbank sichern.
+
+1. Testdatum wählen und das passende Kürzel prüfen.
+2. In der Lernstand21-Vorlage die Zellen C bis M genau einer Zeile kopieren.
+   In ein Punktefeld des Kürzels einfügen. Der Browser übernimmt aus C, E, G,
+   J und M die fünf Punktzahlen (maximal 4, 4, 4, 14 und 14). Alternativ die
+   Punkte einzeln eintragen. Abwesende vollständig leer lassen.
+3. Zuordnung prüfen und **Ergebnisse speichern** wählen. Für die Zuordnung zählt
+   die Mitglieds-ID. Die Reihenfolge der Excel-Zeilen spielt keine Rolle.
+
+Erst beim Speichern werden die Punkte und das Datum zur Mitglieds-ID übertragen.
+Die Excel-Datei und die übrigen Spalten bleiben lokal. Bei unvollständigen oder
+doppelten Einträgen wird die komplette Eingabe abgelehnt. Pro Mitglied und Tag
+ist eine Erhebung möglich. Zur Korrektur den jeweiligen Eintrag nach Bestätigung
+löschen und neu erfassen. Die Punktänderung bezieht sich auf den vorherigen
+Testtermin desselben Mitglieds. Übungsergebnisse fließen nicht ein.
+
+Nur die zuständige Lehrkraft kann die Ergebnisse der aktiven Gruppe aufrufen.
+Archivieren bewahrt die Daten bis zur Wiederherstellung oder Löschung auf.
+Es gibt keine automatische Löschfrist. Beim Löschen des Mitglieds oder der
+Gruppe entfallen die zugehörigen Ergebnisse.

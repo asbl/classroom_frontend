@@ -174,6 +174,7 @@ def test_lernstand_nur_fuer_angemeldete_lehrkraefte(classroom, monkeypatch):
         page = client.get(url)
         assert page.status_code == 200
         assert 'href="/classroom"' in page.text and 'id="app"' in page.text
+        assert 'href="/classroom/gruppen" target="_blank" rel="noopener"' in page.text
         assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
         for name in files:
             response = client.get(url + name)
