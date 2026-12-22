@@ -12,7 +12,7 @@ LIMIT = 5 * 1024 * 1024
 TEXT = {"txt", "md", "csv", "py", "java", "js", "html", "css", "json"}
 FORMAT = {"png", "jpg", "jpeg", "pdf"} | TEXT
 ACCEPT = ",".join("." + ext for ext in sorted(FORMAT))
-HINWEIS = "Eine Datei bis 5 MiB · " + ", ".join(sorted(FORMAT))
+HINWEIS = "Virengeprüfter Upload · eine Datei bis 5 MiB · " + ", ".join(sorted(FORMAT))
 
 
 class ZuGross(MultiPartException):

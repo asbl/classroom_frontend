@@ -1,4 +1,5 @@
 """Persönlicher Gruppenbereich. Die Sitzung enthält weder Kürzel noch Gruppencode."""
+import asyncio
 from datetime import date, datetime, timezone
 from hashlib import sha256
 from html import escape as e
@@ -11,7 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from classroom_core.classroom_basis import hash_join_code, make_token, token_ablauf
 from classroom_core.gruppen import eintragen
 from .classroom_konten import _cr_bremse, _cr_require, _ip
-from . import dateiabgabe
+from . import dateiabgabe, virenpruefung
 from .cockpit import aufgaben, fortschritt, h5p, inhalte, oeffentlich, profil
 
 URL = "/classroom/mein"
@@ -95,6 +96,8 @@ def start(db, settings, person, vorschau=False):
 
 
 def registrieren(app):
+    scanplaetze = asyncio.Semaphore(4)
+
     @app.get(URL)
     async def mein(request: Request):
         db = app.state.db
@@ -153,6 +156,14 @@ def registrieren(app):
                 return seite("Abgabe nicht möglich.", 409)
             try:
                 text, datei = await dateiabgabe.lesen(request, auftrag["datei"])
+                if datei:
+                    await virenpruefung.pruefen(datei[1], scanplaetze)
+            except virenpruefung.Fund:
+                return seite(f'<p>Die Virenprüfung hat die Datei abgelehnt. Die Abgabe wurde nicht gespeichert. '
+                             f'Bitte prüfe die Datei oder gib nur Text ab.</p><a href="{URL}#a{aid}">Zurück</a>', 422)
+            except virenpruefung.NichtVerfuegbar:
+                return seite(f'<p>Die Virenprüfung ist gerade nicht verfügbar. Die Abgabe wurde nicht gespeichert. '
+                             f'Bitte später erneut versuchen oder nur Text abgeben.</p><a href="{URL}#a{aid}">Zurück</a>', 503)
             except dateiabgabe.ZuGross:
                 return seite(f'<p>Maximal 5 MiB pro Datei.</p><a href="{URL}#a{aid}">Zurück</a>', 413)
             except (ValueError, dateiabgabe.MultiPartException):

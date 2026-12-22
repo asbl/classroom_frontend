@@ -117,7 +117,8 @@ eigenen Abgabe, solange der Auftrag freigegeben und gültig ist.
   Ziffer, Minus oder Unterstrich beginnen. Keine Pfade oder personenbezogenen
   Angaben in Namen, Inhalten und Metadaten verwenden.
 - Classroom prüft Größe, Dateinamen und je nach Format Textkodierung oder
-  Dateikennung. Es gibt keinen Virenscanner. Fremde Dateien vor dem Öffnen prüfen.
+  Dateikennung. Danach prüft ClamAV die Datei vor dem Speichern. Auch nach
+  einer Freigabe fremde Dateien mit Vorsicht öffnen.
   Der Browser bekommt einen Download ohne Inline-Vorschau. Quellcode, CSV und
   JSON erhalten beim Download zusätzlich die Endung `.txt`.
 - Die Anlage liegt in der Classroom-Datenbank. Abgabe, Datei und Rückmeldung
@@ -127,6 +128,24 @@ eigenen Abgabe, solange der Auftrag freigegeben und gültig ist.
 - Ein vorgeschalteter Proxy muss den Upload einschließlich Formulardaten zulassen,
   etwa mit `client_max_body_size 6m` für `/classroom/mein/abgabe/` bei nginx.
   Auch bei größeren Proxygrenzen bleibt das Dateilimit der Anwendung bestehen.
+
+#### Virenprüfung einrichten
+
+Für Dateiantworten muss ein ClamAV-Dienst mit regelmäßig über FreshClam
+aktualisierten Signaturen erreichbar sein. Standard ist der Unix-Socket
+`/run/clamav/clamd.ctl`. Einen anderen Pfad über `OM_CLAMD_SOCKET` setzen und
+dem Anwendungsprozess Zugriff geben. Alternativ hat `OM_CLAMD_HOST` Vorrang
+und verwendet TCP-Port 3310. Nur in einem vertrauenswürdigen privaten Netz
+verwenden, da clamd die Verbindung weder verschlüsselt noch authentifiziert.
+`StreamMaxLength` und `MaxFileSize` oberhalb von 5 MiB konfigurieren und
+`AlertExceedsMax yes` für überschrittene Scanlimits aktivieren.
+
+Classroom überträgt den Dateiinhalt ohne Dateinamen per INSTREAM. Pro
+Anwendungsprozess laufen höchstens vier Prüfungen gleichzeitig. Nach 20 Sekunden
+einschließlich Wartezeit, bei Dienstfehlern oder bei einem Fund wird die gesamte
+Abgabe einschließlich Begleittext verworfen. Die Aufgabe bleibt offen.
+Eine erneute Abgabe oder eine reine Textantwort ist möglich. Bereits vorhandene
+Dateien werden nicht nachträglich geprüft.
 
 ## H5P-Lernstände aus einer Sicherung übernehmen
 
