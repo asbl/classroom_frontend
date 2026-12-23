@@ -33,14 +33,13 @@ def deep_link_page(request: Request, app: FastAPI, *, dl: str, issuer: str, ziel
       <h1>Auftrag für Moodle auswählen</h1>
       <p>Übungen auswählen und an Moodle zurückgeben. Moodle speichert die Auswahl in der
          Aktivität; der Classroom-Auftrag entsteht automatisch beim ersten Öffnen.</p>
-      <div class='katalog-layout'><div class='karten-spalte'>{karten}</div>
-      <aside class='seitenleiste'>{filter_html}
-        <form method='post' action='/lti/deeplink/return' id='auftrag-form'>
-          <input type='hidden' name='dl' value='{dl_esc}'>
-          <label><span>Titel der Aktivität</span><input name='titel' maxlength='{MAX_TITEL}' required></label>
-          <p><button type='submit'>Auswahl an Moodle zurückgeben</button></p>
-        </form>
-      </aside></div>
+      <div class='katalog-layout'>{filter_html}<div class='karten-spalte'>{karten}</div></div>
+      <form method='post' action='/lti/deeplink/return' id='auftrag-form' class='auswahlleiste'>
+        <input type='hidden' name='dl' value='{dl_esc}'>
+        <label><span>Titel der Aktivität</span><input name='titel' maxlength='{MAX_TITEL}' required></label>
+        <small id='auswahl-stand' role='status'></small>
+        <button type='submit'>Auswahl an Moodle zurückgeben</button>
+      </form>
       <script src='/classroom-filter.js?v={_v}' defer></script>"""
     page = ("<!doctype html><html lang='de'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width, initial-scale=1'>"
