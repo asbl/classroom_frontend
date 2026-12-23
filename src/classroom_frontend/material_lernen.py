@@ -16,6 +16,7 @@ from classroom_core.view_learning import (
     complete_learning_action,
     complete_round,
     complete_session,
+    complete_test,
     learning_content,
 )
 from classroom_core.view_rules import entries
@@ -49,12 +50,12 @@ def _overview(outline, db, who, name):
     for lesson in outline:
         for entry in entries(lesson):
             action = entry.get("action")
-            if action and action["progress"]:
+            if action and action["type"] == "app":
                 key = action["progress"]
                 exercises[action["token"]] = {"key": key, "result": done.get(key)}
             if entry.get("diagnose"):
                 meta = entry["diagnose"]
-                diagnoses[meta["token"]] = {key: meta[key] for key in ("key", "aliases", "value", "erst")}
+                diagnoses[meta["token"]] = {key: meta[key] for key in ("key", "aliases", "value", "erst", "geprueft")}
             if entry.get("feedback"):
                 feedback[entry["feedback"]["token"]] = f'{lesson["event"]}|{entry["name"]}'
     return JSONResponse({"name": name, "html": timeline_html(outline), "individual": individual,
@@ -75,14 +76,14 @@ async def learn_material(app, request, public_id, operation="", token="", *, bin
         return _error(404)
     if request.method == "GET":
         operation, token = "", None
-    elif operation not in ("app", "pdf", "stand", "bild", "diagnose", "feedback"):
+    elif operation not in ("app", "pdf", "stand", "bild", "diagnose", "feedback", "test"):
         return _error(404)
     settings, db = app.state.settings, app.state.db
     code = request.headers.get("X-Code", "")
     payload, result, event_id = None, None, None
     if operation == "app":
         code = (await request.form()).get("code")
-    elif operation in ("stand", "diagnose", "feedback"):
+    elif operation in ("stand", "diagnose", "feedback", "test"):
         try:
             payload = await request.json()
         except ValueError:
@@ -136,6 +137,8 @@ async def learn_material(app, request, public_id, operation="", token="", *, bin
         except DiagnoseError as error:
             return _error(error.status)
         return JSONResponse(result, headers=_HEADERS)
+    if operation == "test":
+        return JSONResponse(complete_test(db, who, content), headers=_HEADERS)
     if operation == "bild":
         return Response(content, media_type="image/jpeg", headers=_HEADERS)
     if operation == "pdf":

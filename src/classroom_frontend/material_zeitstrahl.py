@@ -38,7 +38,10 @@ def _title(entry):
     if not action:
         return title
     token = action["token"]
-    if action["progress"]:
+    if action["type"] == "test":
+        return (f'<button type="button" data-test="{token}" data-query="{escape(action["query"])}">'
+                f'{title}</button>')
+    if action["type"] == "app":
         return (f'<button type="button" data-app="{token}" data-query="{escape(action["query"])}">'
                 f'{title}</button> <span data-result="{token}"></span>')
     return f'<button type="button" data-pdf="{token}">{title} · PDF</button>'
@@ -102,17 +105,33 @@ def _diagnose(entry):
             pressed = "true" if value.get(item["nr"]) == worth else "false"
             buttons.append(f'<button type="button" class="wahl {worth}" data-diag="{token}" '
                            f'data-nr="{nr}" data-wert="{worth}" aria-pressed="{pressed}">{label}</button>')
-        tipp = f'<p class="ziel-tipp">{escape(item["tipp"])}</p>' if item.get("tipp") else ""
+        # Kompetenzen und Beispielaufgabe stehen so im Bogen. Der Tipp ersetzt sie nur in älteren Paketen.
+        inhalt = ""
+        if item.get("kompetenzen"):
+            inhalt += ('<ul class="diag-kompetenzen">'
+                       + "".join(f"<li>{escape(k)}</li>" for k in item["kompetenzen"]) + "</ul>")
+        if item.get("beispiel"):
+            inhalt += ('<details class="diag-beispiel"><summary>Beispielaufgabe</summary>'
+                       f'<p>{escape(item["beispiel"])}</p></details>')
+        if not inhalt and item.get("tipp"):
+            inhalt = f'<p class="ziel-tipp">{escape(item["tipp"])}</p>'
+        if item.get("test"):
+            buttons.append(f'<button type="button" class="pruefen" data-test="{item["test"]}" '
+                           f'data-test-nr="{nr}" data-bogen="{token}">Teste dich</button>'
+                           f'<span class="geprueft" data-geprueft="{nr}" role="status"></span>')
         rows.append(f'<li class="diag-zeile"><span class="diag-nr">{nr}</span>'
-                    f'<span class="diag-text">{escape(item["text"])}{tipp}</span>'
+                    f'<span class="diag-text">{escape(item["text"])}{inhalt}</span>'
                     f'<span class="diag-wahl">{"".join(buttons)}</span></li>')
+    # Viele Bögen schreiben „Ich kann“ schon in jeden Satz.
+    complete = any(item.get("kompetenzen") or item["text"].startswith("Ich kann") for item in meta["items"])
+    help_text = "" if complete else '<p class="diag-hilfe">Ich kann …</p>'
     answered = sum(1 for item in meta["items"] if value.get(item["nr"]) in ("ok", "ueben"))
     total = len(meta["items"])
     open_attributes = " open" if answered < total else ""
     return (f'<section class="diagnose" data-diagnose-form="{token}"><h3 class="blatt-titel">'
             f'{escape(entry["title"])}</h3><p class="diag-ergebnis" role="status">{answered} von {total} '
             f'eingeschätzt · {total - answered} offen</p><details class="diag-eingabe"{open_attributes}>'
-            '<summary>Ergebnisse eintragen</summary><p class="diag-hilfe">Ich kann …</p>'
+            f'<summary>Ergebnisse eintragen</summary>{help_text}'
             f'<ol class="diag-liste">{"".join(rows)}</ol>'
             f'<button type="button" class="speichern" data-diag-speichern="{token}">Speichern</button>'
             '</details></section>')
@@ -203,7 +222,7 @@ def _light_switch(lessons):
     for lesson in lessons:
         for section in lesson["sections"]:
             for entry in section["entries"]:
-                if entry.get("action", {}).get("progress"):
+                if entry.get("action", {}).get("type") == "app":
                     return ('<div class="anleitung"><label class="leicht" for="leicht">'
                             '<input type="checkbox" id="leicht" checked><span>Leicht üben</span></label></div>')
     return ""
@@ -259,11 +278,15 @@ def material_page(name: str, outline: list[dict], *, images: str = "", learning=
             </form>"""
         access = f"""
         <link rel="stylesheet" href="/classroom-lernen.css?v={asset_version()}">
+        <link rel="stylesheet" href="/classroom-test.css?v={asset_version()}">
         {form}
         <div id="lernen" hidden><span id="speicher"></span> <button id="abmelden">Abmelden</button></div>
         <p id="meldung" role="status"></p>
         <dialog id="uebung"><button id="zurueck">Zurück zum Zeitstrahl</button>
           <span id="ergebnis" role="status"></span></dialog>
+        <dialog id="test"><button type="button" id="test-zurueck">Zurück zum Zeitstrahl</button>
+          <div id="test-inhalt"></div></dialog>
+        <script defer src="/classroom-test.js?v={asset_version()}"></script>
         <script defer src="/classroom-lernen.js?v={asset_version()}"></script>"""
     page = f"""<!doctype html>
 <html lang="de"><head>

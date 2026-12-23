@@ -225,6 +225,25 @@ def _karte(varianten, klasse, checkbox):
     return "".join(teile) + "</div>"
 
 
+def _in_sammlung(level, auswahl):
+    """`mathewettbewerb` oder `mathewettbewerb:B`; ohne Auswahl gilt jede Stufe."""
+    if not auswahl:
+        return True
+    kennung, _, gruppe = auswahl.partition(":")
+    gruppen = level.get("sammlungen", {}).get(kennung)
+    return bool(gruppen) and (not gruppe or gruppe in gruppen)
+
+
+def _sammlungen_text(karte, stufen):
+    """Kennzeichnung auf der Karte: „Mathewettbewerb A, B“."""
+    texte = []
+    for kennung, sammlung in karte.get("sammlungen", {}).items():
+        gruppen = sorted({g for level in stufen for g in level.get("sammlungen", {}).get(kennung, [])})
+        if gruppen:
+            texte.append(f"{sammlung['titel']} {', '.join(gruppen)}")
+    return " · ".join(texte)
+
+
 def _app_karte(karte, mode, checkbox):
     datei = mode.get("bild") or karte["bild"]
     bild = (f"<img src='/klasse-katalog/apps/{html.escape(datei)}' alt='' loading='lazy' decoding='async'>"
@@ -234,6 +253,8 @@ def _app_karte(karte, mode, checkbox):
     aktion = "Frei üben" if mode["frei"] else "Stufe wählen"
     kopf = f"{bild}<strong>{titel}</strong><span class='kmeta'>Klasse {klassen}</span>"
     stufen = mode["stufen"]
+    if sammlung := _sammlungen_text(karte, stufen):
+        kopf += f"<span class='kmeta'>{html.escape(sammlung)}</span>"
     if len(stufen) == 1:
         # nur eine Stufe (z. B. Frei-Modus): direkt klickbare Karte statt einklappbarer Ebene
         level = stufen[0]
@@ -270,6 +291,7 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
     suche = suche_raw.lower()
     fach = request.query_params.get('subject', '')
     teil = request.query_params.get('subtopic', '')
+    sammlung = request.query_params.get('sammlung', '')
     klassen = sorted({k["klasse"] for k in kat} | {f"klasse-{nr:02d}" for karte in apps.values() for nr in karte["klassen"]})
 
     def deckt_klasse(karte, klasse):
@@ -301,6 +323,14 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
     fachwahl = auswahlfeld('subject', 'Alle Fächer', fach_optionen, fach)
     teilwahl = auswahlfeld('subtopic', 'Alle Teilthemen', teil_optionen, teil)
 
+    sammlung_optionen = {}
+    for karte in apps.values():
+        for kennung, eintrag in karte.get("sammlungen", {}).items():
+            sammlung_optionen[kennung] = eintrag["titel"]
+            sammlung_optionen.update({f"{kennung}:{g}": f"{eintrag['titel']} · Gruppe {g} ({name})"
+                                      for g, name in eintrag["gruppen"].items()})
+    sammlungwahl = auswahlfeld('sammlung', 'Alle Sammlungen', sammlung_optionen, sammlung) if sammlung_optionen else ""
+
     # Themen-Dropdown: nur Themen, für die es in der gewählten Klasse auch Übungen gibt
     themen = {st["thema"] for k in kat if not klasse_f or k["klasse"] == klasse_f
               for st in k["stunden"] if st["thema"]}
@@ -310,7 +340,7 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
     themen = sorted(themen)
 
     def sichtbar(k, st, u):
-        if not fachfilter(u):
+        if sammlung or not fachfilter(u):      # Sammlungen kennzeichnen nur App-Karten
             return False
         if klasse_f and k["klasse"] != klasse_f:
             return False
@@ -336,9 +366,10 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
         for mode in karte["modi"]:
             stufen = [level for level in mode['stufen'] if not klasse_f or klasse_f in {
                 f'klasse-{nr:02d}' for nr in level.get('klassen', karte['klassen'])}]
+            stufen = [level for level in stufen if _in_sammlung(level, sammlung)]
             if not stufen:
                 continue
-            begriffe = [karte["titel"], mode["titel"], karte["thema"]] + [level["titel"] for level in stufen]
+            begriffe = [karte["titel"], mode["titel"], karte["thema"]] + [level["titel"] for level in stufen] + mode.get("stichworte", [])
             if not suche or suche in " ".join(begriffe).lower():
                 bloecke.setdefault(karte['thema'], []).append(('app', karte, dict(mode, stufen=stufen)))
     for k in kat:
@@ -354,7 +385,7 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
             for varianten in nach_bild.values():
                 bloecke.setdefault(thema, []).append(('paket', k["klasse"], varianten))
     for thema, block in sorted(bloecke.items()):
-        offen = ' open' if thema_f or suche or teil else ''
+        offen = ' open' if thema_f or suche or teil or sammlung else ''
         teile.append(f"<details class='themenblock'{offen}><summary>{html.escape(thema)} ({len(block)})</summary><div class='karten'>")
         for eintrag in block:
             if eintrag[0] == 'app':
@@ -367,7 +398,7 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
                 n += len(varianten)
         teile.append('</div></details>')
     # Filter bleiben auf derselben zusammengeführten Ansicht; im Erstellungsmodus (neu=1) mitnehmen.
-    filter_aktiv = any((klasse_f, thema_f, suche_raw, fach, teil))
+    filter_aktiv = any((klasse_f, thema_f, suche_raw, fach, teil, sammlung))
     zuruecksetzen = (f"<a class='filter-reset' href='{html.escape(filter_action)}'>Zurücksetzen</a>"
                      if filter_aktiv else "")
     mengenlabel = "Übung" if n == 1 else "Übungen"
@@ -384,7 +415,7 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
         "<select name='thema' aria-label='Thema'><option value=''>Alle Themen</option>"
         + "".join(f"<option{' selected' if t == thema_f else ''}>{html.escape(t)}</option>" for t in themen)
         + "</select>"
-        f"{teilwahl}</div>"
+        f"{teilwahl}{sammlungwahl}</div>"
         "<div class='filter-aktionen'><button type='submit'>Filtern</button>"
         + zuruecksetzen
         + f"<span class='kmeta filter-anzahl'>{n} {mengenlabel}</span></div>"

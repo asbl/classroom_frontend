@@ -21,6 +21,21 @@ from .material_domain import register_domain
 PACKAGE = Path(__file__).parent
 
 
+class _ClassStaticFiles(StaticFiles):
+    """Sperrt das private Testverzeichnis auch bei normalisierten Pfadvarianten."""
+
+    def lookup_path(self, path: str):
+        full_path, stat_result = super().lookup_path(path)
+        if full_path:
+            try:
+                private = (Path(self.directory) / "tests").resolve()
+                if Path(full_path).resolve().is_relative_to(private):
+                    return "", None
+            except (OSError, RuntimeError):
+                return "", None
+        return full_path, stat_result
+
+
 def settings_from_env():
     settings = Settings.from_env()
     if settings.product != 'classroom':
@@ -72,6 +87,6 @@ def create_app():
             continue
         if folder.is_symlink() or database_dir.is_relative_to(folder) or folder.is_relative_to(database_dir):
             raise RuntimeError('Inhaltsverzeichnis muss von Datenbank getrennt sein')
-        app.mount('/' + folder.name, StaticFiles(directory=folder))
+        app.mount('/' + folder.name, _ClassStaticFiles(directory=folder))
     app.mount('/', StaticFiles(directory=PACKAGE / 'static'))
     return app
