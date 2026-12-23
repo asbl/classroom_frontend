@@ -32,7 +32,19 @@ def _thumb(entry: dict, images: str) -> str:
     return f'<span class="thumb leer{landscape} klein" aria-hidden="true"></span>'
 
 
+def _seite(entry):
+    seite = entry.get("seite")
+    if not seite:
+        return ""
+    return (f' <button type="button" class="link" data-seite="{seite["token"]}">'
+            f'{escape(seite["aktion"])}</button>')
+
+
 def _title(entry):
+    return _titel(entry) + _seite(entry)
+
+
+def _titel(entry):
     title = escape(entry["title"])
     action = entry.get("action")
     if not action:

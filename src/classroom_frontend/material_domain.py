@@ -15,6 +15,7 @@ from classroom_core.security import csrf_middleware, html_header_middleware
 
 from .material_lernen import learn_material
 from .material_zeitstrahl import material_page
+from .release_seiten import inhalt
 
 _ASSETS = ("classroom-zeitstrahl.css", "classroom-lernen.css", "classroom-lernen.js",
            "classroom-test.css", "classroom-test.js")
@@ -65,6 +66,10 @@ def register_domain(app):
     @portal.post("/lernen/{operation}/{token}")
     async def action(request: Request, operation: str, token: str):
         return await learn_material(app, request, None, operation, token, bindings=bindings)
+
+    @portal.get("/inhalt/{ticket}/{pfad:path}")
+    async def page_content(request: Request, ticket: str, pfad: str):
+        return await inhalt(app, request, "/inhalt/", ticket, pfad, portal.state.settings)
 
     @portal.get("/{asset}")
     async def asset_file(asset: str):

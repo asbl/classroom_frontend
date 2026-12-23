@@ -555,7 +555,7 @@ def _neu_auftrag_form(lehrer_id: int, gruppenwahl="") -> str:
       </details>"""
 
 
-def _material_links(webroot, filters, *, reader: CatalogReader | None = None):
+def _material_links(webroot, filters, *, reader: CatalogReader | None = None, releases=()):
     """Freigegebene Lesefassungen für Lehrkräfte, getrennt von bewertbaren Übungen."""
     groups = []
     if reader is None:
@@ -576,7 +576,7 @@ def _material_links(webroot, filters, *, reader: CatalogReader | None = None):
                 title = item.get("titel") or item["name"]
                 if filters.get("q", "").strip().casefold() not in title.casefold():
                     continue
-                href = leselink(klasse, item)
+                href = leselink(klasse, item, releases)
                 if not href:
                     continue
                 action = "Präsentieren" if item["kind"] == "presentation" else "Lesen"
@@ -603,7 +603,8 @@ def katalog_page(request: Request, app) -> HTMLResponse:
     werte = set()
     filter_html, karten = _auswahl(request, app, checkbox=eingeloggt, reader=reader, sichtbar_werte=werte)
     if eingeloggt:
-        karten = _material_links(app.state.settings.webroot, request.query_params, reader=reader) + karten
+        karten = _material_links(app.state.settings.webroot, request.query_params, reader=reader,
+                                releases=getattr(app.state.settings, "catalog_release_classes", ())) + karten
         auftraege = list_auftraege(app.state.db, account["id"])
         kopie = next((a for a in auftraege if str(a["id"]) == request.query_params.get("kopie")), None)
         daten = {"zuletzt": list(dict.fromkeys(_wert(p) for a in auftraege[:5] for p in a["positionen"] if _wert(p) in werte))}

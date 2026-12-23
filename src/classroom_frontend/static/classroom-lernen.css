@@ -5,7 +5,7 @@
 #zugang.karte button, #abmelden, #zurueck {
   border: 0; border-radius: .6rem; padding: .6rem .8rem; background: #184a66; color: white;
 }
-#app button:not(.eingabe button):is([data-app], [data-pdf], [data-test]:not(.pruefen)) {
+#app button:not(.eingabe button):is([data-app], [data-pdf], [data-seite], [data-test]:not(.pruefen)) {
   border: 0; border-radius: .6rem; padding: .6rem .8rem;
   background: #edf5fa; color: #144569; text-align: left; overflow-wrap: anywhere;
 }
