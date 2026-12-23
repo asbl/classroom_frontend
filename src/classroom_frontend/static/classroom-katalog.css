@@ -33,13 +33,6 @@ h1 { margin: 0.4rem 0 0.8rem; }
 h2 { margin: 1.4rem 0 0.4rem; }
 h3 { margin: 1rem 0 0.4rem; font-size: 1rem; color: #374151; }
 .klasse { margin-bottom: 1.5rem; }
-.themenblock { margin: .55rem 0; border: 1px solid #cbd2d9; border-radius: .65rem; padding: .7rem;
-  content-visibility: auto; contain-intrinsic-size: auto 14rem; }
-.themenblock > summary { cursor: pointer; font-weight: 650; padding: .4rem; }
-.karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.7rem; }
-.filter select, .filter input { padding: .35rem .45rem; font: inherit; font-size: .85rem;
-  border: 1px solid #cbd2d9; border-radius: 6px; background: #fff; }
-.filter input { min-width: 0; }
 .wrap:has(.katalog-layout) { max-width: 88rem; }
 .seitenwechsel { display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; margin: 0 0 0.8rem; }
 .seitenwechsel a { color: var(--muted); text-decoration: none; padding: 0.15rem 0; font-size: 0.95rem; }
@@ -56,24 +49,7 @@ h3 { margin: 1rem 0 0.4rem; font-size: 1rem; color: #374151; }
 .view-entries li { display: flex; flex-direction: column; padding: .45rem .55rem;
   border: 1px solid var(--linie); border-radius: .45rem; }
 .view-entries .kmeta { display: block; }
-.korb-link { display: none; }
 #auftraege { overflow-x: auto; }
-form.filter { display: grid; grid-template-columns: 1fr; gap: .45rem; margin: 0; padding: .7rem;
-  border: 1px solid var(--linie); border-radius: .65rem; background: #fff; }
-form.filter input[name=q] { grid-column: 1 / -1; max-width: none; }
-form.filter select { min-width: 0; max-width: none; width: 100%; }
-.filter-felder { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
-.filter-aktionen { display: flex; align-items: center; gap: .5rem; min-height: 1.9rem; }
-.filter-aktionen .filter-anzahl { margin-left: auto; white-space: nowrap; font-size: .75rem; }
-.filter-reset { color: #164b69; font-size: .8rem; text-decoration: none; }
-.filter-reset:hover { text-decoration: underline; }
-.katalog-layout { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1rem; align-items: start; }
-.seitenleiste { display: grid; gap: .75rem; position: sticky; top: .75rem; max-height: calc(100dvh - 1.5rem);
-  overflow: auto; align-content: start; }
-details#auswahl { border: 1px solid var(--linie); border-radius: .65rem; background: var(--panel); }
-details#auswahl > summary { cursor: pointer; font-weight: 650; padding: .65rem .75rem; font-size: .9rem; }
-details#auswahl[open] > summary { border-bottom: 1px solid var(--linie); }
-details#auswahl form { padding: 0 .75rem .75rem; }
 #korb-anzahl { display: inline-block; min-width: 1.25rem; padding: .05rem .35rem; border-radius: 999px;
   background: #dbe4ea; color: #164b69; text-align: center; font-size: .75rem; }
 #korb-anzahl:empty { display: none; }
@@ -102,33 +78,14 @@ details#auswahl form { padding: 0 .75rem .75rem; }
   font-size: .8rem; font-weight: 400; }
 #auftrag-form .tage-eingabe input { width: 4.5rem; margin-top: 0; text-align: right; }
 #auftrag-form .auftrag-submit { width: 100%; margin: .35rem 0 0; padding: .45rem .7rem; font-size: .9rem; }
-@media (max-width: 52rem) {
-  .katalog-layout { grid-template-columns: minmax(0, 1fr); }
-  /* mobil steht die Seitenleiste (Filter) über den Karten, damit Filtern erreichbar bleibt */
-  .seitenleiste { order: -1; position: static; max-height: none; overflow: visible; }
-  .korb-link { display: block; position: sticky; top: .25rem; z-index: 1; background: #164b69; color: white;
-    padding: .6rem; border-radius: .5rem; text-align: center; }
-  #korb button { width: 2rem; height: 2rem; }
-}
-.filter button { border: 0; border-radius: 6px; padding: .35rem .65rem; background: #17191d;
-  color: #fff; font: inherit; font-size: .85rem; cursor: pointer; }
 .karte { display: grid; gap: 0.25rem; border: 1px solid var(--linie); border-radius: 10px;
   padding: 0.5rem; background: #fff; cursor: pointer; }
 .karte:hover { border-color: #9ca3af; }
 .karte img, .platzhalter { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px;
   background: var(--panel); display: block; }
 .karten-link { display: block; color: inherit; }
-.karte input { position: absolute; opacity: 0; }
-.karte:has(input:checked), .karte:has(input:focus-visible) { outline: 3px solid #17191d; }
-.appkarte { display: block; align-self: start; min-width: 0; overflow-wrap: anywhere; }
-.appkarte summary { cursor: pointer; color: #164b69; padding: 0.4rem 0; }
-.appkarte > summary { display: grid; gap: 0.35rem; padding: 0; font-size: 0.9rem; }
-.appkarte strong { color: #17191d; font-size: 1rem; }
-.appkarte details { border-top: 1px solid var(--linie); margin-top: 0.4rem; }
-.appkarte a, .appkarte label { display: block; padding: 0.45rem; margin: 0.2rem 0; background: var(--panel); border-radius: 6px; }
-.appkarte input { position: static; opacity: 1; display: inline-block; width: auto; margin: 0 0.5rem 0 0; }
-.appkarte label:has(input:checked) { background: #dcfce7; }
-.appkarte:has(input:checked) > summary::after { content: '✓ Ausgewählt'; color: #166534; }
+.karte:not(.appkarte) input { position: absolute; opacity: 0; }
+.karte:not(.appkarte):has(input:checked), .karte:not(.appkarte):has(input:focus-visible) { outline: 3px solid #17191d; }
 .ktitel { font-weight: 650; font-size: 0.95rem; }
 .kmeta { color: var(--muted); font-size: 0.8rem; }
 .login { max-width: 22rem; margin: 3rem auto; border: 1px solid var(--linie); border-radius: 10px; padding: 1.2rem; }
@@ -225,20 +182,18 @@ details.gruppe summary { cursor: pointer; font-weight: 700; }
 .seitenwechsel { border-bottom: 1px solid var(--linie); margin-bottom: 1.3rem }
 .seitenwechsel a { padding-block: .65rem; min-height: 44px }
 .werkzeuge { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .8rem 0 }
-.werkzeuge > *, #beamer button, .appkarte button { max-width: 100%; font: inherit; color: #173d6c; background: white; border-radius: .55rem; border: 1px solid #bdcbdf; padding: .5rem .75rem; min-height: 44px }
+.werkzeuge > *, #beamer button, .favorit { max-width: 100%; font: inherit; color: #173d6c; background: white; border-radius: .55rem; border: 1px solid #bdcbdf; padding: .5rem .75rem; min-height: 44px }
 .werkzeuge small { font-size: .85rem; border: none }
 button, summary { cursor: pointer }
 .knopf, #auftrag-form .auftrag-submit, #verwaltung button, .login button, .filter button { background: #1857ae; min-height: 44px; border-radius: .55rem; padding: .65rem 1rem }
 button:disabled { opacity: .55; cursor: default }
-.appkarte button { font-size: .9rem; width: 100% }
-.appkarte button[aria-pressed=true], #kompakt[aria-pressed=true] { background: #e2efff; border-color: #1857ae }
-.appkarte label { cursor: pointer; min-height: 44px }
-.appkarte label:has(input:not(:checked))::after { content: ' + Hinzufügen'; display: block; color: #174e97; font-size: .86rem }
-.appkarte:has(input:checked) { outline-color: #16835d }
+.favorit { font-size: .9rem; margin: .4rem .6rem .6rem }
+.appkarte .favorit[aria-pressed=true], #kompakt[aria-pressed=true] { background: #e2efff; border-color: #1857ae }
 .kompakt .karten { grid-template-columns: minmax(0,1fr) }
-.kompakt .appkarte img, .kompakt .platzhalter { display: none }
-.kompakt .appkarte > summary, .kompakt div.appkarte { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem }
-.kompakt .appkarte button { width: auto }
+.kompakt .appkarte summary img { display: none }
+.kompakt .appkarte > details, .kompakt .appkarte > details > summary { height: auto }
+.kompakt .appkarte > details:not([open]) > summary { flex-direction: row; flex-wrap: wrap; align-items: baseline }
+.dauer { display: block; color: var(--muted); font-size: .8rem }
 .tablewrap, #auswertung details { overflow: auto; max-width: 100% }
 .tablewrap { border: 1px solid var(--linie); border-radius: .85rem }
 .tablewrap table { margin: 0; border-collapse: separate; border-spacing: 0; width: 100% }
@@ -495,8 +450,6 @@ button:disabled { opacity: .55; cursor: default }
   #vorbereitung > .zuordnung:not([open]), .plan-suche button { padding:.65rem .5rem; font-size:.88rem }
   #vorbereitung > .teilen, #vorbereitung > .zuordnung { margin:.25rem .25rem 0 0 }
 }
-/* Karten mit nur einer Stufe: Titel, Klassen und Sammlung untereinander wie in den aufklappbaren Karten */
-div.appkarte > strong, div.appkarte > .kmeta { display: block; }
 
 /* Rückmeldungen */
 .rm-status { padding: .1rem .5rem; border-radius: 999px; background: #e4ebf2; color: #234; font-size: .8rem; font-weight: 600; }
@@ -506,3 +459,117 @@ div.appkarte > strong, div.appkarte > .kmeta { display: block; }
 .view-form fieldset { display: grid; gap: .35rem; margin: 0; }
 .view-form label.rm-wahl { display: flex; align-items: center; gap: .6rem; min-height: 2.5rem; margin: 0; font-weight: 400; }
 .view-form .rm-wahl input { flex: none; width: 1.2rem; height: 1.2rem; margin: 0; }
+
+/* Übungskatalog: Kopfzeile, Themenleiste, eine Karte je App, Auftrag als Leiste am unteren Rand */
+.katalog-layout { display: grid; grid-template-columns: 13rem minmax(0,1fr); gap: 1rem 1.5rem; align-items: start }
+.katalog-layout[aria-busy=true] .karten-spalte { opacity: .6 }
+form.filter { display: contents }
+.filter fieldset { margin: 0; padding: 0; border: 0; min-width: 0 }
+.filter label { margin: 0; font-weight: 500; font-size: .92rem }
+.filter-kopf { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center; min-width: 0 }
+.filter-kopf input[type=search] { flex: 1 1 18rem; width: auto; min-width: 0; max-width: none; min-height: 48px; margin: 0; padding: .5rem .85rem }
+.filter-aktionen { display: flex; align-items: center; gap: .9rem }
+.js .filter-aktionen button { display: none }
+.filter-anzahl { white-space: nowrap; font-size: .9rem }
+.filter-reset { padding-block: .6rem }
+.klassenwahl { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center }
+.klassenwahl legend { float: left; padding: 0 .5rem 0 0; font-weight: 500; font-size: .92rem; color: var(--muted) }
+.klassenwahl label, .themenleiste label { position: relative; cursor: pointer }
+.klassenwahl input, .themenleiste input { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; margin: 0; opacity: 0; cursor: pointer }
+.klassenwahl span { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0 .6rem; border: 1px solid #bdcbdf; border-radius: .55rem; font-weight: 600 }
+.klassenwahl label:hover span { border-color: #1857ae }
+.klassenwahl :checked + span { background: #e2efff; border-color: #1857ae; color: #174e97 }
+.klassenwahl :focus-visible + span, .themenleiste label:has(:focus-visible) { outline: 3px solid #ae5400; outline-offset: 2px }
+.filter-weitere summary { padding: .6rem 0; color: #174e97; font-size: .92rem }
+.filter-weitere[open] { flex: 1 1 100% }
+.filter-felder { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .6rem }
+.filter-felder select { width: 100%; max-width: none; min-height: 44px; margin: 0; background: #fff }
+.themenleiste { position: sticky; top: .75rem; max-height: calc(100dvh - 7rem); overflow: auto }
+.themenleiste legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.themenleiste label { display: flex; justify-content: space-between; align-items: center; gap: .6rem; min-height: 42px; padding: .35rem .65rem; border-radius: .55rem; line-height: 1.3 }
+.themenleiste label:hover { background: var(--panel) }
+.themenleiste label:has(:checked) { background: #e2efff; color: #174e97; font-weight: 650 }
+.themenleiste small { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums }
+.themenleiste .fach { display: block; padding: .85rem .65rem .25rem; color: var(--muted); font-size: .85rem }
+.karten-spalte { min-width: 0 }
+.themenblock + .themenblock { margin-top: 1.75rem }
+.themenblock h2 { margin: 0 0 .65rem; font-size: 1.15rem }
+.karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); grid-auto-flow: dense; gap: .9rem }
+.appkarte { position: relative; display: block; min-width: 0; padding: 0; cursor: auto; overflow-wrap: anywhere }
+.appkarte > details, .appkarte > details:not([open]) > summary { height: 100% }
+.appkarte summary { list-style: none; display: flex; flex-direction: column; gap: .5rem; padding: .6rem; border-radius: 10px }
+.appkarte summary::-webkit-details-marker { display: none }
+.appkarte summary img { aspect-ratio: 16 / 10; object-position: top }
+.appkarte .platzhalter { display: none }
+.kartenkopf { display: flex; flex-direction: column; gap: .15rem; min-width: 0 }
+.kartenkopf strong { line-height: 1.3; hyphens: auto }
+.kartenkopf .treffer { color: #174e97; font-size: .85rem }
+.kartenkopf .gewaehlt { align-self: start; margin-top: .25rem; padding: .1rem .5rem; border-radius: .4rem; background: #dcf5e8; color: #0f5f40; font-size: .82rem; font-weight: 650 }
+.appkarte:has(details[open]) { grid-column: 1 / -1; border-color: #1857ae; box-shadow: 0 0 0 1px #1857ae }
+.appkarte > details[open] > summary { flex-direction: row; align-items: center; gap: .85rem; padding-right: 6rem; scroll-margin-top: .75rem }
+.appkarte > details[open] > summary img { width: 5.5rem; flex: none }
+.appkarte > details[open] > summary::after { content: 'Schließen'; position: absolute; top: 1rem; right: 1rem; color: #174e97; font-size: .9rem; font-weight: 600 }
+.kartenpanel { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,3fr); gap: 1.25rem; padding: .35rem .85rem .85rem }
+.kartenpanel > .modus:only-child, html:not(.js) .kartenpanel > .modus { grid-column: 1 / -1 }
+.modi { display: grid; align-content: start; gap: .1rem }
+.modi button { display: flex; justify-content: space-between; align-items: center; gap: .6rem; width: 100%; min-height: 44px; padding: .4rem .7rem; border: 0; border-radius: .55rem; background: none; color: inherit; font: inherit; font-size: .95rem; line-height: 1.3; text-align: left }
+.modi button:hover { background: var(--panel) }
+.modi [aria-current] { background: #e2efff; color: #174e97; font-weight: 650 }
+.modi small { flex: none; color: var(--muted); font-weight: 400 }
+.modi small.an { color: #0f5f40; font-weight: 700 }
+.modus { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; align-content: start; gap: .25rem .75rem }
+.modus > img, .modus > ul, .modus > .kmeta { grid-column: 1 / -1 }
+.modus > img { width: 100%; max-width: 30rem; height: auto; border: 1px solid var(--linie); border-radius: .6rem }
+.modus h3 { margin: .35rem 0 0 }
+.modus .alle { min-height: 40px; padding: .3rem .4rem; border: 0; background: none; color: #174e97; font: inherit; font-size: .9rem; font-weight: 600 }
+.modus ul { list-style: none; margin: 0; padding: 0 }
+.modus li { display: flex; align-items: center; gap: .6rem; padding: 0 .5rem; border-top: 1px solid var(--linie) }
+.modus li:has(:checked) { background: #e6f7ee }
+.modus label { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: .7rem; min-height: 44px; padding: .3rem 0; cursor: pointer }
+.modus input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #16835d }
+.modus li a { flex: none; padding: .6rem 0; font-size: .92rem }
+.modus li > a:only-child { flex: 1 }
+.modus li small { color: var(--muted); font-size: .82rem }
+details#auswahl, .auswahlleiste { position: sticky; bottom: .6rem; z-index: 5; margin-top: 1.5rem; border: 1px solid #bdcbdf; border-radius: .85rem; background: #fff; box-shadow: 0 8px 28px #142e502b }
+details#auswahl[open] { max-height: calc(100dvh - 1.2rem); overflow: auto }
+details#auswahl > summary { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .65rem .9rem; list-style: none }
+details#auswahl > summary::-webkit-details-marker { display: none }
+.korb-stand { min-width: 0 }
+.korb-stand small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted) }
+.korb-knopf { flex: none; display: grid; place-items: center; min-height: 44px; padding: .4rem 1rem; border-radius: .55rem; background: #1857ae; color: #fff; font-weight: 600 }
+.korb-knopf::before { content: 'Auftrag erstellen' }
+details#auswahl[open] .korb-knopf { background: #fff; color: #173d6c; box-shadow: inset 0 0 0 1px #bdcbdf }
+details#auswahl[open] .korb-knopf::before { content: 'Weiter auswählen' }
+#auftrag-form[data-korb] { display: grid; grid-template-columns: minmax(0,3fr) minmax(0,2fr); gap: .5rem 1.5rem; padding: .5rem .9rem .9rem; border-top: 1px solid var(--linie) }
+#auftrag-form > p { grid-column: 1 / -1; margin: .4rem 0 0 }
+.korb-spalte, .auftrag-felder { min-width: 0 }
+#korb li { grid-template-columns: 1.4rem minmax(0,1fr) auto; align-items: center; font-size: .9rem }
+.korb-aktionen { grid-column: auto }
+.auswahlleiste { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem 1.25rem; padding: .7rem .9rem }
+#auftrag-form.auswahlleiste label { flex: 1 1 14rem; margin: 0 }
+#auftrag-form.auswahlleiste input { width: 100% }
+.auswahlleiste small { align-self: center }
+.auswahlleiste button { min-height: 44px; border-radius: .55rem; background: #1857ae }
+@media (max-width: 56rem) {
+  .katalog-layout { grid-template-columns: minmax(0,1fr) }
+  .themenleiste { position: static; display: flex; gap: .35rem; max-height: none; padding-bottom: .4rem !important; overflow-x: auto }
+  .themenleiste label { flex: none; min-height: 44px; border: 1px solid #bdcbdf; white-space: nowrap }
+  .themenleiste label:has(:checked) { border-color: #1857ae }
+  .themenleiste label:has(:focus-visible) { outline-offset: -3px }
+  .themenleiste .fach { flex: none; align-self: center; padding: 0 .25rem 0 .6rem }
+}
+@media (max-width: 42rem) {
+  .karten { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); gap: .65rem }
+  .kartenpanel, #auftrag-form[data-korb] { grid-template-columns: minmax(0,1fr) }
+  .appkarte > details[open] > summary { padding-right: .6rem }
+  .appkarte > details[open] > summary img { display: none }
+  .appkarte > details[open] > summary::after { position: static; margin-left: auto }
+  .korb-knopf { padding-inline: .75rem }
+}
+
+/* Grundgrößen, die der Katalog braucht */
+[hidden] { display: none !important }
+.platzhalter { display: block }
+#auftrag-form .auftrag-submit, .filter-aktionen button, .auswahlleiste button { background: #1857ae; min-height: 44px; border-radius: .55rem }
+#auftrag-form input, #auftrag-form select { min-height: 44px }
+#korb button { width: 44px; height: 44px }

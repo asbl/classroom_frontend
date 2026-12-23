@@ -97,7 +97,8 @@
     return;
   }
   // Karten liegen außerhalb des POST-Formulars (form='auftrag-form'), daher dokumentweit suchen
-  const auswahl = [...document.querySelectorAll('input[name=pos]')];
+  const auswahl = () => document.querySelectorAll('.appkarte input[type=checkbox]');
+  const max = Number(form.dataset.max) || 0;
   function speichern() {
     const daten = { liste };
     for (const name of felder) daten[name] = form.elements[name].value;
@@ -117,15 +118,15 @@
     hinweis.textContent = liste.length
       ? `${liste.length} ${liste.length === 1 ? 'Übung' : 'Übungen'} ausgewählt`
       : 'Übungen im Katalog auswählen.';
-    const link = document.querySelector('.korb-link');
-    if (link) link.textContent = `Zum Auftrag (${liste.length})`;
     const anzahl = document.getElementById('korb-anzahl');
     if (anzahl) anzahl.textContent = liste.length ? String(liste.length) : '';
-    const details = document.getElementById('auswahl');
-    if (details && liste.length) details.open = true;   // Korb gefüllt -> Panel aufklappen
+    const kurz = document.getElementById('korb-kurz');
+    if (kurz) kurz.textContent = [...new Set(liste.map(item => item.titel.split(' · ').slice(0, 2).join(' · ')))].join(', ') ||
+      'Karte öffnen und Übungen auswählen.';
     const submit = form.querySelector('button[type=submit]');
     if (submit) submit.disabled = !liste.length;
-    for (const box of auswahl) box.checked = liste.some(item => item.wert === box.value);
+    for (const box of auswahl()) box.checked = liste.some(item => item.wert === box.value);
+    document.dispatchEvent(new Event('katalog:stand'));
     liste.forEach(({ wert, titel }, index) => {
       const zeile = document.createElement('li');
       const nummer = Object.assign(document.createElement('span'), {
@@ -156,17 +157,23 @@
     });
     speichern();
   }
-  for (const box of auswahl) {
-    box.removeAttribute('name');
-    box.onchange = () => {
-      const karte = box.closest('.appkarte');
-      const kopf = karte && (karte.querySelector('summary strong') || karte.querySelector('strong'));
-      const titel = (kopf ? kopf.textContent + ' · ' : '') + box.closest('label').textContent.trim();
-      liste = liste.filter(item => item.wert !== box.value);
-      if (box.checked) liste.push({ wert: box.value, titel });
-      anzeigen();
-    };
-  }
+  // Nur der Korb wird abgeschickt, nicht zusätzlich die Häkchen auf den Karten
+  const entkoppeln = () => { for (const box of auswahl()) box.removeAttribute('name'); };
+  entkoppeln();
+  document.addEventListener('katalog:neu', () => { entkoppeln(); anzeigen(); });
+  document.addEventListener('change', event => {
+    const box = event.target;
+    if (!box.matches('.appkarte input[type=checkbox]')) return;
+    const vorher = liste.length;
+    liste = liste.filter(item => item.wert !== box.value);
+    const voll = box.checked && max && liste.length >= max;
+    if (box.checked && !voll) {
+      const praefix = box.closest('[data-titel]')?.dataset.titel;
+      liste.push({ wert: box.value, titel: (praefix ? praefix + ' · ' : '') + box.closest('label').textContent.trim() });
+    }
+    if (voll || liste.length !== vorher) anzeigen();
+    if (voll) document.getElementById('korb-kurz').textContent = `Ein Auftrag fasst höchstens ${max} Übungen.`;
+  });
   form.addEventListener('input', speichern);
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
   // Anker #auswahl (z. B. Korb-Link auf dem Smartphone) klappt das Panel auf
@@ -278,9 +285,22 @@
     catch { byId('favoriten-hinweis').textContent = 'Favoriten nur auf dieser Seite verfügbar.'; }
     const filter = byId('sammlung');
     const dialog = byId('vorschau');
-    for (const link of document.querySelectorAll('#katalog .appkarte a[target]')) {
+    // Der Sofortfilter ersetzt die Karten, deshalb werden sie nach jedem Austausch neu aufbereitet.
+    let cards = [], zuletzt = new Set(daten.zuletzt);
+    const werte = card => [...card.querySelectorAll('input[type=checkbox]')].map(box => box.value);
+    function filtern() {
+      for (const card of cards) {
+        card.hidden = filter.value === 'favoriten' ? !werte(card).some(w => fav.has(w)) :
+          filter.value === 'zuletzt' && !werte(card).some(w => zuletzt.has(w));
+      }
+      for (const thema of document.querySelectorAll('#katalog .themenblock')) {
+        thema.hidden = !thema.querySelector('.appkarte:not([hidden])');
+      }
+      byId('keine-karten').hidden = !filter.value || cards.some(c => !c.hidden);
+    }
+    function vorschau(link) {
       const url = new URL(link.href);
-      if (url.origin !== location.origin) continue;
+      if (url.origin !== location.origin) return;
       link.onclick = event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey) return;
         event.preventDefault();
@@ -295,53 +315,37 @@
       const sekunden = daten.dauer?.[link.previousElementSibling?.querySelector('input')?.value];
       if (sekunden) {
         const dauer = document.createElement('small');
+        dauer.className = 'dauer';
         dauer.textContent = 'Pro Runde ca. ' + (sekunden < 60 ? sekunden + ' s' : Math.round(sekunden / 60) + ' min');
         dauer.title = 'Median der letzten Runden deiner Teilnahmen';
         link.after(dauer);
       }
     }
-    const cards = [...document.querySelectorAll('#katalog .appkarte')];
-    const zuletzt = new Set(daten.zuletzt);
-    function filtern() {
-      for (const card of cards) {
-        const werte = [...card.querySelectorAll('input[type=checkbox]')].map(box => box.value);
-        card.hidden = filter.value === 'favoriten' ? !werte.some(w => fav.has(w)) :
-          filter.value === 'zuletzt' && !werte.some(w => zuletzt.has(w));
-      }
-      for (const thema of document.querySelectorAll('#katalog .themenblock')) {
-        thema.hidden = !thema.querySelector('.appkarte:not([hidden])');
-        if (filter.value) thema.open = true;
-      }
-      byId('keine-karten').hidden = !filter.value || cards.some(c => !c.hidden);
-    }
-    const ansicht = 'classroom-katalog:' + form.dataset.korb;
-    function merken() {
-      try { sessionStorage.setItem(ansicht, JSON.stringify({ filter: filter.value, kompakt: byId('katalog').classList.contains('kompakt') })); }
-      catch { /* Die aktuelle Auswahl bleibt benutzbar. */ }
-    }
-    filter.onchange = () => { filtern(); merken(); };
-    for (const card of cards) {
-      const wert = card.querySelector('input[type=checkbox]')?.value;
-      if (!wert) continue;
-      const button = document.createElement('button');
-      button.type = 'button';
+    function merkknopf(card) {
+      if (!werte(card).length) return;
+      const button = Object.assign(document.createElement('button'), { type: 'button', className: 'favorit' });
+      const gemerkt = () => werte(card).filter(w => fav.has(w));
       function markieren() {
-        button.textContent = fav.has(wert) ? '★ Favorit' : '☆ Merken';
-        button.setAttribute('aria-pressed', fav.has(wert));
+        button.textContent = gemerkt().length ? '★ Favorit' : '☆ Merken';
+        button.setAttribute('aria-pressed', gemerkt().length > 0);
       }
       button.onclick = async () => {
-        if (server) {
-          button.disabled = true;
-          try {
-            const res = await fetch('/classroom/favorit', {method:'POST',
-              body:new URLSearchParams({wert, aktiv: fav.has(wert) ? '0' : '1'})});
-            if (!res.ok || res.redirected) throw Error();
-          } catch {
-            byId('favoriten-hinweis').textContent = 'Speichern fehlgeschlagen. Bitte Anmeldung prüfen.';
-            return;
-          } finally { button.disabled = false; }
-        }
-        if (fav.has(wert)) fav.delete(wert); else fav.add(wert);
+        const vorhanden = gemerkt();
+        const aktiv = !vorhanden.length;
+        button.disabled = true;
+        try {
+          for (const wert of aktiv ? werte(card).slice(0, 1) : vorhanden) {
+            if (server) {
+              const res = await fetch('/classroom/favorit', { method: 'POST',
+                body: new URLSearchParams({ wert, aktiv: aktiv ? '1' : '0' }) });
+              if (!res.ok || res.redirected) throw Error();
+            }
+            if (aktiv) fav.add(wert); else fav.delete(wert);
+          }
+        } catch {
+          byId('favoriten-hinweis').textContent = 'Speichern fehlgeschlagen. Bitte Anmeldung prüfen.';
+          return;
+        } finally { button.disabled = false; }
         try { if (!server) localStorage.setItem(name, JSON.stringify([...fav])); }
         catch { byId('favoriten-hinweis').textContent = 'Favoriten nur auf dieser Seite verfügbar.'; }
         markieren();
@@ -350,25 +354,39 @@
       markieren();
       card.append(button);
     }
+    function aufbereiten() {
+      cards = [...document.querySelectorAll('#katalog .appkarte')];
+      for (const card of cards) {
+        card.querySelectorAll('a[target]').forEach(vorschau);
+        merkknopf(card);
+      }
+      filtern();
+    }
+    const ansicht = 'classroom-katalog:' + form.dataset.korb;
+    function merken() {
+      try { sessionStorage.setItem(ansicht, JSON.stringify({ filter: filter.value, kompakt: byId('katalog').classList.contains('kompakt') })); }
+      catch { /* Die aktuelle Auswahl bleibt benutzbar. */ }
+    }
+    filter.onchange = () => { filtern(); merken(); };
     byId('kompakt').onclick = event => {
       const aktiv = byId('katalog').classList.toggle('kompakt');
       event.target.setAttribute('aria-pressed', aktiv);
       merken();
     };
+    document.addEventListener('katalog:reset', () => { filter.value = ''; filtern(); merken(); });
+    document.addEventListener('katalog:neu', event => {
+      try {
+        daten = JSON.parse(event.detail || '{}');
+        zuletzt = new Set(daten.zuletzt);
+      } catch { /* Bisherige Angaben behalten. */ }
+      aufbereiten();
+    });
     try {
       const alt = JSON.parse(sessionStorage.getItem(ansicht) || '{}');
-      if (alt.filter) { filter.value = alt.filter; filtern(); }
+      if (alt.filter) filter.value = alt.filter;
       if (alt.kompakt) byId('kompakt').click();
     } catch { /* Standardansicht verwenden. */ }
-    for (const feld of document.querySelectorAll('#katalog .filter select, #katalog .filter input[name=q]')) {
-      if (!feld.value) continue;
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.textContent = (feld.selectedOptions?.[0]?.textContent || feld.value) + ' ×';
-      chip.setAttribute('aria-label', 'Filter entfernen – ' + chip.textContent);
-      chip.onclick = () => { feld.value = ''; feld.form.requestSubmit(); };
-      feld.form.append(chip);
-    }
+    aufbereiten();
   }
 
   function matrixPoll(script) {
