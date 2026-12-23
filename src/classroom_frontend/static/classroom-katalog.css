@@ -495,3 +495,5 @@ button:disabled { opacity: .55; cursor: default }
   #vorbereitung > .zuordnung:not([open]), .plan-suche button { padding:.65rem .5rem; font-size:.88rem }
   #vorbereitung > .teilen, #vorbereitung > .zuordnung { margin:.25rem .25rem 0 0 }
 }
+/* Karten mit nur einer Stufe: Titel, Klassen und Sammlung untereinander wie in den aufklappbaren Karten */
+div.appkarte > strong, div.appkarte > .kmeta { display: block; }
