@@ -26,7 +26,8 @@
     return;
   }
   // Karten liegen außerhalb des POST-Formulars (form='auftrag-form'), daher dokumentweit suchen
-  const auswahl = [...document.querySelectorAll('input[name=pos]')];
+  const auswahl = () => document.querySelectorAll('.appkarte input[type=checkbox]');
+  const max = Number(form.dataset.max) || 0;
   function speichern() {
     const daten = { liste };
     for (const name of felder) daten[name] = form.elements[name].value;
@@ -37,16 +38,16 @@
     korb.replaceChildren();
     hinweis.textContent = liste.length
       ? `${liste.length} ${liste.length === 1 ? 'Übung' : 'Übungen'} ausgewählt`
-      : 'Übungen links auswählen.';
-    const link = document.querySelector('.korb-link');
-    if (link) link.textContent = `Zum Auftrag (${liste.length})`;
+      : 'Übungen im Katalog auswählen.';
     const anzahl = document.getElementById('korb-anzahl');
     if (anzahl) anzahl.textContent = liste.length ? String(liste.length) : '';
-    const details = document.getElementById('auswahl');
-    if (details && liste.length) details.open = true;   // Korb gefüllt -> Panel aufklappen
+    const kurz = document.getElementById('korb-kurz');
+    if (kurz) kurz.textContent = [...new Set(liste.map(item => item.titel.split(' · ').slice(0, 2).join(' · ')))].join(', ') ||
+      'Karte öffnen und Übungen auswählen.';
     const submit = form.querySelector('button[type=submit]');
     if (submit) submit.disabled = !liste.length;
-    for (const box of auswahl) box.checked = liste.some(item => item.wert === box.value);
+    for (const box of auswahl()) box.checked = liste.some(item => item.wert === box.value);
+    document.dispatchEvent(new Event('katalog:stand'));
     liste.forEach(({ wert, titel }, index) => {
       const zeile = document.createElement('li');
       const nummer = Object.assign(document.createElement('span'), {
@@ -77,17 +78,23 @@
     });
     speichern();
   }
-  for (const box of auswahl) {
-    box.removeAttribute('name');
-    box.onchange = () => {
-      const karte = box.closest('.appkarte');
-      const kopf = karte && (karte.querySelector('summary strong') || karte.querySelector('strong'));
-      const titel = (kopf ? kopf.textContent + ' · ' : '') + box.closest('label').textContent.trim();
-      liste = liste.filter(item => item.wert !== box.value);
-      if (box.checked) liste.push({ wert: box.value, titel });
-      anzeigen();
-    };
-  }
+  // Nur der Korb wird abgeschickt, nicht zusätzlich die Häkchen auf den Karten
+  const entkoppeln = () => { for (const box of auswahl()) box.removeAttribute('name'); };
+  entkoppeln();
+  document.addEventListener('katalog:neu', () => { entkoppeln(); anzeigen(); });
+  document.addEventListener('change', event => {
+    const box = event.target;
+    if (!box.matches('.appkarte input[type=checkbox]')) return;
+    const vorher = liste.length;
+    liste = liste.filter(item => item.wert !== box.value);
+    const voll = box.checked && max && liste.length >= max;
+    if (box.checked && !voll) {
+      const praefix = box.closest('[data-titel]')?.dataset.titel;
+      liste.push({ wert: box.value, titel: (praefix ? praefix + ' · ' : '') + box.closest('label').textContent.trim() });
+    }
+    if (voll || liste.length !== vorher) anzeigen();
+    if (voll) document.getElementById('korb-kurz').textContent = `Ein Auftrag fasst höchstens ${max} Übungen.`;
+  });
   form.addEventListener('input', speichern);
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
   // Anker #auswahl (z. B. Korb-Link auf dem Smartphone) klappt das Panel auf
