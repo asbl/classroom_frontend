@@ -131,3 +131,13 @@ def test_kurse_aus_beiden_quellen_auf_einer_seite(classroom, monkeypatch):  # no
         assert "SQL &lt;Kurs&gt;" in seite and "Noch kein Kurs" not in seite
         dashboard = client.get(f"/classroom/kurse/{vid}").text
         assert 'href="/classroom/fremd/oop"' in dashboard and "fremd/sql" not in dashboard
+
+
+def test_eingebettetes_classroom_laedt_die_plugins():
+    """online-material bindet Classroom im Altbetrieb nur über register_classroom ein."""
+    from fastapi import FastAPI
+    from classroom_frontend.classroom import register_classroom
+    app = FastAPI()
+    register_classroom(app)
+    assert app.state.erweiterung.abmelden
+    assert "/classroom/spiele" in {getattr(r, "path", "") for r in app.routes}
