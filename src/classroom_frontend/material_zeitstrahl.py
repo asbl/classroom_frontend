@@ -296,7 +296,7 @@ def material_page(name: str, outline: list[dict], *, images: str = "", learning=
         <link rel="stylesheet" href="/classroom-lernen.css?v={asset_version()}">
         <link rel="stylesheet" href="/classroom-test.css?v={asset_version()}">
         {form}
-        <div id="lernen" hidden><span id="speicher"></span> <button id="abmelden">Abmelden</button></div>
+        <div id="lernen" hidden><span id="speicher"></span></div>
         <p id="meldung" role="status"></p>
         <section id="verbessert" class="karte" hidden></section>
         <dialog id="uebung"><button id="zurueck">Zurück zum Zeitstrahl</button>
@@ -305,6 +305,7 @@ def material_page(name: str, outline: list[dict], *, images: str = "", learning=
           <div id="test-inhalt"></div></dialog>
         <script defer src="/classroom-test.js?v={asset_version()}"></script>
         <script defer src="/classroom-lernen.js?v={asset_version()}"></script>"""
+    logout = '<button type="button" id="abmelden" class="vergessen" hidden>Abmelden</button>' if learning else ""
     page = f"""<!doctype html>
 <html lang="de"><head>
 <meta charset="utf-8">
@@ -315,7 +316,7 @@ def material_page(name: str, outline: list[dict], *, images: str = "", learning=
 <title>{title + " · " if title else ""}Online-Material</title>
 <link rel="stylesheet" href="/classroom-zeitstrahl.css?v={asset_version()}">
 </head><body>
-<header class="top"><span class="brand">Online&#8209;Material</span><h1 class="status">{title}</h1></header>
+<header class="top"><span class="brand">Online&#8209;Material</span><h1 class="status">{title}</h1>{logout}</header>
 <main id="app">{access}<div id="timeline" class="timeline">{timeline}</div></main>
 <footer class="fuss"><span>{footer}</span></footer>
 </body></html>"""
