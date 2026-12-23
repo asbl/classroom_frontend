@@ -233,3 +233,5 @@ def register_classroom(app) -> None:
     kompetenztests.registrieren(app)
     register_ansichten(app, "material")
     register_ansichten(app, "course")
+    from . import rueckmeldungen
+    rueckmeldungen.registrieren(app)

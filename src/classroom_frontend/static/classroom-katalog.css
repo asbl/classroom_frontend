@@ -203,3 +203,12 @@ details.gruppe summary { cursor: pointer; font-weight: 700; }
 }
 /* Karten mit nur einer Stufe: Titel, Klassen und Sammlung untereinander wie in den aufklappbaren Karten */
 div.appkarte > strong, div.appkarte > .kmeta { display: block; }
+
+/* Rückmeldungen */
+.rm-status { padding: .1rem .5rem; border-radius: 999px; background: #e4ebf2; color: #234; font-size: .8rem; font-weight: 600; }
+.rm-status.neu { background: #fdeccd; color: #6b4300; }
+.rm-status.behoben { background: #d9f0e2; color: #14532d; }
+.rm-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.view-form fieldset { display: grid; gap: .35rem; margin: 0; }
+.view-form label.rm-wahl { display: flex; align-items: center; gap: .6rem; min-height: 2.5rem; margin: 0; font-weight: 400; }
+.view-form .rm-wahl input { flex: none; width: 1.2rem; height: 1.2rem; margin: 0; }

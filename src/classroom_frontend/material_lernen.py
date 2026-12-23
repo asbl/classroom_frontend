@@ -9,7 +9,8 @@ from fastapi.responses import JSONResponse, Response
 
 from classroom_core.catalog.release import ReleaseError
 from classroom_core.codes import verify_code
-from classroom_core.stats import MAX_MS
+from classroom_core.rueckmeldungen import verbesserungen
+from classroom_core.stats import ERR_RE, MAX_MS
 from classroom_core.userstorage import DiagnoseError, view_done
 from classroom_core.view_learning import (
     LearningInputError,
@@ -28,8 +29,16 @@ _HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 # Eigene Erweiterung für die vorhandenen Mathe- und Informatik-Engines.
 _BRIDGE = b"""<script>
 for (const engine of [window.LA, window.IA]) {
-  engine?.ext?.register({name: 'classroom-view', round({stars, correct, total, withHelp, durationMs}) {
-    parent.postMessage({type: 'classroom-round', stars, correct, total, withHelp, durationMs}, location.origin);
+  engine?.ext?.register({name: 'classroom-view', round({stars, correct, total, withHelp, durationMs}, context) {
+    // Nur Kennungen der Fehlertypen und ihre Anzahl, niemals Antworten.
+    const errors = {};
+    for (const entry of context?.round?.entries ?? context?.shell?.round?.entries ?? []) {
+      for (const code of Array.isArray(entry.err) ? entry.err.slice(0, 10) : []) {
+        if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code) &&
+            (code in errors || Object.keys(errors).length < 40)) errors[code] = (errors[code] || 0) + 1;
+      }
+    }
+    parent.postMessage({type: 'classroom-round', stars, correct, total, withHelp, durationMs, errors}, location.origin);
   }});
 }
 </script>"""
@@ -59,7 +68,8 @@ def _overview(outline, db, who, name):
             if entry.get("feedback"):
                 feedback[entry["feedback"]["token"]] = f'{lesson["event"]}|{entry["name"]}'
     return JSONResponse({"name": name, "html": timeline_html(outline), "individual": individual,
-                         "exercises": exercises, "diagnoses": diagnoses, "feedback": feedback}, headers=_HEADERS)
+                         "exercises": exercises, "diagnoses": diagnoses, "feedback": feedback,
+                         "verbessert": verbesserungen(db, who["klasse"])}, headers=_HEADERS)
 
 
 def register_learning_view(app):
@@ -109,6 +119,13 @@ async def learn_material(app, request, public_id, operation="", token="", *, bin
             if event_id is not None and (not isinstance(event_id, str)
                                          or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", event_id)):
                 return _error(400)
+            errors = payload.get("errors", {})
+            if (not isinstance(errors, dict) or len(errors) > 40
+                    or any(not ERR_RE.fullmatch(typ) or type(n) is not int or n < 1 for typ, n in errors.items())
+                    or sum(errors.values()) > 10 * result["total"]):
+                return _error(400)
+            if errors:
+                result["errors"] = errors
             result["ts"] = int(time.time())
     who = verify_code(db, code, settings.code_pepper) if isinstance(code, str) else None
     if bindings is not None:

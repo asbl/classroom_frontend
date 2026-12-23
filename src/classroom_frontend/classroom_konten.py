@@ -171,7 +171,9 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
     user = _cr_user(request, app)
     nav = "<a href='/classroom'>Katalog</a><a href='/classroom/spiele'>Live-Spiele</a><a href='/classroom/plugins'>Plugins</a>"
     if user:
-        nav += "<a href='/classroom#auftraege'>Aufträge</a>"
+        from .rueckmeldungen import melde_link
+        nav += ("<a href='/classroom#auftraege'>Aufträge</a><a href='/classroom/rueckmeldungen'>Rückmeldungen</a>"
+                f"<a href='{html.escape(melde_link(request.url.path))}'>Problem melden</a>")
         # Zahnrad: Verwaltung (Lehrer-Zugänge nur für Admins, Schüler-Zugänge = Aufträge/Beitrittscodes)
         zugaenge = "<a href='/classroom#auftraege'>Schüler-Zugänge</a>"
         db = app.state.db

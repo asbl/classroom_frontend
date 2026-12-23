@@ -84,6 +84,7 @@ def seitenwechsel(aktiv: str = "", auftrag_count: int | None = None, *, katalog:
     )
     if not views:
         links = links[:2]
+    links += (("rueckmeldungen", "/classroom/rueckmeldungen", "Rückmeldungen"),)
     klasse = "seitenwechsel katalogwechsel" if katalog else "seitenwechsel"
     teile = [f"<nav class='{klasse}' aria-label='Ansicht'>"]
     for schluessel, href, label in links:

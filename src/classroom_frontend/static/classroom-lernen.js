@@ -50,6 +50,50 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document === 'undefined') return;
 
+  const ANTWORTEN = [['hilfreich', 'Passt'], ['zu-schwer', 'Zu schwer'],
+    ['unklar', 'Erklärung unklar'], ['technik', 'Technik kaputt']];
+
+  /** Kurze Frage nach der Übungsrunde: Ein Tipp sendet sofort, der Kommentar kommt freiwillig danach. */
+  function roundQuestion(previous, send) {
+    const form = document.createElement('form'), fields = document.createElement('fieldset');
+    const legend = document.createElement('legend'), note = document.createElement('span');
+    const text = document.createElement('input'), submit = document.createElement('button');
+    let chosen = null;
+    legend.textContent = 'Wie war diese Übung?';
+    note.setAttribute('role', 'status');
+    text.maxLength = 280;
+    text.placeholder = 'Was genau? (freiwillig, keine Namen)';
+    text.setAttribute('aria-label', 'Freiwilliger Kommentar');
+    submit.textContent = 'Kommentar senden';
+    text.hidden = submit.hidden = true;
+    fields.append(legend);
+    for (const [value, label] of ANTWORTEN) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.setAttribute('aria-pressed', String(previous === value));
+      button.onclick = async () => {
+        const answer = value === 'hilfreich' ? {wert: value} : {wert: 'nicht-hilfreich', grund: value};
+        if (!await send(answer, form)) return;
+        chosen = answer;
+        fields.querySelectorAll('[aria-pressed]').forEach(other => {
+          other.setAttribute('aria-pressed', String(other === button));
+        });
+        text.hidden = submit.hidden = value === 'hilfreich';
+      };
+      fields.append(button);
+    }
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (!chosen || !text.value.trim() || !await send({...chosen, text: text.value}, form)) return;
+      text.value = '';
+      text.hidden = submit.hidden = true;
+    };
+    fields.append(text, submit, note);
+    form.append(fields);
+    return form;
+  }
+
   const get = id => document.getElementById(id);
   const form = get('zugang'), dialog = get('uebung'), timeline = get('timeline');
   const portal = get('hero');
@@ -246,6 +290,15 @@
     initializeDiagnoses();
     showTests();
     initializeFeedback();
+    const improved = get('verbessert');
+    improved.replaceChildren();
+    improved.hidden = !data.verbessert?.length;
+    if (!improved.hidden) {
+      const title = document.createElement('h2'), list = document.createElement('ul');
+      title.textContent = 'Dank eurer Rückmeldungen verbessert';
+      for (const text of data.verbessert) list.append(Object.assign(document.createElement('li'), {textContent: text}));
+      improved.append(title, list);
+    }
     status('');
     get('speicher').textContent = individual ? 'Lernstand im Einzelcode' : 'Lernstand nur auf diesem Gerät';
     if (portal) {
@@ -303,7 +356,33 @@
   get('zurueck').onclick = () => dialog.close();
   get('test-zurueck').onclick = () => get('test').close();
   get('test').onclose = () => get('test-inhalt').replaceChildren();
-  dialog.onclose = () => { frame?.remove(); frame = active = null; };
+  dialog.onclose = () => { frame?.remove(); frame = active = null; askAfterRound(null); };
+
+  function askAfterRound(token) {
+    const box = get('rundenfrage');
+    box.replaceChildren();
+    box.hidden = !token;
+    if (!token) return;
+    const key = 'runde|' + exercises[token].key;
+    box.append(roundQuestion(readObject('feedback')[key], async (answer, form) => {
+      const send = form.querySelectorAll('button');
+      send.forEach(button => { button.disabled = true; });
+      try {
+        await request('/feedback/' + token, {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({...answer, geraet: individual ? null : deviceId()})});
+        try {
+          const stored = readObject('feedback');
+          stored[key] = answer.grund || answer.wert;
+          writeObject('feedback', stored);
+        } catch {}
+        if (active === token) form.querySelector('[role=status]').textContent = 'Danke, das hilft uns!';
+        return true;
+      } catch {
+        form.querySelector('[role=status]').textContent = 'Nicht gesendet. Bitte noch einmal antippen.';
+        return false;
+      } finally { send.forEach(button => { button.disabled = false; }); }
+    }));
+  }
 
   async function sendFeedback(button) {
     const token = button.dataset.fbSenden, panel = button.closest('.fb-panel');
@@ -442,13 +521,13 @@
   window.addEventListener('message', async event => {
     if (!frame || event.source !== frame.contentWindow || event.origin !== 'null' ||
         event.data?.type !== 'classroom-round') return;
-    const token = active, {correct, total, stars, withHelp, durationMs} = event.data;
+    const token = active, {correct, total, stars, withHelp, durationMs, errors} = event.data;
     const eventId = globalThis.crypto?.randomUUID?.() ||
       `round-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     try {
       let result = await (await request('/stand/' + token, {method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({correct, total, stars, withHelp, durationMs, eventId})})).json();
+        body: JSON.stringify({correct, total, stars, withHelp, durationMs, eventId, errors})})).json();
       if (!individual && localBase) {
         const done = readObject('done'), key = exercises[token].key;
         if (done[key]?.stars > result.stars) result = done[key];
@@ -456,7 +535,10 @@
         writeObject('done', done);
       }
       show(token, result);
-      if (active === token) get('ergebnis').textContent = 'Gespeichert.';
+      if (active === token) {
+        get('ergebnis').textContent = 'Gespeichert.';
+        askAfterRound(token);
+      }
     } catch (error) {
       get(active === token ? 'ergebnis' : 'meldung').textContent = saveErrorMessage(error);
     }

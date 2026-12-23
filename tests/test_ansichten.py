@@ -783,7 +783,7 @@ def test_lernzugang_nur_fuer_freigegebene_einsaetze(classroom, monkeypatch):
         assert {(row[0], row[1]) for row in rounds} == {("teilen", "eins")}
         assert all(row[2] for row in rounds)
         assert json.loads(rounds[0][3]) == {
-            "stars": 3, "correct": 4, "total": 5, "withHelp": 1, "durationMs": 6000,
+            "ansicht": 1, "stars": 3, "correct": 4, "total": 5, "withHelp": 1, "durationMs": 6000,
         }
         response = client.get("/api/classroom/statistik", headers={"Authorization": "Bearer stats"})
         assert response.status_code == 200
@@ -989,6 +989,27 @@ def test_lernansicht_materialfunktionen_und_schreibzugriffe(classroom):
                          "wert": "hilfreich", "text": "Gut"}
         assert client.post(base + "/feedback/" + feedback_token, headers=other,
                            json={"wert": "hilfreich"}).status_code == 404
+
+        app_token = next(iter(data["exercises"]))
+        round_url, question_url = base + "/stand/" + app_token, base + "/feedback/" + app_token
+        result = {"stars": 1, "correct": 2, "total": 5}
+        for errors in ([], {"klein": 1}, {"SONST": 0}, {"SONST": True}, {"SONST": 51}):
+            assert client.post(round_url, headers=auth, json={**result, "errors": errors}).status_code == 400
+        assert "errors" not in client.post(round_url, headers=auth, json={**result, "errors": {"SONST": 3}}).json()
+        stored = json.loads(db.execute("SELECT data FROM events WHERE type='round'").fetchone()[0])
+        assert stored["errors"] == {"SONST": 3} and stored["ansicht"] == 1
+        assert "errors" not in db.execute("SELECT value FROM user_storage WHERE key='done'").fetchone()[0]
+        assert client.post(question_url, headers=auth, json={"wert": "hilfreich", "grund": "unklar"}).status_code == 400
+        assert client.post(question_url, headers=other, json={"wert": "hilfreich"}).status_code == 404
+        assert client.post(question_url, headers=auth, json={
+            "wert": "nicht-hilfreich", "grund": "unklar", "set": "falsch"}).status_code == 200
+        stunde, set_id, raw = db.execute("SELECT stunde, set_id, data FROM events WHERE type='feedback'"
+                                         " ORDER BY id DESC").fetchone()
+        assert (stunde, set_id) == ("klausur", "teilen")
+        assert json.loads(raw) == {"material": "teilen", "titel": "Nr. 1 ★ Teilen", "wert": "nicht-hilfreich",
+                                   "grund": "unklar"}
+        db.execute("DELETE FROM user_storage")
+        assert data["verbessert"] == []
 
         diagnose_token, meta = next(iter(data["diagnoses"].items()))
         assert meta["key"] == "klasse-05|klausur|selbstdiagnose.qmd"

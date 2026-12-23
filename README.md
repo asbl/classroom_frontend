@@ -123,3 +123,21 @@ per Rate-Limit gebremst, Schreibzugriffe im Cookie-Bereich (/classroom) zusätzl
 per Origin-Check (CSRF) geschützt, Logout nur per POST. Keine Tokens oder Codes in Logs.
 Nicht mit einer existierenden Datenbank neu initialisieren. Für Bestände nur eine
 geprüfte Classroom-Instanz mit ihren bisherigen Schlüsseln einbinden.
+
+## Rückmeldungen
+
+`/classroom/rueckmeldungen` sammelt, wo es Probleme gibt und wohin die Arbeit fließt.
+
+- **Lernende** tippen nach einer Übungsrunde auf „Passt“, „Zu schwer“, „Erklärung unklar“ oder
+  „Technik kaputt“. Ein Kommentar ist freiwillig.
+- **Lehrkräfte** nutzen „Problem melden“ im Seitenkopf. Die aktuelle Seite wird als Bezug übernommen.
+  Antworten erscheinen bei den eigenen Meldungen.
+- **Eltern** beantworten über einen befristeten Link drei Fragen ohne Konto. Jede Lehrkraft erzeugt und
+  widerruft ihre Links selbst. Vor dem ersten Einsatz mit der Schule abstimmen.
+- **Administration** sieht zusätzlich Prüfanlässe aus Bewertungen und Fehlerquoten, vergibt Status, Bereich
+  und Aufwand und kann eine Antwort als „Verbessert“ auf Material- und Elternseite zeigen.
+
+Ein Prüfanlass erscheint ab 15 Aufgaben mit 20 % Fehlern, ab drei Stimmen mit einem Drittel „nicht hilfreich“
+oder bei jeder Technikmeldung. Die Schwellen stehen in `classroom_core/rueckmeldungen.py`.
+Core und Frontend gemeinsam aktualisieren und vorher die Datenbank sichern. Die Tabellen kommen ohne neue
+Schema-Nummer hinzu.

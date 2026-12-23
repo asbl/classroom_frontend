@@ -100,14 +100,17 @@
           }).join('') +
         '</div>';
       const form = g.document.createElement('form');
-      form.innerHTML = '<fieldset><legend>War diese Übung hilfreich?</legend>' +
+      form.innerHTML = '<fieldset><legend>Wie war diese Übung?</legend>' +
         '<input maxlength="280" aria-label="Optionaler Kommentar" placeholder="Optional, keine Namen"> ' +
-        ['hilfreich', 'nicht-hilfreich'].map(wert =>
-          `<button type="submit" value="${wert}" aria-pressed="${f.feedback === wert}">${f.feedback === wert ? '✓ ' : ''}${wert.replace('-', ' ')}</button>`).join(' ') + '</fieldset>';
+        [['hilfreich', 'Passt'], ['zu-schwer', 'Zu schwer'], ['unklar', 'Erklärung unklar'], ['technik', 'Technik kaputt']].map(([wert, text]) => {
+          const gewaehlt = (f.grund || f.feedback) === wert;
+          return `<button type="submit" value="${wert}" aria-pressed="${gewaehlt}">${gewaehlt ? '✓ ' : ''}${text}</button>`;
+        }).join(' ') + '</fieldset>';
       form.addEventListener('submit', event => {
         event.preventDefault();
         if (event.submitter) meldung(i, f.status, null, null,
-          { wert: event.submitter.value, text: form.querySelector('input').value });
+          { ...(event.submitter.value === 'hilfreich' ? { wert: 'hilfreich' } : { wert: 'nicht-hilfreich', grund: event.submitter.value }),
+            text: form.querySelector('input').value });
       });
       li.appendChild(form);
       ol.appendChild(li);
