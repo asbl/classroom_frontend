@@ -16,7 +16,8 @@ from classroom_core.security import csrf_middleware, html_header_middleware
 from .material_lernen import learn_material
 from .material_zeitstrahl import material_page
 
-_ASSETS = ("classroom-zeitstrahl.css", "classroom-lernen.css", "classroom-lernen.js")
+_ASSETS = ("classroom-zeitstrahl.css", "classroom-lernen.css", "classroom-lernen.js",
+           "classroom-test.css", "classroom-test.js")
 
 
 def bindings_for(raw):

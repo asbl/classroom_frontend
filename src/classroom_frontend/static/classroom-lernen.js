@@ -57,7 +57,7 @@
   const remembered = 'om-code-gemerkt';
   const input = form.elements.code;
   const format = value => value.toUpperCase().replace(/[ -]/g, '').replace(/^(.{4})(.+)$/, '$1-$2');
-  let code, exercises = {}, diagnoses = {}, feedbackKeys = {}, loadedDiagnose = {};
+  let code, exercises = {}, diagnoses = {}, tests = {}, feedbackKeys = {}, loadedDiagnose = {};
   let feedbackDrafts = {}, localBase = null, individual = false, active, frame;
   let light = true;
   try { light = localStorage.getItem('om-leicht') !== '0'; } catch {}
@@ -163,6 +163,48 @@
     }
   }
 
+  /* Neuestes Testergebnis je Nummer: beim Einzelcode vom Server, sonst nur auf diesem Gerät. */
+  function showTests() {
+    for (const [token, meta] of Object.entries(diagnoses)) {
+      const card = timeline.querySelector('[data-diagnose-form="' + token + '"]');
+      for (const target of card?.querySelectorAll('[data-geprueft]') || []) {
+        const result = (tests[meta.key] || {})[target.dataset.geprueft];
+        const passed = !!result?.bestanden;
+        target.textContent = result ? 'Test: ' + result.ok0 + ' von ' + result.n + ' richtig' : '';
+        target.classList.toggle('bestanden', passed);
+        target.classList.toggle('offen', !!result && !passed);
+      }
+    }
+  }
+
+  function startTest(button) {
+    const {test: token, testNr, bogen, query} = button.dataset;
+    const listed = new URLSearchParams(query || '').get('kompetenzen');
+    const selected = testNr ? [testNr] : listed ? listed.split(',') : null;
+    const send = async body => (await request('/test/' + token, {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
+    const box = get('test');
+    get('test-inhalt').replaceChildren();
+    box.showModal();
+    ClassroomTest.starte({
+      ziel: get('test-inhalt'), kompetenzen: selected, senden: send,
+      extra: individual ? {} : {geraet: deviceId()},
+      fehlertext: error => saveErrorMessage(error, 'Dein Test'),
+      gewertet(result) {
+        // Auch der Gesamttest zählt für die gleich nummerierten Zeilen seines Bogens.
+        const form = bogen || button.closest('.zeile-inhalt')?.querySelector(
+          '[data-test="' + token + '"][data-bogen]')?.dataset.bogen;
+        const key = diagnoses[form]?.key;
+        if (!key) return;
+        tests[key] = {...tests[key]};
+        for (const item of result.kompetenzen) tests[key][item.id] = {ok0: item.richtig, n: item.gesamt, bestanden: item.bestanden};
+        if (!individual) try { writeObject('tests', tests); } catch {}
+        showTests();
+      },
+      fertig() { box.close(); }
+    });
+  }
+
   function initializeFeedback() {
     const stored = readObject('feedback');
     for (const [token, key] of Object.entries(feedbackKeys)) {
@@ -190,12 +232,19 @@
     feedbackDrafts = {};
     individual = data.individual;
     localBase = await storageBase();
+    tests = individual
+      ? Object.fromEntries(Object.values(diagnoses).map(meta => [meta.key, meta.geprueft || {}]))
+      : readObject('tests');
     const done = individual ? {} : readObject('done');
     timeline.innerHTML = data.html;
     loadImages();
     for (const [token, item] of Object.entries(exercises)) show(token, item.result || done[item.key]);
     applyLight();
+    // Beispielaufgaben sind auf schmalen Geräten eingeklappt.
+    const wide = matchMedia('(min-width: 40rem)').matches;
+    timeline.querySelectorAll('.diag-beispiel').forEach(example => { example.open = wide; });
     initializeDiagnoses();
+    showTests();
     initializeFeedback();
     status('');
     get('speicher').textContent = individual ? 'Lernstand im Einzelcode' : 'Lernstand nur auf diesem Gerät';
@@ -252,6 +301,8 @@
     }
   }
   get('zurueck').onclick = () => dialog.close();
+  get('test-zurueck').onclick = () => get('test').close();
+  get('test').onclose = () => get('test-inhalt').replaceChildren();
   dialog.onclose = () => { frame?.remove(); frame = active = null; };
 
   async function sendFeedback(button) {
@@ -337,6 +388,8 @@
       });
     } else if (fbSenden) {
       await sendFeedback(button);
+    } else if (button.dataset.test) {
+      startTest(button);
     } else if (diag) {
       const card = button.closest('.diagnose'), pressed = button.getAttribute('aria-pressed') === 'true';
       card.querySelectorAll('[data-diag="' + diag + '"][data-nr="' + button.dataset.nr + '"]').forEach(choice => {

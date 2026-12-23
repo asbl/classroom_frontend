@@ -125,17 +125,29 @@
 
   function oeffnen(position, index, stand) {
     const url = new URL(position.href, location.href);
-    if (url.origin !== location.origin || !/^\/klasse-(?:katalog|\d{2})\/apps\/[a-z0-9_]+\.html$/.test(url.pathname)) return;
+    if (url.origin !== location.origin || !(/^\/klasse-(?:katalog|\d{2})\/apps\/[a-z0-9_]+\.html$/.test(url.pathname) ||
+        /^\/classroom\/test\/klasse-(?:katalog|\d{2})\/[a-z0-9-]+$/.test(url.pathname))) return;
     const dialog = $('uebung');
     const frame = document.createElement('iframe');
     const aktiv = sitzung;
     frame.title = position.titel;
     frame.referrerPolicy = 'no-referrer';
     url.searchParams.set('embed', '1');
+    // pos adressiert nur die Testseite; die Player-Prüfung erhält die vollständige
+    // Materialadresse ohne diesen zusätzlichen Navigationsparameter.
+    const playerHref = url.pathname + url.search;
+    const istTest = /^\/classroom\/test\//.test(url.pathname);
+    if (istTest) {
+      // Die Position bindet das Ticket serverseitig an genau diese Auftragsübung.
+      url.searchParams.set('pos', String(index));
+      // Nur die eigene Testseite erhält das bereits vorhandene Schüler-Ticket im Fragment.
+      // Fragmente werden nicht an den Server gesendet; classroom-test.js entfernt es sofort.
+      if (aktiv.token) url.hash = 'cr=' + encodeURIComponent(aktiv.token);
+    }
     $('rundenstatus').textContent = '';
     frame.onload = () => {
       const fenster = frame.contentWindow;
-      const engine = fenster.LA || fenster.IA;
+      const engine = fenster.LA || fenster.IA || fenster.ClassroomTest;
       if (!engine?.ext?.register) {
         $('rundenstatus').textContent = 'Bitte Status nach dem Üben selbst setzen.';
         return;
@@ -176,7 +188,7 @@
     dialog.addEventListener('close', () => { if (g.PlayerHost) g.PlayerHost.stop(); frame.remove(); }, { once: true });
     dialog.showModal();
     if (g.PlayerHost) {
-      g.PlayerHost.start(frame, api, index, url.pathname,
+      g.PlayerHost.start(frame, api, index, playerHref,
         (t) => { $('rundenstatus').textContent = t; });
     }
     if (stand === 'offen' && !aktiv.offen.some(item => item.pos === index)) meldung(index, 'in_arbeit');
