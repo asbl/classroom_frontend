@@ -17,6 +17,7 @@ from classroom_core.classroom_basis import (
     LOG,
     asset_version,
 )
+from .erweiterungspunkte import menueziel
 
 
 # ---------------------------------------------------------------- Lehrkraft-Bereich
@@ -169,7 +170,8 @@ ICON_KONTO = ("<svg viewBox='0 0 16 16' aria-hidden='true'><g fill='none' stroke
 def _cr_page(title: str, body: str, request: Request, app) -> str:
     # Kein Inline-<style>/<script> (nginx-CSP default-src 'self'); Styles in /classroom-katalog.css.
     user = _cr_user(request, app)
-    nav = "<a href='/classroom#katalog'>Katalog</a><a href='/classroom/spiele'>Live-Spiele</a><a href='/classroom/plugins'>Plugins</a>"
+    spiele = f"<a href='{html.escape(ziel)}'>Live-Spiele</a>" if (ziel := menueziel("spiele")) else ""
+    nav = f"<a href='/classroom#katalog'>Katalog</a>{spiele}<a href='/classroom/plugins'>Plugins</a>"
     if user:
         from .classroom_ansichten import seitenwechsel
         nav = ""
@@ -417,7 +419,8 @@ def cr_logout(request: Request, app) -> HTMLResponse:
         app.state.db.execute("DELETE FROM classroom_sessions WHERE token_hash = ?", (_token_hash(token),))
     resp = RedirectResponse("/classroom", status_code=303)
     resp.delete_cookie(CR_SESSION_COOKIE, path="/")
-    resp.delete_cookie("fern_admin", path="/spiele", secure=True, httponly=True, samesite="lax")
+    for abmelden in app.state.erweiterung.abmelden:
+        abmelden(resp)
     return resp
 
 

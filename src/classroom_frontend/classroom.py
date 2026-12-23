@@ -71,15 +71,12 @@ from .classroom_auftraege import (
     auftrag_matrix_json,
     auftrag_rotate,
 )
-from .plugin_adapters.live_spiele import spiele_page, spiele_start
 from .classroom_plugins import plugins_page, installieren_post, entfernen_post, start_post, karten_page
 from .plugin_adapters.lti.deeplink import deep_link_page  # Core-LTI-Adapter ruft classroom.deep_link_page
 from .classroom_zugang import zugang_lehrkraft
 from .classroom_ansichten import register_ansichten
 from .release_seiten import register_seiten
 from . import kompetenztests
-from .lernstand import register_lernstand
-from . import erhebungen
 
 
 def register_classroom(app) -> None:
@@ -114,14 +111,6 @@ def register_classroom(app) -> None:
     @app.get("/classroom")
     async def _katalog(request: Request):
         return katalog_page(request, app)
-
-    @app.get("/classroom/spiele")
-    async def _spiele_get(request: Request):
-        return spiele_page(request, app)
-
-    @app.post("/classroom/spiele/start")
-    async def _spiele_start(request: Request):
-        return await spiele_start(request, app)
 
     # Plugin-Marketplace (classroom.plugin/1): installierte entfernte Plugin-Instanzen
     # mit Live-Status; Installation und Entfernung nur für Admins.
@@ -236,10 +225,7 @@ def register_classroom(app) -> None:
         return await auftrag_rotate(request, app, auftrag_id)
 
     kompetenztests.registrieren(app)
-    register_lernstand(app)
-    erhebungen.registrieren(app)
     register_ansichten(app, "material")
-    register_ansichten(app, "course")
     register_seiten(app)
     from .lerngruppen import registrieren
     registrieren(app)
