@@ -169,11 +169,17 @@ ICON_KONTO = ("<svg viewBox='0 0 16 16' aria-hidden='true'><g fill='none' stroke
 def _cr_page(title: str, body: str, request: Request, app) -> str:
     # Kein Inline-<style>/<script> (nginx-CSP default-src 'self'); Styles in /classroom-katalog.css.
     user = _cr_user(request, app)
-    nav = "<a href='/classroom'>Katalog</a><a href='/classroom/spiele'>Live-Spiele</a><a href='/classroom/plugins'>Plugins</a>"
+    nav = "<a href='/classroom#katalog'>Katalog</a><a href='/classroom/spiele'>Live-Spiele</a><a href='/classroom/plugins'>Plugins</a>"
     if user:
-        nav += "<a href='/classroom#auftraege'>Aufträge</a>"
+        from .classroom_ansichten import seitenwechsel
+        nav = ""
+        if "aria-label='Ansicht'" not in body and 'id="beamer"' not in body:
+            route = request.url.path
+            aktiv = next((key for path, key in [("auftraege", "auftraege"), ("spiele", "spiele"),
+                          ("ansichten", "material"), ("kurse", "course"), ("gruppen", "gruppen")] if route.startswith("/classroom/" + path)), "")
+            body = seitenwechsel(aktiv, views=app.state.settings.product == "classroom") + body
         # Zahnrad: Verwaltung (Lehrer-Zugänge nur für Admins, Schüler-Zugänge = Aufträge/Beitrittscodes)
-        zugaenge = "<a href='/classroom#auftraege'>Schüler-Zugänge</a>"
+        zugaenge = "<a href='/classroom/plugins'>Plugins</a><a href='/classroom#auftraege'>Schüler-Zugänge</a>"
         db = app.state.db
         if _lehrer(db, user) and _lehrer(db, user)["rolle"] == "admin":
             zugaenge = "<a href='/classroom/lehrer'>Lehrer-Zugänge</a>" + zugaenge

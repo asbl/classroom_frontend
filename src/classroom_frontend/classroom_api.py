@@ -42,8 +42,8 @@ def auftrag_public(auftrag: dict) -> dict:
 # ---------------------------------------------------------------- API: Schüler
 
 async def api_beitreten(request: Request, app) -> JSONResponse:
-    """POST /api/classroom/beitreten {code, pseudonym} — Beitritt per Code (GeoGebra-artig).
-    Legt das Pseudonym an (selbst gewählt, nie ein Name) und gibt das signierte Ticket zurück.
+    """Beitritt mit Auftragscode und wahlweise Kürzel oder persönlichem Gruppencode.
+    Bei einer Gruppenbindung legt ausschließlich der Server das Kürzel fest.
     Rate-Limit je IP gegen Erraten des 6-stelligen Codes; bei unbekanntem/abgelaufenem Code
     immer dieselbe 404-Antwort (kein Oracle)."""
     settings: Settings = app.state.settings
@@ -66,16 +66,29 @@ async def api_beitreten(request: Request, app) -> JSONResponse:
         _cr_bremse(app).fehlschlag(key)
         return JSONResponse({"detail": "Unbekannter oder abgelaufener Code."}, status_code=404,
                             headers=SECURITY_HEADERS)
-    if not (1 <= len(pseudonym) <= MAX_PSEUDONYM) or not PSEUDONYM_RE.match(pseudonym):
-        return JSONResponse({"detail": f"Pseudonym: 1–{MAX_PSEUDONYM} Zeichen "
-                                       "(Buchstaben, Ziffern, Leer- und einfache Satzzeichen). "
-                                       "Bitte kein Name."},
-                            status_code=400, headers=SECURITY_HEADERS)
-    pid = upsert_pseudonym(db, auftrag["id"], pseudonym, "code")
+    personal = str(body.get("teilnehmercode") or "")
+    if db.execute("SELECT 1 FROM classroom_gruppenauftraege WHERE auftrag=?", (auftrag["id"],)).fetchone():
+        from classroom_core.gruppen import beitreten
+        try:
+            pid, pseudonym, subject = beitreten(db, settings, auftrag["id"], personal)
+        except ClassroomError as error:
+            if personal:
+                _cr_bremse(app).fehlschlag(key)
+            return JSONResponse({"detail": error.code, "gruppe": True}, status_code=403, headers=SECURITY_HEADERS)
+        quelle = "gruppe"
+    else:
+        if personal or not (1 <= len(pseudonym) <= MAX_PSEUDONYM) or not PSEUDONYM_RE.fullmatch(pseudonym):
+            return JSONResponse({"detail": f"Bitte ein Kürzel mit 1–{MAX_PSEUDONYM} Zeichen eingeben. "
+                                 "Keinen echten Namen oder persönlichen Code verwenden."},
+                                status_code=400, headers=SECURITY_HEADERS)
+        quelle = "code"
+        subject = pseudonym
+        pid = upsert_pseudonym(db, auftrag["id"], pseudonym, quelle)
     _cr_bremse(app).erfolg(key)
-    token = make_token(settings, auftrag["id"], pseudonym, token_ablauf(settings, auftrag["expires"]))
-    LOG.info("classroom beitritt: auftrag=%d pseudonym_id=%d quelle=code", auftrag["id"], pid)
-    return JSONResponse({"token": token, "pseudonym": pseudonym, "quelle": "code", "auftrag": auftrag_public(auftrag)},
+    token = make_token(settings, auftrag["id"], subject, token_ablauf(settings, auftrag["expires"]), quelle)
+    LOG.info("classroom beitritt: auftrag=%d pseudonym_id=%d quelle=%s", auftrag["id"], pid, quelle)
+    return JSONResponse({"token": token, "pseudonym": pseudonym, "quelle": quelle, "auftrag": auftrag_public(auftrag),
+                         "fortschritt": get_fortschritt(db, pid)},
                         headers=SECURITY_HEADERS)
 
 
@@ -98,7 +111,10 @@ async def api_auftrag(request: Request, settings: Settings, db: sqlite3.Connecti
     except ClassroomError as e:
         return JSONResponse({"detail": e.code}, status_code=e.status, headers=SECURITY_HEADERS)
     ticket = _token_aus_request(request, settings)
-    return JSONResponse({"pseudonym": ticket["p"], "quelle": ticket["q"],
+    row = db.execute("SELECT pseudonym FROM classroom_pseudonyme WHERE id=?", (pid,)).fetchone()
+    if not row:
+        return JSONResponse({"detail": "Zugang abgelaufen."}, status_code=401, headers=SECURITY_HEADERS)
+    return JSONResponse({"pseudonym": row[0], "quelle": ticket["q"],
                          "auftrag": auftrag_public(auftrag),
                          "fortschritt": get_fortschritt(db, pid)},
                         headers=SECURITY_HEADERS)

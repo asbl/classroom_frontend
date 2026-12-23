@@ -1,0 +1,46 @@
+* { box-sizing: border-box }
+body { margin: 0; color: #172f44; background: #edf2f7; font: 16px/1.45 system-ui, sans-serif }
+nav, main { max-width: 960px; margin: auto }
+nav, header div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem }
+nav { padding: 1rem }
+a { color: #17528e; font-weight: 600 }
+button { padding: .7rem 1rem; border: 0; border-radius: .55rem; background: #174e90; color: white; font: inherit; cursor: pointer }
+main { background: white; padding: clamp(1rem, 5vw, 3.5rem); margin-bottom: 2rem; overflow-wrap: anywhere }
+h1, h2, h3, p, ul { margin: 0 }
+header { border-bottom: 3px solid #177269; padding-bottom: .8em }
+header p { color: #11635d; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; font-size: .8em }
+h1 { font-size: 2em; margin: .15em 0 .4em; line-height: 1.15 }
+h2 { font-size: 1.18em; margin: 1.3em 0 .35em }
+h3 { font-size: 1em; margin-bottom: .2em }
+article { margin: .9em 0; padding-top: .75em; border-top: 1px solid #97aebe }
+article p, .note, .notes p, footer { font-size: .88em; color: #43586b }
+.goals { border-left: 3px solid #177269; padding-left: 1em }
+ul { padding-left: 1.2em }
+li + li { margin-top: .25em }
+table { width: 100%; border-collapse: collapse; font-size: .91em; margin: .5em 0; font-variant-numeric: tabular-nums }
+td, th { padding: .48em .3em; text-align: right; border-bottom: 1px solid #cad6df }
+th:first-child { text-align: left }
+thead { color: #375368; background: #eff5f8; font-size: .94em }
+.notes div { height: 2.1em; border-bottom: 1px solid #aebcc7 }
+.notes div + p { margin-top: .8em }
+footer { margin-top: 1.6em; text-align: right }
+@media screen and (max-width: 800px) {
+  table, tbody, tr { display: block }
+  thead { display: none }
+  tr { padding: .5em 0; border-bottom: 1px solid #cad6df }
+  th, td { display: flex; justify-content: space-between; gap: .6em; border: none; padding: .12em 0 }
+  td::before { content: attr(data-label); color: #43586b }
+}
+@page { size: A4 portrait; margin: 15mm }
+@media print {
+  body { background: white; color: black; font-size: 10.5pt; line-height: 1.32 }
+  nav { display: none }
+  main { margin: 0; padding: 0; max-width: none }
+  h2 { margin-top: 1em }
+  article table { font-size: 8.8pt }
+  th, td { padding: .4em .2em }
+  section, article, tr { break-inside: avoid }
+  h2, h3, h2 + .note { break-after: avoid }
+  .notes div { height: 8mm }
+}
+nav small { flex-basis: 100%; color: #43586b }

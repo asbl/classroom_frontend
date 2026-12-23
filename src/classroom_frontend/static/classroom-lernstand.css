@@ -1,0 +1,127 @@
+.ls {
+  --blue: #2057bc; --line: #dae2ec; --soft: #edf4ff; --sub: #516477;
+  color: #192e40; font-size: .94rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.ls [hidden] { display: none !important }
+.ls :is(h1,h2,h3,p) { margin: 0 }
+.ls h1 { font-size: clamp(1.4rem,4vw,1.9rem); letter-spacing: -.04em }
+.ls h2 { font-size: 1.12rem; letter-spacing: -.02em }
+.ls p { color: var(--sub); margin-block: .4rem; font-size: .88rem }
+.ls a, .ls summary, .ls .ls-link { color: var(--blue); cursor: pointer; font-weight: 600; text-decoration: none }
+.ls a:hover, .ls summary:hover { text-decoration: underline }
+.ls :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
+.ls :is(input,select,button,.ls-primary) {
+  font: inherit; max-width: 100%; min-width: 0; min-height: 40px; margin: 0;
+  padding: .5rem .72rem; color: inherit; background: white; border: 1px solid #becddb; border-radius: .55rem;
+}
+.ls input[type=checkbox] { width: 18px; height: 18px; min-height: 0; flex: none; accent-color: var(--blue) }
+.ls :is(button,.ls-primary) { cursor: pointer; font-size: .87rem; font-weight: 620 }
+.ls .ls-primary, .wrap .ls a.ls-primary { background: #225bcc; border-color: transparent; color: white; display: inline-flex; align-items: center; justify-content: center }
+.ls .ls-primary:hover, .wrap .ls a.ls-primary:hover { background: #1549a8; text-decoration: none }
+.ls button:disabled { opacity: .48; cursor: default }
+.ls .ls-link { color: var(--blue); padding: .25rem 0; border: 0; min-height: 32px }
+.ls :is(.ls-row,nav,.ls-picker,.ls-legend,.ls-people) { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem }
+.ls-row { justify-content: space-between; margin-block: .85rem }
+.ls .ls-card > .ls-row:first-child { margin-top: 0 }
+.ls nav[aria-label] { margin: 0 0 1.1rem; border-bottom: 1px solid var(--line); gap: 1.3rem }
+.wrap .ls nav a { padding-block: .45rem .65rem; border-bottom: 3px solid transparent; color: var(--sub); font-size: .9rem }
+.wrap .ls nav [aria-current=page] { color: var(--blue); border-color: currentColor }
+.ls .ls-card, .ls fieldset, .ls dialog {
+  border: 1px solid var(--line); border-radius: .9rem; padding: 1rem; min-width: 0; background: white;
+}
+.ls .ls-card, .ls fieldset { margin: 0 0 .9rem }
+.ls .ls-note { background: var(--soft); border-color: #ccdcf5 }
+.ls-stats { display: grid; grid-template-columns: repeat(3,1fr); font-size: .8rem; color: var(--sub) }
+.ls-stats div + div { border-left: 1px solid var(--line); padding-left: 1rem }
+.ls-stats b { display: block; color: #192e40; font-size: 1.45rem; line-height: 1.4 }
+.ls-stats div:nth-child(2) b,.ls-bar strong { color: #985106 }
+.ls .ls-legend { font-size: .8rem; color: var(--sub); margin: .9rem 0 }
+.ls-legend i { display: inline-block; width: 10px; height: 10px; margin-right: .3rem; border-radius: 3px }
+.ls-bedarf { background: #e59a41 }
+.ls-weitere { background: #57b7a2 }
+.ls-fehlt { background: #d3dae2 }
+.wrap .ls a.ls-bar { display: grid; align-items: center; grid-template-columns: 12rem 1fr 5rem 1rem; gap: .65rem;
+  padding: .85rem 0; border-top: 1px solid var(--line); color: inherit; font-size: .88rem }
+.wrap .ls a.ls-bar:hover { background: var(--soft); text-decoration: none }
+.ls-bar strong { text-align: right }
+.ls-bar span:last-child { color: var(--blue); font-size: 1.35rem; line-height: 1 }
+.ls-track { display: flex; gap: min(.3%,3px); height: 17px; min-width: 0; overflow: hidden }
+.ls-track i { flex: 1; border-radius: 3px }
+.ls details:not(.ls-card) { border-top: 1px solid var(--line); padding-top: .65rem; margin-top: .6rem }
+.ls summary { font-size: .9rem }
+.ls table { width: 100%; border-collapse: collapse; margin-block: .9rem; font-size: .86rem }
+.ls :is(th,td) { text-align: right; padding: .6rem .24rem; border-bottom: 1px solid var(--line) }
+.ls tr > :first-child { text-align: left }
+.ls thead { color: var(--sub); font-size: .78rem }
+.ls-warm,.ls-cool { padding: .2rem .4rem; font-size: .78rem; font-weight: 600; border-radius: .4rem }
+.ls-warm { color: #884300; background: #fff1dc }
+.ls-cool { color: #096348; background: #e1f6ef }
+.ls-entry input { width: 100%; max-width: 6rem; font-size: 1rem }
+.ls .ls-picker { margin-bottom: .85rem }
+.ls-row .ls-picker { margin: 0 }
+.ls-controls { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .75rem; margin: 1rem 0 }
+.ls-controls label { display: grid; gap: .3rem; color: var(--sub); font-size: .8rem }
+.ls-controls select { width: 100%; font-size: .95rem; font-weight: 600; color: #192e40 }
+.ls fieldset { margin-top: .8rem }
+.ls legend { font-weight: 650; max-width: 100% }
+.ls-plan label { margin: 0; display: inline-flex; align-items: center; gap: .65rem; cursor: pointer; padding: .6rem; border: 1px solid var(--line); border-radius: .65rem; vertical-align: middle; max-width: 100% }
+.ls-plan label:has(:checked) { background: var(--soft); border-color: #aac3ed; color: #192e40 }
+.ls-people { margin-top: .5rem }
+.ls-plan .ls-exercise { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .8rem; margin-block: .7rem }
+.ls-exercise label { flex: 1 1 16rem; min-width: 0 }
+.ls-exercise a { margin-left: auto }
+.ls-picker label { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; min-width: 0 }
+.ls-picker select { width: auto }
+.ls p.fehler { color: #a32020 }
+.ls-people small { display: block; color: var(--sub) }
+.ls-people .ls-assigned, .ls .ls-repeat { color: #884300; font-weight: 600 }
+.ls .ls-repeat { padding: .55rem .75rem; background: #fff1dc; border-radius: .5rem }
+.ls-inactive { padding: .6rem; border: 1px dashed var(--line); border-radius: .65rem; color: var(--sub) }
+.ls output { font-weight: 650 }
+.ls dialog { color: inherit; width: min(32rem,92%); max-height: 88dvh; overflow-y: auto }
+.ls dialog::backdrop { background: #14283f70 }
+.ls dialog .ls-card { margin-top: 1rem }
+.ls dialog ol { margin: .6rem 0 0; padding-left: 1.4rem }
+@media (max-width: 850px) {
+  .ls-adapt, .ls-adapt tbody { display: block }
+  .ls-adapt thead { display: none }
+  .ls-adapt tr { display: flex; flex-wrap: wrap; gap: .55rem; padding-block: .7rem; border-bottom: 1px solid var(--line) }
+  .ls-adapt :is(th,td) { padding: 0; border: 0; text-align: left }
+  .ls-adapt th { width: 100% }
+  .ls-adapt td[data-label]::before { content: attr(data-label); margin-right: .3rem; color: var(--sub); font-size: .78rem }
+  .ls-entry td { flex: 1 1 9rem; min-width: 0 }
+  .ls-entry td::before, .ls-entry input { display: block; max-width: 100% }
+}
+@media (max-width: 620px) {
+  .wrap:has(.ls) { padding: .7rem }
+  .ls nav[aria-label] { gap: .3rem; justify-content: space-between }
+  .wrap .ls nav a { font-size: .78rem }
+  .ls .ls-card, .ls fieldset { padding: .75rem }
+  .ls .ls-group { border: none; padding: 0 }
+  .ls-stats { font-size: .73rem }
+  .ls-stats div + div { padding-left: .4rem }
+  .ls-stats b { font-size: 1.22rem }
+  .wrap .ls a.ls-bar { grid-template-columns: 1fr auto .7rem; gap: .42rem }
+  .ls-track { grid-row: 2; grid-column: 1/-1; height: 13px }
+  .ls-controls { grid-template-columns: 1fr }
+  .ls-people label { flex: 1 1 7rem }
+  .ls-note .ls-primary, .ls-plan .ls-primary { width: 100% }
+  .ls .ls-score :is(th,td) { font-size: .74rem; padding: .5rem .13rem }
+  .ls .ls-score th:first-child { hyphens: auto; width: 34% }
+  .ls-score td { white-space: nowrap }
+}
+
+.ls-next ul { margin: 0; padding: 0; list-style: none }
+.ls-next li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: .45rem 1rem; padding: .7rem 0; border-top: 1px solid var(--line); font-size: .88rem }
+.ls-next li small { display: block; margin-top: .2rem; color: var(--sub); font-size: .8rem }
+.ls-next li a { padding-block: .4rem }
+.ls-next .ls-done { border-top: 1px solid var(--line); margin: .6rem 0 0; padding-top: .65rem }
+.ls #ls-import { width: min(64rem, 94%); box-sizing: border-box }
+#ls-import textarea {
+  width: 100%; box-sizing: border-box; padding: .8rem; font: inherit;
+  background: var(--soft); border: 1px dashed var(--blue); border-radius: .55rem;
+}
+#ls-import td:last-child { min-width: 0; max-width: 100% }
+#ls-import select { width: 12rem; box-sizing: border-box }
+#ls-import [aria-invalid=true] { border-color: #a32020 }

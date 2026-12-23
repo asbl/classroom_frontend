@@ -101,3 +101,89 @@ def test_app_startet(classroom):
                                data={"username": "admin", "password": ADMIN_PASSWORT})
         assert response.status_code == 303
         assert response.headers["location"] == "/classroom"
+
+
+def test_unterricht_beamer_und_kopie(classroom, monkeypatch):
+    import html
+    import json
+    import re
+
+    monkeypatch.setenv("OM_BASE_URL", "https://testserver")
+    create_owner(Settings.from_env(), "admin", ADMIN_PASSWORT)
+    with TestClient(create_app(), base_url="https://testserver") as client:
+        client.post("/classroom/login", data={"username": "admin", "password": ADMIN_PASSWORT})
+        auswahl = "app|addition.html|bis20|1"
+        form = {"titel": "Plus & Minus", "gruppe": "6a", "pos": auswahl}
+        beamer = client.post("/classroom/auftraege", data=form)
+        assert beamer.status_code == 200 and "QR-Code" in beamer.text
+        assert "[6a] Plus &amp; Minus" in beamer.text
+        code = re.search(r"<code>([A-Z0-9]+)</code>", beamer.text)[1]
+        pfad = re.search(r'(/classroom/auftraege/\d+)/matrix', beamer.text)[1]
+        for i in range(3):
+            beitritt = {"code": code, "pseudonym": f"Tisch {i}"}
+            token = client.post("/api/classroom/beitreten", json=beitritt).json()["token"]
+            res = client.put("/api/classroom/fortschritt", headers={"Authorization": "Bearer " + token},
+                             json={"status": "erledigt", "pos": 0, "ms": (i+1)*30000, "runde": "eins",
+                                   "zaehler": {"bearbeitet": 3, "geloest": 2, "selbst": 1, "falsch": 1}})
+            assert res.status_code == 200
+        assert client.post("/api/classroom/beitreten", json=beitritt).json()["fortschritt"][0]["status"] == "erledigt"
+        assert client.get(pfad + "/matrix.json?anzahl=1").json() == {"anzahl": 3}
+        matrix = client.get(pfad + "/matrix.json").json()
+        assert "3</strong>Fertig" in matrix["zahlen"]
+        detail = client.get(pfad).text
+        assert detail.index('id="live"') < detail.index('id="auswertung"') < detail.index('id="verwaltung"')
+        assert detail.count('<input required type="checkbox">') == 2
+        assert 'Ohne Hilfe 33%' in detail
+        kopie = client.get("/classroom?neu=1&kopie=" + pfad.split("/")[-1]).text
+        daten = json.loads(html.unescape(re.search(r"data-katalog='([^']+)'", kopie)[1]))
+        assert daten["kopie"]["gruppe"] == "6a"
+        assert daten["kopie"]["liste"][0]["wert"] == auswahl
+        assert daten["dauer"] == {auswahl: 60}
+        assert "Tisch 2" not in kopie
+        moodle = client.post("/classroom/auftraege", data={**form, "modus": "lti"}).text
+        assert "QR-Code" not in moodle and "classroom=" in moodle
+        client.post("/classroom/logout")
+        assert client.get(pfad + "/matrix.json?anzahl=1", follow_redirects=False).status_code == 303
+
+
+def test_lernstand_nur_fuer_angemeldete_lehrkraefte(classroom, monkeypatch):
+    root = classroom / "lernstand"
+    root.mkdir()
+    (root / "index.html").write_text('<body><div id="app"></div></body>')
+    files = ("catalog.json", "assets/index-Test.js", "assets/index-Test.css",
+             "assets/worker-Test.js", "assets/DejaVuSans-test.ttf",
+             "materials/material-123b6713afeba703b763cff1.pdf",
+             "beispielbrief.pdf", "foerdermaterial-komplett.zip", "favicon.svg")
+    for name in files + ("temp/klasse.xlsx", "assets/index.js.map", "secret.pdf"):
+        path = root / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(name)
+    (root / "assets/leak.js").symlink_to(root / "temp/klasse.xlsx")
+    create_owner(Settings.from_env(), "admin", ADMIN_PASSWORT)
+    url = "/classroom/lernstand/"
+    with TestClient(create_app(), base_url="https://testserver", follow_redirects=False) as client:
+        assert client.get(url).status_code == 404
+        monkeypatch.setenv("OM_LERNSTAND_DIR", str(root))
+        assert url not in client.get("/classroom").text
+        for name in ("", *files):
+            response = client.get(url + name)
+            assert response.status_code == 303
+            assert response.headers["location"] == "/classroom/login"
+        client.post("/classroom/login", data={"username": "admin", "password": ADMIN_PASSWORT})
+        assert url in client.get("/classroom").text
+        page = client.get(url)
+        assert page.status_code == 200
+        assert 'href="/classroom"' in page.text and 'id="app"' in page.text
+        assert 'href="/classroom/gruppen" target="_blank" rel="noopener"' in page.text
+        assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
+        for name in files:
+            response = client.get(url + name)
+            assert response.text == name
+            assert "no-store" in response.headers["cache-control"]
+        for name in ("assets/leak.js", "assets/index.js.map", "temp/klasse.xlsx",
+                     "secret.pdf", "assets/missing.js", "%2e%2e/secret.pdf"):
+            assert client.get(url + name).status_code == 404
+        client.app.state.db.execute("UPDATE classroom_lehrer SET aktiv=0")
+        assert client.get(url + "foerdermaterial-komplett.zip").status_code == 303
+        (root / "catalog.json").unlink()
+        assert client.get(url).status_code == 404

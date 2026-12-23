@@ -3,61 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
   <meta name="robots" content="noindex, nofollow">
-  <title>Classroom</title>
+  <title>Classroom · Übungen</title>
   <link rel="stylesheet" href="/classroom.css">
 </head>
 <body>
   <header class="top">
-    <span class="brand">Classroom</span>
-    <p id="status" role="status" class="status"></p>
-    <a class="lehrkraft-link" href="/classroom/spiele">Live-Spiele</a>
-    <a class="lehrkraft-link" href="/classroom/login">Lehrkraft</a>
-    <button type="button" id="vergessen" class="vergessen" hidden>Code vergessen</button>
+    <strong>Classroom</strong>
+    <span id="status" role="status"></span>
+    <button id="erneut" hidden>Erneut versuchen</button>
+    <button id="vergessen" hidden>Auftrag verlassen</button>
   </header>
-
-  <main id="app">
-    <button type="button" id="erneut" hidden>Erneut versuchen</button>
-    <section id="beitritt" class="hero" hidden>
-      <h1>Auftrag beitreten</h1>
-      <p class="lead">Code von der Lehrkraft und ein Pseudonym — bitte <strong>nicht</strong> deinen Namen.</p>
-      <form id="beitritt-form" class="codeform">
+  <main>
+    <section id="beitritt" hidden>
+      <h1>Starte deine Übungen</h1>
+      <p><a class="portal-start" href="/classroom/mein">Mein Unterricht · persönlicher Code</a></p>
+      <form id="beitritt-form">
         <label for="code-input">Auftragscode</label>
-        <div class="eingabe">
-          <input id="code-input" name="code" placeholder="ABC123" autocomplete="off"
-                 autocapitalize="characters" spellcheck="false" inputmode="text" maxlength="8" required>
-        </div>
-        <label for="pseudonym-input">Dein Pseudonym</label>
-        <div class="eingabe">
-          <input id="pseudonym-input" name="pseudonym" placeholder="z. B. Tisch 3" autocomplete="off"
-                 spellcheck="false" maxlength="32" required>
-          <button type="submit">Los</button>
-        </div>
-        <p class="hinweis">Es werden nur Pseudonym und Fortschritt gespeichert — keine Namen, keine Antworten.</p>
+        <input id="code-input" name="code" placeholder="ABC123" autocomplete="off"
+               autocapitalize="characters" spellcheck="false" maxlength="8" required>
+        <span id="code-fehler" role="alert"></span>
+        <label><input id="persoenlich" type="checkbox"> Persönlicher Code für eine Lerngruppe</label>
+        <input id="teilnehmercode" aria-label="Persönlicher Code" type="password" placeholder="XXXXXX-XXXXXX"
+               autocomplete="off" maxlength="16" hidden disabled>
+        <label id="kuerzel-label" for="pseudonym-input">Dein Kürzel</label>
+        <input id="pseudonym-input" name="pseudonym" placeholder="z. B. Tisch 3" autocomplete="off"
+               spellcheck="false" maxlength="32" aria-describedby="hinweis" required>
+        <span id="pseudonym-fehler" role="alert"></span>
+        <small id="hinweis">Bitte keinen echten Namen verwenden. Deine Lehrkraft sieht dein Kürzel, deine Ergebnisse und freiwillige Kommentare.</small>
+        <button class="primaer">Auftrag starten →</button>
       </form>
     </section>
-
-    <section id="auftrag" class="auftrag" hidden>
-      <h1 id="auftrag-titel"></h1>
-      <p id="zugang"></p>
-      <p>Runden melden ihr Ergebnis automatisch. Beim freien Üben kannst du den Status selbst setzen.</p>
-      <p>Die Lehrkraft sieht deine Rundenergebnisse und Kommentare. Feedback ist freiwillig.
-        Bitte keine Namen angeben. Deine letzte Bewertung je Übung zählt.</p>
-      <p class="lead">Angemeldet als <strong id="mein-pseudonym"></strong> · läuft ab: <span id="auftrag-ablauf"></span></p>
-      <ol id="positionen" class="positionen"></ol>
+    <section id="auftrag" hidden>
+      <p id="portal-link" hidden><a href="/classroom/mein">← Meine Aufgaben und Abgaben</a></p>
+      <small><strong id="mein-pseudonym"></strong> · <span id="zugang"></span> · bis <span id="auftrag-ablauf"></span></small>
+      <h1 id="auftrag-titel" tabindex="-1"></h1>
+      <label id="stand" for="fortschritt"></label>
+      <progress id="fortschritt"></progress>
+      <ol id="positionen"></ol>
+      <small>Rundenergebnisse werden automatisch gemeldet. Beim freien Üben kannst du den Status selbst ändern. Feedback ist freiwillig und für deine Lehrkraft sichtbar.</small>
     </section>
-
-    <dialog id="uebung">
-      <form method="dialog"><button>Zurück zum Auftrag</button> <span id="rundenstatus" aria-live="polite"></span></form>
+    <dialog id="uebung" aria-label="Übung">
+      <form method="dialog">
+        <button>← Zum Auftrag</button>
+        <strong id="rundenstatus" role="status"></strong>
+        <button id="weiter" class="primaer" hidden>Nächste Übung →</button>
+        <button type="button" id="wiederholen" hidden>Noch einmal</button>
+      </form>
+      <div id="rundenfeedback"></div>
+      <small id="speicher" role="status"></small>
     </dialog>
-    <noscript>
-      <div class="karte leer"><h2>JavaScript ist aus</h2><p>Der Classroom-Auftrag braucht JavaScript. Bitte erlauben.</p></div>
-    </noscript>
+    <noscript>Bitte aktiviere JavaScript für deine Übungen.</noscript>
   </main>
-
-  <footer class="fuss"><span>Online-Material · Classroom</span></footer>
-
+  <footer><a href="/classroom/spiele">Live-Spiele</a> · <a href="/classroom/login">Lehrkraft</a></footer>
   <script src="/player-host.js" defer></script>
   <script src="/classroom.js" defer></script>
 </body>
