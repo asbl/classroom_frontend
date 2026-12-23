@@ -10,8 +10,8 @@ from urllib.parse import quote, urlsplit
 from classroom_core.catalog import classroom_reader, normalize_paths_for_release
 from classroom_core.catalog.outline import _outline
 from classroom_core.catalog.manifest_v1 import placement_v1
-from classroom_core.catalog.release import release_reader, ReleaseError
-from classroom_core.view_releases import _selection
+from classroom_core.catalog.release import release_reader, ReleaseError, ReleaseNotFoundError, ReleaseStateError
+from classroom_core.view_releases import _selection, read_artifact
 from classroom_core.classroom_basis import (KLASSE_RE, MAX_TITEL, MAX_POSITIONEN, DEFAULT_EXPIRES_DAYS,
                                            MAX_EXPIRES_DAYS, position_url)
 from classroom_core.view_rules import apply_rules, entries
@@ -122,6 +122,37 @@ def _ziele(reader, view, catalog):
     return index, links
 
 
+def _pdfs(envelope):
+    """Einsatzschlüssel -> (Token, Pfad, Artefakt) der PDF-Fassung öffentlicher Materialien."""
+    catalog, result = envelope.catalog, {}
+    for _, section, p in catalog.placement_refs():
+        item = catalog.items[p.material_id]
+        if section.hidden or item.visibility != "public" or item.category not in ("material", "support"):
+            continue
+        for file in catalog.version_of(p).files:
+            if file.role == "pdf" and file.href in envelope.artifacts:
+                token = sha256(f"{envelope.release_id}/{file.href}".encode()).hexdigest()
+                result[sha256(p.placement_id.encode()).hexdigest()] = token, file.href, envelope.artifacts[file.href]
+    return result
+
+
+def pdf_datei(settings, view, token):
+    """Nur PDFs lesen, die diese Ansicht anzeigt. Kein Dateipfad stammt aus der Anfrage."""
+    _, directory, _, selected, outline, _, envelope = _selection(
+        settings.release_root, view.scope, "material", view.selected_release, True)
+    dateien = _pdfs(envelope)
+    sichtbar = {entry.get("pdf") for lesson in apply_rules(
+        outline, view.rules, extras={key: {"pdf": datei[0]} for key, datei in dateien.items()})
+        for entry in entries(lesson)}
+    for kennung, href, artifact in dateien.values():
+        if kennung == token and token in sichtbar:
+            data = read_artifact(directory, selected, href, artifact)
+            if not data.startswith(b"%PDF-"):
+                raise ReleaseStateError("Datei ist kein PDF.")
+            return data
+    raise ReleaseNotFoundError("Material nicht gefunden.")
+
+
 def planung(settings, view, current, reader=None):
     """Zuordnung über die Einsatzkennung. Nur die gefilterte Gliederung gelangt ins HTML."""
     # Dieselbe geprüfte Metadatenprojektion wie in der Vorschau, ohne Paketdateien.
@@ -143,6 +174,8 @@ def planung(settings, view, current, reader=None):
         if len(ziele) == 1:
             extras[sha256(p.placement_id.encode()).hexdigest()] = {"ziel": ziele[0]}
     if view.kind == "material":
+        for key, (token, _, _) in _pdfs(envelope).items():
+            extras.setdefault(key, {})["pdf"] = f"/classroom/ansichten/{view.id}/pdf/{token}"
         return apply_rules(projection, view.rules, extras=extras), ""
     bearbeitbar = _outline(catalog, editable=True)
     for lesson in bearbeitbar:
@@ -197,10 +230,16 @@ def _eintrag(entry):
     label = escape(entry["title"])
     typ = {"worksheet": "Arbeitsblatt", "presentation": "Folien", "support": "Fördermaterial",
            "exercise": "Übung", "h5p": "H5P", "lernapp": "Übung"}.get(entry["kind"], entry["kind"])
+    links = []
     if "leselink" in entry:
         aktion = "Präsentieren" if entry["kind"] == "presentation" else "Lesen"
-        return (f'<li><span>{label}</span><a href="{escape(entry["leselink"])}" '
-                f'target="_blank" rel="noopener noreferrer">{aktion} ↗</a></li>')
+        links.append((entry["leselink"], aktion))
+    if "pdf" in entry:
+        links.append((entry["pdf"], "PDF öffnen"))
+    if links:
+        return f"<li><span>{label}</span>" + "".join(
+            f'<a href="{escape(href)}" target="_blank" rel="noopener noreferrer">{aktion} ↗</a>'
+            for href, aktion in links) + "</li>"
     if "ziel" not in entry:
         return f"<li><span>{label}</span><small>{escape(typ)}</small></li>"
     wert, href = entry["ziel"]
@@ -290,7 +329,7 @@ def _materialstunde(lesson, auftraege, quelle, images, first):
     def formular(content):
         teile = ['<form class="stundenwahl" method="post" action="/classroom/auftraege">', content]
         # Lesefassungen und Sonderfälle außerhalb der Übungsspalte bleiben erreichbar.
-        extra = [e for e in items if e.get("display") != "exercises" and ("leselink" in e or "ziel" in e)]
+        extra = [e for e in items if e.get("display") != "exercises" and ("leselink" in e or "pdf" in e or "ziel" in e)]
         if extra:
             teile.append('<ul class="lesefassungen">' + "".join(_eintrag(e) for e in extra) + '</ul>')
         if ziele:

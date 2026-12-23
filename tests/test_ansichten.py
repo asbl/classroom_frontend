@@ -1148,7 +1148,9 @@ def test_planung_mehrdeutige_app_und_stufen(classroom, monkeypatch):
     }]}
     (root / scope / "manifest.json").write_text(json.dumps(raw))
     catalog = normalize_paths_for_release(from_manifest_v1(raw, scope))
-    _publish(classroom, settings, catalog, {scope + "/apps/test.html": b"test"})
+    # Alle Dateien, auf die der Katalog verweist, gehören ins Release (auch Folienseiten).
+    files = {datei.href: b"test" for item in catalog.items.values() for v in item.versions for datei in v.files}
+    _publish(classroom, settings, catalog, {**files, scope + "/apps/test.html": b"test"})
     mid = next(iter(catalog.items))
     course = _catalog("kurs-mathe", "Mathe", kind="course").model_dump(mode="json", by_alias=True)
     course["items"][mid] = {**_item(mid, "Teilen", kind="exercise", category="activity"), "player": "lernapp"}
@@ -1164,3 +1166,31 @@ def test_planung_mehrdeutige_app_und_stufen(classroom, monkeypatch):
         assert "folien/start.html" not in client.get(material + "/vorschau").text
         chapter = client.get(kurs).text
         assert 'name="pos"' not in chapter and "Begleitauftrag" in chapter
+
+
+def test_planung_oeffnet_nur_sichtbare_pdfs(classroom):
+    settings = Settings.from_env()
+    katalog = _catalog("klasse-05", "Brüche").model_dump(mode="json", by_alias=True)
+    files = {}
+    for material_id, inhalt in (("doc:public", b"%PDF-blatt"), ("doc:teacher", b"%PDF-intern"),
+                                ("doc:solution", b"%PDF-loesung")):
+        href = material_id.split(":")[1] + ".pdf"
+        files[href] = inhalt
+        katalog["items"][material_id]["versions"][0]["files"] = [{"role": "pdf", "href": href}]
+    release = _publish(classroom, settings, Catalog.model_validate(katalog), files)
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        view_id = _create(client, "material", "klasse-05")
+        detail = f"/classroom/ansichten/{view_id}"
+        links = set(re.findall(rf'href="({detail}/pdf/[a-f0-9]{{64}})"', client.get(detail).text))
+        assert len(links) == 1
+        link = links.pop()
+        response = client.get(link)
+        assert response.content == b"%PDF-blatt"
+        assert response.headers["content-type"] == "application/pdf"
+        assert response.headers["cache-control"] == "private, no-store"
+        for href in ("teacher.pdf", "solution.pdf"):
+            token = hashlib.sha256(f"{release}/{href}".encode()).hexdigest()
+            assert client.get(f"{detail}/pdf/{token}").status_code == 404
+        client.cookies.clear()
+        assert client.get(link).status_code == 404
