@@ -12,9 +12,10 @@ from classroom_core.classroom_basis import asset_version
 from classroom_core.lernstand5 import BEREICHE, stufen
 
 from .classroom_konten import _cr_require
+from .foerdervergleich import nachtest_zuordnen
 from .lernstand_ui import einzel, personenauswahl, seite, ueberblick
 from .lernstand import build_verzeichnis
-from . import foerderung
+from . import foerderbericht, foerderung
 
 
 def _felder(mid):
@@ -24,6 +25,18 @@ def _felder(mid):
 def _speichern(db, gid, personen, form, mid=None):
     if len(form) != len(form.multi_items()):
         raise ValueError
+    if "nachtest" in form:
+        return nachtest_zuordnen(db, gid, mid, form)
+    if "verlauf_loeschen" in form:
+        if mid is None or set(form) != {"verlauf_loeschen", "bestaetigt"} or form["bestaetigt"] != "ja":
+            raise ValueError
+        ident = int(form["verlauf_loeschen"])
+        if not 0 < ident < 2**63 or not db.execute("""DELETE FROM classroom_lernstand5_verlauf
+                WHERE id=? AND erhebung IN (SELECT e.id FROM classroom_lernstand5 e
+                    JOIN classroom_mitglieder m ON m.id=e.mitglied WHERE m.id=? AND m.gruppe=?)""",
+                (ident, mid, gid)).rowcount:
+            raise ValueError
+        return
     if "loeschen" in form:
         if set(form) != {"loeschen", "bestaetigt"} or form["bestaetigt"] != "ja":
             raise ValueError
@@ -60,6 +73,19 @@ def _eingabe(personen, form):
     heute = date.today().isoformat()
     datum = escape(form.get("datum", heute))
     kopf = "".join(f"<th>{titel} / {maximum}</th>" for titel, maximum in BEREICHE)
+    import_dialog = (
+        '<button type="button" id="ls-import-open" hidden>Mehrere Excel-Zeilen einfügen</button>'
+        '<dialog id="ls-import" aria-labelledby="ls-import-title">'
+        '<h2 id="ls-import-title">Excel-Zeilen zuordnen</h2>'
+        '<p>Spalten C bis M ohne Überschrift kopieren. Die Zeilennummern beginnen bei 1 im kopierten '
+        'Bereich. Zeilen ohne Punkteingaben werden übersprungen. Für jede Zeile ein Kürzel wählen. Bereits ausgefüllte Kürzel sind gesperrt.</p>'
+        '<textarea rows="2" autofocus autocomplete="off" spellcheck="false" '
+        'aria-label="Excel-Zeilen einfügen" placeholder="Hier aus Excel einfügen"></textarea>'
+        f'<table class="ls-adapt" hidden><thead><tr><th>Zeile</th>{kopf}<th>Kürzel</th></tr></thead>'
+        '<tbody></tbody></table><p role="status"></p><div class="ls-row">'
+        '<button type="button">Abbrechen</button>'
+        '<button type="button" class="ls-primary" disabled>Ins Formular übernehmen</button></div></dialog>'
+    ) if len(personen) > 1 else ""
     rows = []
     for mid, alias in personen:
         zellen = []
@@ -73,7 +99,7 @@ def _eingabe(personen, form):
             'Punkte zur Mitglieds-ID. Beim Löschen des Mitglieds entfallen auch die Ergebnisse.</p>'
             '<p>Excel-Vorlage Lernstand21: Eine Zeile von C bis M kopieren und in ein Punktefeld '
             'des passenden Kürzels einfügen. Übernommen werden nur C, E, G, J und M.</p>'
-            '<p role="status" id="einsetzen"></p>'
+            f'{import_dialog}<p role="status" id="einsetzen"></p>'
             f'<script defer src="/classroom-erhebungen.js?v={asset_version()}"></script>'
             '<form id="erhebung" method="post" autocomplete="off">'
             f'<label>Testdatum <input type="date" name="datum" required max="{heute}" value="{datum}"></label>'
@@ -83,6 +109,7 @@ def _eingabe(personen, form):
 
 def registrieren(app):
     foerderung.registrieren(app)
+    foerderbericht.registrieren(app)
 
     @app.get("/classroom/gruppen/{gid}/erhebungen")
     @app.post("/classroom/gruppen/{gid}/erhebungen")
@@ -112,20 +139,33 @@ def registrieren(app):
                 mid = ids.get(auswahl)
                 eingabe = [(mid, dict(personen)[mid])] if mid else personen
                 if form is not None:
-                    _speichern(db, gid, eingabe, form, mid)
+                    anker = _speichern(db, gid, eingabe, form, mid)
                     ziel = f"?ansicht=verlauf&mitglied={mid}" if mid else ""
-                    return RedirectResponse(basis + "/erhebungen" + ziel + "#verlauf", 303)
+                    if anker:
+                        ziel += f"&vergleich={anker}"
+                    return RedirectResponse(basis + "/erhebungen" + ziel + "#" + (anker or "verlauf"), 303)
         except ValueError:
-            fehler, status = "Datum, vollständige Zeilen und Bestätigung prüfen. Nichts geändert.", 400
+            status = 400
+            fehler = ("Die Nachtestauswahl ist ungültig oder veraltet. Bitte erneut auswählen."
+                      if "nachtest" in form else "Datum, vollständige Zeilen und Bestätigung prüfen. Nichts geändert.")
         except sqlite3.IntegrityError:
-            fehler, status = "Für mindestens ein Kürzel liegt am Testdatum schon ein Ergebnis vor. Nichts geändert.", 409
+            status = 409
+            vorhanden = {row[0] for row in db.execute("""
+                SELECT e.mitglied FROM classroom_lernstand5 e
+                JOIN classroom_mitglieder m ON m.id=e.mitglied
+                WHERE m.gruppe=? AND e.datum=?""", (gid, form.get("datum")))}
+            konflikte = [escape(alias) for ident, alias in eingabe
+                         if ident in vorhanden and form.get(_felder(ident)[0])]
+            fehler = ("Für " + ", ".join(konflikte) + " liegt am Testdatum schon ein Ergebnis vor. "
+                      "Testdatum ändern oder die betroffenen Zeilen leeren. Nichts gespeichert."
+                      if konflikte else "Die Eingabe steht im Konflikt mit vorhandenen Daten. Nichts geändert.")
         body = f'<p class="fehler" role="alert">{fehler}</p>' if fehler else ""
         aktiv = 0
         if not personen:
             body += f'<p><a href="{basis}#personen">Zuerst Teilnehmer anlegen</a></p>'
-        elif ansicht == "verlauf" and (not fehler or "loeschen" in form):
+        elif ansicht == "verlauf" and (not fehler or "loeschen" in form or "verlauf_loeschen" in form or "nachtest" in form):
             aktiv = 2
-            body += einzel(db, gid, personen, mid or personen[0][0])
+            body += einzel(db, gid, personen, mid or personen[0][0], request.query_params.get("vergleich"))
         elif ansicht == "eingabe" or fehler:
             aktiv = None
             body += personenauswahl(personen, mid, "eingabe")

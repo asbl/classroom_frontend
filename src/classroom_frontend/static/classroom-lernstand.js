@@ -56,8 +56,19 @@
   for (const form of root.querySelectorAll(".ls-plan")) {
     const submit = form.querySelector('[type="submit"]');
     if (!submit) continue;
+    const retention = form.querySelector('input[name="verlauf"]');
+    const daily = form.querySelector('input[name="tageswerte"]');
+    function updateRetention() {
+      daily.disabled = !retention.checked;
+      if (daily.disabled) daily.checked = false;
+      daily.closest("label").hidden = daily.disabled;
+    }
+    retention.addEventListener("change", updateRetention);
+    updateRetention();
     const all = form.querySelector(".ls-all");
     const people = [...form.querySelectorAll('input[name="ziel"]')];
+    const unassigned = people.filter(i => !i.dataset.vergeben);
+    const onlyUnassigned = () => people.every(i => i.checked === !i.dataset.vergeben);
     const exercises = [...form.querySelectorAll('input[name="pos"]')];
     function update() {
       const n = form.dataset.alias ? 1 : people.filter(i => i.checked).length;
@@ -65,17 +76,20 @@
       form.querySelector("output").textContent =
         n + (n === 1 ? " Kind" : " Kinder") + " · " + m + (m === 1 ? " Übung" : " Übungen");
       submit.disabled = !n || !m;
-      if (all) all.textContent = n === people.length ? "Alle abwählen" : "Alle auswählen";
+      if (all) {
+        all.hidden = !n && !unassigned.length;
+        all.textContent = !unassigned.length || onlyUnassigned() ? "Alle abwählen" :
+          unassigned.length === people.length ? "Alle auswählen" : "Nur offene auswählen";
+      }
     }
+    if (typeof dialog.showModal !== "function") continue;
     if (all) {
-      all.hidden = false;
       all.onclick = () => {
-        const check = !people.every(i => i.checked);
-        people.forEach(i => { i.checked = check; });
+        const check = !onlyUnassigned();
+        people.forEach(i => { i.checked = check && !i.dataset.vergeben; });
         update();
       };
     }
-    if (typeof dialog.showModal !== "function") continue;
     const action = submit.textContent;
     submit.textContent = "Auftrag prüfen →";
     form.onchange = update;
@@ -84,7 +98,12 @@
       event.preventDefault();
       update();
       if (submit.disabled) return;
-      const selected = people.filter(i => i.checked).map(i => i.closest("label").querySelector("b").textContent);
+      const alias = i => i.closest("label").querySelector("b").textContent;
+      const selected = people.filter(i => i.checked).map(alias);
+      const repeated = people.filter(i => i.checked && i.dataset.vergeben).map(alias);
+      const repeat = dialog.querySelector(".ls-repeat");
+      repeat.hidden = !repeated.length;
+      repeat.textContent = repeated.length ? "Erneuter Auftrag für " + repeated.join(", ") : "";
       dialog.querySelector(".ls-recipients").textContent = form.dataset.alias || selected.join(", ");
       dialog.querySelector("h3").textContent = form.dataset.title;
       dialog.querySelector("ol").replaceChildren(...exercises.filter(i => i.checked).map(i => {
@@ -92,6 +111,10 @@
         item.textContent = i.closest("label").querySelector("span").textContent;
         return item;
       }));
+      const note = dialog.querySelector(".ls-retention");
+      note.hidden = !retention?.checked;
+      note.textContent = [retention, daily].filter(input => input.checked)
+        .map(input => input.closest("label").textContent.trim()).join(". ");
       const confirm = dialog.querySelector(".ls-primary");
       confirm.textContent = action;
       confirm.disabled = false;

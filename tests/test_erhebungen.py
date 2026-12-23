@@ -51,7 +51,10 @@ def test_erhebungen(classroom):
         assert "1b" in page.text and "2b" in page.text and "Eule" not in page.text
         # Fuchs steht alphabetisch zuerst. Ein Konflikt bei Igel muss beide Zeilen zurückrollen.
         both = {**test, **_werte(2, 1, 2, 3, 4, 5)}
-        assert client.post(url, data=both).status_code == 409
+        konflikt = client.post(url, data=both)
+        assert konflikt.status_code == 409
+        assert "Für Igel liegt am Testdatum" in konflikt.text
+        assert 'name="p2_0" type="number" min="0" max="4" value="1"' in konflikt.text
         assert db.execute("SELECT mitglied FROM classroom_lernstand5").fetchall() == [(1,)]
         page = client.post(url, data={**both, "datum": "2025-10-10", "p1_0": "4", "p1_4": "7"})
         assert page.is_success and "Ohne Test<b>0" in page.text
