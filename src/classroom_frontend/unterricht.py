@@ -62,8 +62,10 @@ def startkarten(db, owner):
     return "".join(teile) + "</div>"
 
 
-def leselink(scope, item):
-    """Gleiche freigegebene Lesefassungen in Katalog und Unterrichtsplanung."""
+def leselink(scope, item, releases=()):
+    """Gleiche freigegebene Lesefassungen in Katalog und Unterrichtsplanung.
+
+    Klassen in `releases` haben keine Dateien im Webroot: ihre Seiten liefert Classroom selbst aus."""
     url = item.get("url")
     if item.get("kind") not in ("presentation", "qmd") or not isinstance(url, str) or not url:
         return None
@@ -75,10 +77,12 @@ def leselink(scope, item):
         return url if parsed.scheme in ("http", "https") and parsed.netloc else None
     if url.startswith("/") or ".." in parsed.path.split("/") or "\\" in url:
         return None
+    if scope in releases:
+        return f"/classroom/seite/{scope}?seite={quote(url, safe='')}"
     return f"/{scope}/{url}"
 
 
-def _ziele(reader, view, catalog):
+def _ziele(reader, view, catalog, releases=()):
     """Nur eindeutige, im aktiven Classroom-Katalog ausführbare Lernapps übernehmen."""
     scopes = [view.scope] if view.kind == "material" else reader.scopes()
     index = defaultdict(list)
@@ -101,7 +105,7 @@ def _ziele(reader, view, catalog):
             item = aktiv.items[p.material_id]
             if (view.kind == "material" and section.slug == "material" and not section.hidden
                     and item.visibility == "public" and item.kind in ("presentation", "qmd") and aktiv.legacy_v1):
-                link = leselink(scope, placement_v1(aktiv, section.slug, p))
+                link = leselink(scope, placement_v1(aktiv, section.slug, p), releases)
                 if link:
                     links[p.placement_id] = link
             if (section.hidden or section.slug != "uebungen" or item.visibility != "public"
@@ -163,7 +167,8 @@ def planung(settings, view, current, reader=None):
                     and not item.material_id.startswith("h5p:")) for item in catalog.items.values())
     index, links = {}, {}
     if geeignet and state.current == current:
-        index, links = _ziele(reader or classroom_reader(settings), view, catalog)
+        index, links = _ziele(reader or classroom_reader(settings), view, catalog,
+                               settings.catalog_release_classes)
     extras = {}
     for _, _, p in catalog.placement_refs():
         if view.kind == "course" and catalog.items[p.material_id].player == "h5p":

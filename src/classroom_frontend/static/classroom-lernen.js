@@ -478,6 +478,17 @@
       updateDiagnoseCounter(card);
     } else if (diagSpeichern) {
       await saveDiagnose(button);
+    } else if (button.dataset.seite) {
+      // Das Fenster sofort beim Klick öffnen, sonst blockiert der Browser es nach dem Abruf.
+      const page = window.open('', '_blank');
+      if (page) page.opener = null;
+      try {
+        const {url} = await (await request('/seite/' + button.dataset.seite, {method: 'POST'})).json();
+        if (page) page.location.replace(url); else location.assign(url);
+      } catch {
+        page?.close();
+        status('Seite nicht verfügbar. Bitte lade die Seite neu.');
+      }
     } else if (pdf) {
       try {
         const file = await (await request('/pdf/' + pdf, {method: 'POST'})).blob();

@@ -24,6 +24,7 @@ from classroom_core.view_rules import entries
 from classroom_core.view_store import public_view
 
 from .material_zeitstrahl import timeline_html
+from .release_seiten import lernadresse
 
 _HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 # Eigene Erweiterung für die vorhandenen Mathe- und Informatik-Engines.
@@ -86,7 +87,7 @@ async def learn_material(app, request, public_id, operation="", token="", *, bin
         return _error(404)
     if request.method == "GET":
         operation, token = "", None
-    elif operation not in ("app", "pdf", "stand", "bild", "diagnose", "feedback", "test"):
+    elif operation not in ("app", "pdf", "seite", "stand", "bild", "diagnose", "feedback", "test"):
         return _error(404)
     settings, db = app.state.settings, app.state.db
     code = request.headers.get("X-Code", "")
@@ -154,6 +155,10 @@ async def learn_material(app, request, public_id, operation="", token="", *, bin
         except DiagnoseError as error:
             return _error(error.status)
         return JSONResponse(result, headers=_HEADERS)
+    if operation == "seite":
+        prefix = "/inhalt/" if bindings is not None else "/classroom/inhalt/"
+        adresse = lernadresse(settings, prefix, view, who["id"], content)
+        return JSONResponse({"url": adresse}, headers=_HEADERS) if adresse else _error(404)
     if operation == "test":
         return JSONResponse(complete_test(db, who, content), headers=_HEADERS)
     if operation == "bild":
