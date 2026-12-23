@@ -201,3 +201,5 @@ details.gruppe summary { cursor: pointer; font-weight: 700; }
   .top .menu, .top .iconbtn { max-width: 100%; }
   .top .kmeta { overflow-wrap: anywhere; }
 }
+/* Karten mit nur einer Stufe: Titel, Klassen und Sammlung untereinander wie in den aufklappbaren Karten */
+div.appkarte > strong, div.appkarte > .kmeta { display: block; }
