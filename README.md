@@ -20,7 +20,7 @@ Bei `OM_PRODUCT=classroom` erscheinen „Meine Ansichten“ und „Meine Kurse�
 Admins vergeben unter „Freigaben verwalten“ je Benutzername und Materialsammlung oder Kurs ein Recht.
 Die Rechte bauen aufeinander auf.
 
-- **Lesen** erlaubt die Gliederungsvorschau der aktiven Version und eigener vorhandener Ansichten.
+- **Lesen** erlaubt die Vorschau der aktiven Version und eigener vorhandener Ansichten.
 - **Verwalten** erlaubt zusätzlich eigene Entwürfe, Umbenennen, Versionswahl,
   Wiederherstellen einer früheren Version und Löschen.
 - **Veröffentlichen** erlaubt zusätzlich die anonyme Gliederung unter `/classroom/ansicht/<uuid>`
@@ -39,7 +39,7 @@ sind nicht Teil dieses MVP.
 
 ### Zeitstrahl für Material
 
-Über „Zeitstrahl-Vorschau“ öffnet die Lehrkraft auch private Entwürfe im Layout von Online-Material.
+Die Detailseite einer Materialansicht zeigt den Zeitstrahl direkt. Über „Als Schüler ansehen“ öffnet die Lehrkraft auch private Entwürfe im Layout von Online-Material.
 Die öffentliche Ansicht verwendet denselben Renderer. Die Stunden stehen nach Datum absteigend
 und lassen sich ohne JavaScript aufklappen. Für Dokumente erscheinen die bisherigen Platzhalter
 für fehlende Vorschaubilder. Persönliche Fortschritte, Lerncodes und Dateizugriffe bleiben außen vor.
