@@ -15,7 +15,7 @@ from classroom_core.config import Settings
 from classroom_core.lti import register_lti
 from classroom_core.routes import register_learning_routes
 from classroom_core.runtime import learning_lifespan
-from . import classroom
+from . import classroom, erweiterungen
 from .h5p_sync import synchronisation
 from .material_domain import register_domain
 
@@ -51,6 +51,8 @@ async def lifespan(app):
     async with learning_lifespan(app):
         if not app.state.db.execute("SELECT 1 FROM classroom_lehrer WHERE aktiv=1 AND rolle='admin'").fetchone():
             raise RuntimeError('Zuerst lokal ein Administratorkonto einrichten')
+        for starten in app.state.erweiterung.start:
+            starten(app.state.db)
         async with synchronisation(app):
             yield
 
@@ -79,6 +81,7 @@ def create_app():
     async def statistik(request: Request):
         return teacher.api_statistik(request, app, fuer_classroom=True)
 
+    erweiterungen.laden(app)  # vor dem Einhängen der statischen Wurzel
     material_classes = register_domain(app)
     root = Path(settings.webroot).resolve(strict=True)
     database_dir = settings.data_dir.resolve()

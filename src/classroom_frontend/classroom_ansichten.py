@@ -71,6 +71,9 @@ def _produktfehler(app) -> Response | None:
     return None
 
 
+MENUE: dict[str, str] = {}  # von Plugins ersetzte Menüziele, siehe erweiterungen.py
+
+
 def seitenwechsel(aktiv: str = "", auftrag_count: int | None = None, *, katalog: bool = False, views: bool = True) -> str:
     """Gemeinsame Navigation für Katalog, Aufträge, Ansichten und Kurse."""
     auftraege = "Meine Aufträge" if auftrag_count is None else f"Meine Aufträge ({auftrag_count})"
@@ -92,6 +95,7 @@ def seitenwechsel(aktiv: str = "", auftrag_count: int | None = None, *, katalog:
     klasse = "seitenwechsel katalogwechsel" if katalog else "seitenwechsel"
     teile = [f"<nav class='{klasse}' aria-label='Ansicht'>"]
     for schluessel, href, label in links:
+        href = MENUE.get(schluessel, href)
         current = " aria-current='page'" if schluessel == aktiv else ""
         hint = " title='Meine Ansichten'" if schluessel == "material" else ""
         teile.append(f"<a href='{href}'{current}{hint}>{html.escape(label)}</a>")

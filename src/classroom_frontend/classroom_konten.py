@@ -176,7 +176,7 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
         if "aria-label='Ansicht'" not in body and 'id="beamer"' not in body:
             route = request.url.path
             aktiv = next((key for path, key in [("auftraege", "auftraege"), ("spiele", "spiele"),
-                          ("ansichten", "material"), ("kurse", "course"), ("gruppen", "gruppen")] if route.startswith("/classroom/" + path)), "")
+                          ("ansichten", "material"), ("kurs", "course"), ("gruppen", "gruppen")] if route.startswith("/classroom/" + path)), "")
             body = seitenwechsel(aktiv, views=app.state.settings.product == "classroom") + body
         from .rueckmeldungen import melde_link
         nav += f"<a href='{html.escape(melde_link(request.url.path))}'>Problem melden</a>"
