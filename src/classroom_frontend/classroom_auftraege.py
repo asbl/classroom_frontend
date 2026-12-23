@@ -162,7 +162,7 @@ def _praesentation(request, app, auftrag, code, *, neu=False):
       <p>Der Code wird nur hier angezeigt. Speichere ihn vor dem Verlassen dieser Seite.</p>
       <p><a class="knopf" target="_blank" rel="noopener" href="{pfad}">Live-Unterricht öffnen ↗</a>
       {ursprung(app.state.db, request.state.lehrer_id, auftrag["positionen"], gruppe[0] if gruppe else None, dashboard=True) if app.state.settings.product == "classroom" else ""}
-      <a href="/classroom#auftraege">Zur Übersicht</a></p>
+      <a href="/classroom#auftraege">Meine Aufträge</a></p>
       <script src="/classroom-katalog.js?v={asset_version()}" defer></script>"""
     return HTMLResponse(_cr_page(titel, body, request, app), headers={"Cache-Control": "no-store"})
 

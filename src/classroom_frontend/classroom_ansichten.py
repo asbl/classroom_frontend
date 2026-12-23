@@ -72,22 +72,21 @@ def _produktfehler(app) -> Response | None:
 
 
 MENUE: dict[str, str] = {}  # von Plugins ersetzte Menüziele, siehe erweiterungen.py
+UEBERSICHT = "/classroom?ansicht=uebersicht"  # steht in der Titelleiste; /classroom selbst zeigt den Katalog
 
 
 def seitenwechsel(aktiv: str = "", auftrag_count: int | None = None, *, katalog: bool = False, views: bool = True) -> str:
     """Gemeinsame Navigation für Katalog, Aufträge, Ansichten und Kurse."""
     auftraege = "Meine Aufträge" if auftrag_count is None else f"Meine Aufträge ({auftrag_count})"
     links = (
+        ("katalog", "/classroom#katalog", "Katalog"),
         ("auftraege", "/classroom#auftraege", auftraege),
-        ("katalog", "/classroom#katalog", "Übungskatalog"),
         ("material", "/classroom/ansichten", "Material"),
         ("course", "/classroom/kurse", "Meine Kurse"),
         ("gruppen", "/classroom/gruppen", "Lerngruppen"),
     )
     if not views:
         links = links[:2]
-    else:
-        links = (("start", "/classroom", "Übersicht"), *links[2:], *links[:2])
     if views and build_verzeichnis() is not None:
         links += (("lernstand", "/classroom/lernstand/", "Diagnose & Förderung"),)
     links += (("spiele", "/classroom/spiele", "Live-Spiele"),)

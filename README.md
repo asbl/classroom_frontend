@@ -12,7 +12,8 @@ Bei Gruppenaufträgen weist der persönliche Code das Kürzel zu. Moodle bleibt 
 Ungesendete Ergebnisse bleiben bei verfügbarem Sitzungsspeicher im aktuellen Tab.
 Bei Verbindungsproblemen den Tab offen lassen und die Übertragung erneut versuchen.
 
-Angemeldete Lehrkräfte finden auf `/classroom` ihre Aufträge. Ein optionales Klassenkürzel
+`/classroom` öffnet den Katalog. Seine Suche findet auch Folien, Dokumente und eigene Kurse.
+Die „Übersicht“ mit den eigenen Aufträgen steht für angemeldete Lehrkräfte in der Titelleiste. Ein optionales Klassenkürzel
 steht als sichtbarer Zusatz im Titel, etwa `[6a] Brüche`. Damit kann die Lehrkraft ihre
 Aufträge filtern. Der Titelzusatz allein beschränkt den Zugang nicht.
 Favoriten werden je Lehrkraft serverseitig gespeichert. Ältere Browserfavoriten bleiben
