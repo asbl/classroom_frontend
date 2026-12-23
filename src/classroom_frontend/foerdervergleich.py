@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 import json
 
-from classroom_core.lernstand5 import VERLAUF_TAGE, Rundensumme, foerderdaten, rundenstand, schultag
+from classroom_core.lernstand5 import Rundensumme, foerderdaten, rundenstand, schultag, verlauf_bis
 from .foerderplaene import APP_BEREICHE
 
 
@@ -87,7 +87,7 @@ def foerderstand(db, gid, mid=None):
         vergleich.ende = date.fromisoformat(row.ende)
         if row.aufbewahren and vergleich.basis:
             vergleich.mit_tageswerten = bool(row.mit_tageswerten)
-            vergleich.aufbewahren_bis = vergleich.ende + timedelta(days=VERLAUF_TAGE)
+            vergleich.aufbewahren_bis = date.fromisoformat(verlauf_bis(row.ende))
         result.setdefault(row.auftrag, (row.titel, []))[1].append(vergleich)
     return result
 

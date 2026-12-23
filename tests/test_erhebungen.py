@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from fastapi.testclient import TestClient
 
 from classroom_frontend.main import create_app
@@ -75,3 +76,18 @@ def test_erhebungen(classroom):
         assert client.post(url, data=delete).status_code == 400
         client.post(route, data={"aktion": "entfernen", "id": 1, "bestaetigt": "ja"})
         assert db.execute("SELECT mitglied FROM classroom_lernstand5").fetchall() == [(2,)]
+
+
+def test_echtes_schuljahr_begrenzt_das_testdatum(classroom):
+    heute = date.today()
+    beginn = date(heute.year - (heute.month < 8), 8, 1)
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        client.post("/classroom/gruppen", data={"name": "5a"})
+        client.post("/classroom/gruppen/1", data={"aktion": "hinzufuegen", "kuerzel": "Igel"})
+        url = "/classroom/gruppen/1/erhebungen"
+        assert f'min="{beginn}"' in client.get(url + "?ansicht=eingabe").text
+        alt = client.post(url, data={"datum": str(beginn - timedelta(days=1)), **_werte(1, 1, 1, 1, 5, 5)})
+        assert alt.status_code == 400
+        assert client.post(url, data={"datum": str(beginn), **_werte(1, 1, 1, 1, 5, 5)}).status_code == 200
+        assert client.app.state.db.execute("SELECT datum FROM classroom_lernstand5").fetchall() == [(str(beginn),)]

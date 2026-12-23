@@ -9,6 +9,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from classroom_core.classroom_basis import asset_version
+from classroom_core import lernstand5
 from classroom_core.lernstand5 import BEREICHE, stufen
 
 from .classroom_konten import _cr_require
@@ -47,7 +48,8 @@ def _speichern(db, gid, personen, form, mid=None):
             raise ValueError
         return
     datum = date.fromisoformat(form.get("datum", ""))
-    if datum.isoformat() != form["datum"] or datum > date.today():
+    if (datum.isoformat() != form["datum"] or datum > date.today()
+            or datum.isoformat() < lernstand5.schuljahresbeginn(date.today().isoformat())):
         raise ValueError
     erlaubt = {"datum"}
     zeilen = []
@@ -71,6 +73,7 @@ def _speichern(db, gid, personen, form, mid=None):
 
 def _eingabe(personen, form):
     heute = date.today().isoformat()
+    beginn = lernstand5.schuljahresbeginn(heute)
     datum = escape(form.get("datum", heute))
     kopf = "".join(f"<th>{titel} / {maximum}</th>" for titel, maximum in BEREICHE)
     import_dialog = (
@@ -96,13 +99,14 @@ def _eingabe(personen, form):
         rows.append(f'<tr><th scope="row">{escape(alias)}</th>' + "".join(zellen) + '</tr>')
     return ('<h2>Erhebung eintragen</h2><p>Pro Kürzel alle fünf Punkte eintragen oder die Zeile '
             'leer lassen. Pro Tag ist ein Ergebnis je Person möglich. Gespeichert werden Datum und '
-            'Punkte zur Mitglieds-ID. Beim Löschen des Mitglieds entfallen auch die Ergebnisse.</p>'
+            'Punkte zur Mitglieds-ID. Beim Löschen des Mitglieds entfallen auch die Ergebnisse. '
+            'Ergebnisse bleiben nur für das laufende Schuljahr gespeichert und werden ab dem 1. August gelöscht.</p>'
             '<p>Excel-Vorlage Lernstand21: Eine Zeile von C bis M kopieren und in ein Punktefeld '
             'des passenden Kürzels einfügen. Übernommen werden nur C, E, G, J und M.</p>'
             f'{import_dialog}<p role="status" id="einsetzen"></p>'
             f'<script defer src="/classroom-erhebungen.js?v={asset_version()}"></script>'
             '<form id="erhebung" method="post" autocomplete="off">'
-            f'<label>Testdatum <input type="date" name="datum" required max="{heute}" value="{datum}"></label>'
+            f'<label>Testdatum <input type="date" name="datum" required min="{beginn}" max="{heute}" value="{datum}"></label>'
             f'<table class="ls-adapt ls-entry"><thead><tr><th>Kürzel</th>{kopf}</tr></thead>'
             '<tbody>' + "".join(rows) + '</tbody></table><button class="ls-primary">Ergebnisse speichern</button></form>')
 

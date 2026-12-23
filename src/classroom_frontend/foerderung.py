@@ -178,7 +178,7 @@ def _gruppenplan(webroot, gruppen, stand_pro_test):
 def _aktion(text):
     return (f'<input type="hidden" name="vorgang" value="{secrets.token_hex(16)}">'
             '<label><input type="checkbox" name="verlauf" value="ja"> '
-            f'Übungsstand im Einzelverlauf nach Auftragsende {VERLAUF_TAGE} Tage aufbewahren</label>'
+            f'Übungsstand im Einzelverlauf nach Auftragsende {VERLAUF_TAGE} Tage aufbewahren, längstens bis zum 31. Juli</label>'
             '<label class="ls-days"><input type="checkbox" name="tageswerte" value="ja"> '
             'Zusätzlich im Verlauf Tageswerte je Bereich aufbewahren '
             '(Runden, Versuche, richtig und selbstständig gelöst)</label>'
