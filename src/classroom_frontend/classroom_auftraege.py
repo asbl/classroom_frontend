@@ -25,7 +25,7 @@ from classroom_core.classroom_basis import (
     position_url,
 )
 from classroom_core.catalog import classroom_reader
-from .unterricht import pruefe_auswahl, ursprung
+from .unterricht import begleitkurs, pruefe_auswahl, ursprung
 from .classroom_katalog import (
     MODI, positionen_aus_text,
 )
@@ -114,6 +114,12 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
                     raise ClassroomError(409, "Die Übung hat sich geändert. Bitte wähle sie erneut aus.")
                 pos["titel"] = entry["title"]
                 pos["planung"] = int(form["planung"])
+        elif "begleitkurs" in form:
+            kurs = begleitkurs(db, request.state.lehrer_id, form["begleitkurs"]) if settings.product == "classroom" else None
+            if not kurs:
+                raise ClassroomError(409, "Der Kurs ist nicht mehr verfügbar. Bitte die Zuordnung prüfen.")
+            for pos in positionen:
+                pos["begleitkurs"] = kurs.id
         auftrag, code = create_auftrag(db, settings, lehrer_id=request.state.lehrer_id, titel=titel, modus=modus,
                                        positionen=positionen, gruppe_id=gruppe_id, expires=expires, ausgabe=ausgabe)
     except ClassroomError as e:
@@ -132,7 +138,7 @@ def _praesentation(request, app, auftrag, code, *, neu=False):
     pfad = f"/classroom/auftraege/{auftrag['id']}"
     url = app.state.settings.base_url + "/classroom.html"
     zugang = '<p>Über Moodle starten</p>'
-    gruppe = app.state.db.execute("SELECT 1 FROM classroom_gruppenauftraege WHERE auftrag=?",
+    gruppe = app.state.db.execute("SELECT gruppe FROM classroom_gruppenauftraege WHERE auftrag=?",
                                   (auftrag["id"],)).fetchone()
     if auftrag["modus"] != "lti":
         qr = qr_svg(url + "#code=" + code + ("&gruppe=1" if gruppe else ""))
@@ -155,6 +161,7 @@ def _praesentation(request, app, auftrag, code, *, neu=False):
       {moodle}
       <p>Der Code wird nur hier angezeigt. Speichere ihn vor dem Verlassen dieser Seite.</p>
       <p><a class="knopf" target="_blank" rel="noopener" href="{pfad}">Live-Unterricht öffnen ↗</a>
+      {ursprung(app.state.db, request.state.lehrer_id, auftrag["positionen"], gruppe[0] if gruppe else None, dashboard=True) if app.state.settings.product == "classroom" else ""}
       <a href="/classroom#auftraege">Zur Übersicht</a></p>
       <script src="/classroom-katalog.js?v={asset_version()}" defer></script>"""
     return HTMLResponse(_cr_page(titel, body, request, app), headers={"Cache-Control": "no-store"})
@@ -293,7 +300,7 @@ def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
     body = f"""
       <a href='/classroom#auftraege'>← Meine Aufträge</a>
       <h1>{titel}</h1>
-      {ursprung(db, request.state.lehrer_id, auftrag["positionen"]) if app.state.settings.product == "classroom" else ""}
+      {ursprung(db, request.state.lehrer_id, auftrag["positionen"], bindung[0] if bindung else None, dashboard=True) if app.state.settings.product == "classroom" else ""}
       <nav class="seitenwechsel unterricht" aria-label="Auftragsbereiche">
         <a href="#live">Live-Unterricht</a><a href="#auswertung">Auswertung</a><a href="#verwaltung">Verwaltung</a>
       </nav>

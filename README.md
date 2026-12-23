@@ -265,7 +265,11 @@ Veröffentlichte Ansichten bieten einen Link und einen QR-Code auf Basis von `OM
 
 Bei `OM_PRODUCT=classroom` erscheinen „Material“ und „Meine Kurse“ neben „Meine Aufträge“.
 Admins vergeben unter „Freigaben verwalten“ je Benutzername und Materialsammlung oder Kurs ein Recht.
+Bei Kursen heißt der Bereich „Freigaben für Lehrkräfte“ und bietet die veröffentlichten Kurse zur Auswahl an.
 Die Rechte bauen aufeinander auf.
+
+„Meine Kurse“ zeigt eigene Kurse mit Lerngruppen und Bearbeitungsstand laufender Aufträge, zuletzt geöffnete zuerst.
+Darunter stehen weitere freigegebene Kurse zum Anlegen. Namen und Kapitelzahl stammen aus der veröffentlichten Kursfassung.
 
 - **Lesen** erlaubt die Gliederungsvorschau der aktiven Version und eigener vorhandener Ansichten.
 - **Verwalten** erlaubt zusätzlich eigene Entwürfe, Umbenennen, Versionswahl,

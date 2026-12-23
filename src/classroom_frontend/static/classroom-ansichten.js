@@ -119,12 +119,18 @@
     suchen();
   }
   for (const button of document.querySelectorAll('[data-kopieren]')) {
+    button.hidden = false;
     button.onclick = async () => {
-      const input = button.closest('details').querySelector('input');
+      const url = button.dataset.kopieren;
+      const input = url ? null : button.closest('details').querySelector('input');
       try {
-        await navigator.clipboard.writeText(input.value);
+        await navigator.clipboard.writeText(url || input.value);
         button.textContent = 'Link kopiert ✓';
       } catch {
+        if (url) {
+          prompt('Link zum Kopieren:', url);
+          return;
+        }
         input.select();
         button.textContent = 'Markiert – bitte selbst kopieren';
       }
@@ -132,7 +138,7 @@
   }
   for (const form of document.querySelectorAll('.stundenwahl')) {
     const wahl = form.elements.lerngruppe;
-    const link = form.closest('.einheit, .zeile').querySelector('.begleiten');
+    const link = form.closest('.einheit, .zeile')?.querySelector('.begleiten');
     if (wahl && link) {
       const ziel = new URL(link.href);
       function aktualisiereLink() {
