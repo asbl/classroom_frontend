@@ -191,7 +191,6 @@ button:disabled { opacity: .55; cursor: default }
 .appkarte .favorit[aria-pressed=true], #kompakt[aria-pressed=true] { background: #e2efff; border-color: #1857ae }
 .kompakt .karten { grid-template-columns: minmax(0,1fr) }
 .kompakt .appkarte summary img { display: none }
-.kompakt .appkarte > details, .kompakt .appkarte > details > summary { height: auto }
 .kompakt .appkarte > details:not([open]) > summary { flex-direction: row; flex-wrap: wrap; align-items: baseline }
 .dauer { display: block; color: var(--muted); font-size: .8rem }
 .tablewrap, #auswertung details { overflow: auto; max-width: 100% }
@@ -344,7 +343,7 @@ button:disabled { opacity: .55; cursor: default }
 .portal > form:first-child { float:right }
 .portal h1 { overflow-wrap:anywhere }
 [data-gruppe-id][hidden] { display:none!important }
-[data-gruppe-id] input[type=checkbox] { width: auto!important }
+[data-gruppe-id] input[type=checkbox] { display: inline-block; width: auto!important; margin: 0 .5rem 0 0; vertical-align: middle }
 [data-gruppe-id] label { display: block; margin-block: .5rem }
 [data-gruppe-id] textarea { font:inherit; min-height:5rem }
 @media (max-width: 42rem) {
@@ -495,8 +494,9 @@ form.filter { display: contents }
 .themenblock + .themenblock { margin-top: 1.75rem }
 .themenblock h2 { margin: 0 0 .65rem; font-size: 1.15rem }
 .karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); grid-auto-flow: dense; gap: .9rem }
-.appkarte { position: relative; display: block; min-width: 0; padding: 0; cursor: auto; overflow-wrap: anywhere }
-.appkarte > details, .appkarte > details:not([open]) > summary { height: 100% }
+.appkarte { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0; cursor: auto; overflow-wrap: anywhere }
+.appkarte > details { flex: 1 }
+.appkarte > .favorit { align-self: flex-start }
 .appkarte summary { list-style: none; display: flex; flex-direction: column; gap: .5rem; padding: .6rem; border-radius: 10px }
 .appkarte summary::-webkit-details-marker { display: none }
 .appkarte summary img { aspect-ratio: 16 / 10; object-position: top }
