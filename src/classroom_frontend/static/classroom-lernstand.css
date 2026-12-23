@@ -74,6 +74,8 @@
 .ls-picker select { width: auto }
 .ls p.fehler { color: #a32020 }
 .ls-people small { display: block; color: var(--sub) }
+.ls-people .ls-assigned, .ls .ls-repeat { color: #884300; font-weight: 600 }
+.ls .ls-repeat { padding: .55rem .75rem; background: #fff1dc; border-radius: .5rem }
 .ls-inactive { padding: .6rem; border: 1px dashed var(--line); border-radius: .65rem; color: var(--sub) }
 .ls output { font-weight: 650 }
 .ls dialog { color: inherit; width: min(32rem,92%); max-height: 88dvh; overflow-y: auto }
@@ -108,3 +110,18 @@
   .ls .ls-score th:first-child { hyphens: auto; width: 34% }
   .ls-score td { white-space: nowrap }
 }
+
+.ls-next ul { margin: 0; padding: 0; list-style: none }
+.ls-next li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: .45rem 1rem; padding: .7rem 0; border-top: 1px solid var(--line); font-size: .88rem }
+.ls-next li small { display: block; margin-top: .2rem; color: var(--sub); font-size: .8rem }
+.ls-next li a { padding-block: .4rem }
+.ls-next .ls-done { border-top: 1px solid var(--line); margin: .6rem 0 0; padding-top: .65rem }
+.ls #ls-import { width: min(64rem, 94%); box-sizing: border-box }
+#ls-import textarea {
+  width: 100%; box-sizing: border-box; padding: .8rem; font: inherit;
+  background: var(--soft); border: 1px dashed var(--blue); border-radius: .55rem;
+}
+#ls-import td:last-child { min-width: 0; max-width: 100% }
+#ls-import select { width: 12rem; box-sizing: border-box }
+#ls-import [aria-invalid=true] { border-color: #a32020 }

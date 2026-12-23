@@ -24,7 +24,7 @@ test("Excel-Zeile bleibt lokal und übernimmt ausschließlich die fünf Punktspa
   assert.ok(insert(line + "\r\n"));
   assert.match(status.textContent, /Igel/);
   assert.doesNotMatch(status.textContent, /Text/);
-  for (const bad of [line + "\n" + line, "0\t2", line.replace("14", "15"),
+  for (const bad of [line + "\n" + line, "0\t2", "\tLücken\t\tLücken\t\tLücken\t\t\tStufe 1a\t\t", line.replace("14", "15"),
                      line.replace("14", ""), line.replace("14", "=3+4")]) {
     assert.ok(insert(bad));
     assert.deepEqual(fields.map(f => f.value), ["0", "1", "3", "14", "8"]);

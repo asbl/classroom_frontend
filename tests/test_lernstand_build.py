@@ -1,0 +1,114 @@
+"""Optionaler Abnahmetest für eine lokale Kopie des fertigen Lernstand-Builds."""
+
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+import pytest
+from fastapi.testclient import TestClient
+
+from classroom_frontend.main import create_app
+from test_ansichten import classroom, _login
+
+
+BEISPIELE = {3: ("Testigel", 0, 1, 3, 14, 8), 5: ("Testfuchs", 4, 2, 0, 3, 10)}
+
+
+def _ausfuellen(vorlage, ziel):
+    """Zwei Zeilen in die heruntergeladene Vorlage einsetzen, Zeile 4 bleibt frei."""
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    with ZipFile(vorlage) as quelle, ZipFile(ziel, "w") as ausgabe:
+        for datei in quelle.infolist():
+            daten = quelle.read(datei)
+            if datei.filename == "xl/worksheets/sheet1.xml":
+                blatt = ET.fromstring(daten)
+                for nummer, werte in BEISPIELE.items():
+                    zeile = blatt.find(f".//{ns}row[@r='{nummer}']")
+                    for spalte, wert in zip("ACEGJM", werte, strict=True):
+                        zelle = ET.SubElement(zeile, ns + "c", r=f"{spalte}{nummer}",
+                                              t="str" if spalte == "A" else "n")
+                        ET.SubElement(zelle, ns + "v").text = str(wert)
+                    zeile[:] = sorted(zeile, key=lambda z: z.get("r"))
+                daten = ET.tostring(blatt, encoding="utf-8")
+            ausgabe.writestr(datei, daten)
+
+
+def _pruefe_pdfs(pfad):
+    seiten = {}
+    with ZipFile(pfad) as archiv:
+        assert sorted(archiv.namelist()) == ["testfuchs.pdf", "testigel.pdf"]
+        for name, *punkte in BEISPIELE.values():
+            pdf = archiv.read(name.lower() + ".pdf")
+            text = subprocess.run(["pdftotext", "-", "-"], input=pdf, capture_output=True,
+                                  check=True, timeout=30).stdout.decode()
+            assert {zeile[0] for zeile in BEISPIELE.values() if zeile[0] in text} == {name}
+            brief = "\n".join(text.split("\f")[:2])
+            assert sorted(map(int, re.findall(r"(\d+) / 4 Punkte", brief))) == sorted(punkte[:3])
+            assert f"Operationsverständnis · {punkte[3]} / 14 Punkte" in brief
+            assert f"Zahlverständnis · {punkte[4]} / 14 Punkte" in brief
+            seiten[name] = text.count("\f")
+    return seiten
+
+
+def test_lernstand_build(classroom, monkeypatch):
+    build = os.getenv("TEST_LERNSTAND_BUILD")
+    if not build:
+        pytest.skip("Kein optionaler Lernstand-Build angegeben")
+    from playwright.sync_api import sync_playwright
+
+    root = Path(build).resolve(strict=True)
+    monkeypatch.setenv("OM_LERNSTAND_DIR", str(root))
+    origin = "https://classroom.example.org"
+    basis = "/classroom/lernstand/"
+    with TestClient(create_app(), base_url=origin, follow_redirects=False) as client, sync_playwright() as pw:
+        assert client.get(basis + "foerdermaterial-komplett.zip").status_code == 303
+        _login(client)
+        komplett = client.get(basis + "foerdermaterial-komplett.zip")
+        assert komplett.content.startswith(b"PK") and "no-store" in komplett.headers["cache-control"]
+        katalog = client.get(basis + "catalog.json").json()["materials"]
+        assert katalog
+        for eintrag in katalog:
+            assert client.get(basis + eintrag["url"]).content.startswith(b"%PDF-")
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        page = browser.new_page()
+        fehler = []
+        page.on("pageerror", lambda exc: fehler.append(str(exc)))
+
+        def dispatch(route):
+            req = route.request
+            if (req.method != "GET" or not req.url.startswith(origin + basis)
+                    or "?" in req.url or req.post_data_buffer is not None):
+                fehler.append("Unerwartete Anfrage beim lokalen Export")
+                return route.abort()
+            response = client.get(req.url)
+            if response.status_code != 200:
+                fehler.append(response.status_code)
+            route.fulfill(status=response.status_code, body=response.content, headers={
+                k: v for k, v in response.headers.items() if k not in ("content-length", "content-encoding")})
+
+        page.context.route("**/*", dispatch)
+        page.goto(origin + basis)
+        assert page.locator('nav[aria-label="Classroom"] a').first.get_attribute("href") == "/classroom"
+        for aktion in ("template", "letters", "export"):
+            with page.expect_download(timeout=60000) as download:
+                page.locator("#" + aktion).click()
+            ziel = classroom / ("vorlage.xlsx" if aktion == "template" else aktion + ".zip")
+            download.value.save_as(ziel)
+            if aktion == "template":
+                _ausfuellen(ziel, classroom / "beispiel.xlsx")
+                page.locator("#xlsx").set_input_files(classroom / "beispiel.xlsx")
+            elif aktion == "letters":
+                briefe = _pruefe_pdfs(ziel)
+                assert all(n == 2 for n in briefe.values())
+            else:
+                hefte = _pruefe_pdfs(ziel)
+                assert all(hefte[name] > n for name, n in briefe.items())
+        page.locator("#reset").click()
+        page.locator("#export").wait_for(state="detached")
+        assert "Testigel" not in page.locator("body").inner_text()
+        assert not fehler
+        browser.close()

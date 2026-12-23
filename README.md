@@ -391,10 +391,26 @@ Classroom speichert dabei keine Ergebnisse. Vor dem Verlassen der Seite die
 gewünschten Dateien herunterladen. Auf gemeinsam genutzten Geräten anschließend
 die App zurücksetzen, den Tab schließen und persönliche Downloads entfernen.
 
+#### Fertigen Build vor dem Einsatz prüfen
+
+Für den optionalen Abnahmetest eine lokale Kopie des vertrauenswürdigen Builds,
+Playwright für Python, Chromium und `pdftotext` bereitstellen. Im Frontend-Repository
+mit installierten Testabhängigkeiten ausführen
+
+```sh
+TEST_LERNSTAND_BUILD=/absoluter/pfad/zum/build python -m pytest -q tests/test_lernstand_build.py
+```
+
+Der Test verwendet eine temporäre Classroom-Instanz. Er prüft den Zugriff auf
+das Komplettarchiv und die Arbeitsblätter, füllt die vom Build erzeugte
+Excel-Vorlage mit zwei erfundenen Einträgen aus und kontrolliert die Briefe
+und Förderhefte auf Zuordnung, Punktwerte und Umfang. Danach prüft er das
+Zurücksetzen der Ansicht. Ohne gesetzten Pfad überspringt pytest diesen Test.
+
 ### Ergebnisse in der Lerngruppe
 
 Unter **Lerngruppen → Gruppe öffnen → Lernstand 5 Mathematik** können Lehrkräfte
-auch ohne den optionalen Build Ergebnisse erfassen. Dafür Core mit Migration 17
+auch ohne den optionalen Build Ergebnisse erfassen. Dafür Core mit Migration 22
 und Frontend gemeinsam einsetzen. Vor dem ersten Start die Datenbank sichern.
 
 Der **Überblick** zeigt pro Bereich den letzten Test jedes Mitglieds. Ein Feld
@@ -404,6 +420,28 @@ den meisten Kindern unterhalb der Schwelle. Bei Gleichstand erscheint der
 erste dieser Bereiche. Für die drei Rechenarten zählen weniger als 3 von 4
 Punkten, für Operationsverständnis 1a und 1b und für Zahlverständnis Stufe 1.
 Kinder ohne Test bleiben außerhalb der Bezugszahl.
+
+**Nächste Schritte** im Überblick bündelt die offenen Aufgaben. Die Listen
+erscheinen, sobald mindestens ein Eintrag vorliegt.
+
+- **Förderbedarf ohne Auftrag** zählt Kinder. Die Liste nennt pro Kind alle
+  Bereiche des neuesten Tests mit Förderbedarf, für die kein zugehöriger
+  aktiver oder gespeicherter Förderauftrag vorliegt. Ein neuer Ausgangstest
+  beginnt eine neue Planung. Die persönliche Planung markiert bereits
+  berücksichtigte Bereiche und lässt die Übungen dort zunächst abgewählt.
+  Bei gesperrtem oder fehlendem Zugang führt der Link zur Zugangsverwaltung.
+- **Aufträge mit offenen Übungen** zählt pro Kind jeden aktiven Förderauftrag
+  mit unerledigten Übungen einmal. Die Liste zeigt den Stand des gesamten
+  Auftrags und zuerst die Aufträge mit dem nächsten Enddatum.
+- **Nachtests offen** zählt pro Kind jeden aktiven oder aufbewahrten Auftrag
+  mit Ausgangstest und ohne Nachtest. Bei passenden Ergebnissen führt der
+  Link zur Zuordnung im Einzelverlauf, sonst ab dem ersten möglichen Testtag
+  zur Erfassung. Auch bewusst offengelassene Zuordnungen bleiben sichtbar.
+  Der früheste Testtag ist keine pädagogische Frist.
+
+Die Listen überschneiden sich. Ein Gruppenauftrag kann für mehrere Kinder
+erscheinen. Reguläre Portalaufträge sowie bereits gelöschte Verläufe fließen
+nicht in die Planung ein.
 
 **Einzelverlauf** vergleicht die letzten beiden Tests eines Kürzels. Frühere
 Ergebnisse und die Löschfunktion stehen unter **Alle Testtermine und Löschung**.
@@ -415,17 +453,45 @@ Test gelöscht, steht dort „Erhebung gelöscht“. Bei der Vergabe werden wede
 Testpunkte noch Einstufungen in den Auftrag kopiert.
 
 Der Vergleich zeigt Punkte, Einstufung und Punktdifferenz für die eindeutig
-über die ausgewählten Lernapps zugeordneten Bereiche. Als Nachtest gilt der
-erste Test derselben Version nach Ausgangstest und Vergabetag (Schulzeit).
-Entscheidend ist das Testdatum. Nachträge und Löschungen können die Auswahl
-ändern. Ab dem ersten möglichen Testtag führt **Nachtest erfassen** zur
-Eingabe für das Kürzel.
+über die ausgewählten Lernapps zugeordneten Bereiche. Im **Einzelverlauf**
+unter dem jeweiligen Auftrag den Nachtest auswählen und **Zuordnung speichern**
+drücken. Seit Migration 21 gilt diese Einstellung pro Kind und Auftrag,
+auch bei Gruppenaufträgen. Der Klassenüberblick übernimmt die Auswahl.
+
+- **Automatisch · erster Test** ist die Voreinstellung. Classroom nimmt den
+  ersten Test derselben Version nach Ausgangstest und Vergabetag (Schulzeit).
+  Nachträge und Löschungen können den Vergleich ändern.
+- **Datum festlegen** bindet einen der angebotenen Termine an diesen Auftrag.
+  Ein später eingetragener früherer Test ändert die Zuordnung nicht.
+- **Offen lassen** setzt den Vergleich aus, auch wenn bereits passende Tests
+  vorliegen. Einen neuen Test über **Nachtest erfassen** eintragen und danach
+  den Termin auswählen oder die Automatik wieder einschalten.
+
+Beispiel für zwei parallele Aufträge eines Kindes mit Tests am 8. und 15. März.
+Für Division den 8. März und für Multiplikation den 15. März festlegen.
+Die Zahl der vorher geübten Aufgaben wird für jeden Termin neu berechnet.
+Derselbe Test darf auch für mehrere Aufträge gelten.
 
 **Vor Nachtest geübt** zählt jede Übung mit mindestens einer gespeicherten
 Runde mit bearbeiteten Aufgaben ab Vergabe bis zum Vortag des Nachtests einmal.
 Ohne Nachtest zählt der bisherige Zeitraum. Für den Testtag fehlt die Uhrzeit
 des Tests. Manuell abgehakte Übungen zählen zum aktuellen Erledigungsstand,
 belegen aber keine frühere Bearbeitung.
+
+**Übungsergebnisse** im Klassenüberblick und im Einzelverlauf aufklappen.
+Classroom zählt für jeden Kompetenzbereich die gespeicherten Runden mit
+mindestens einem Versuch im selben Zeitraum wie **Vor Nachtest geübt**.
+Mehrere Runden derselben Übung und Wiederholungen zählen mit.
+
+- **Richtig** umfasst richtige Versuche mit und ohne Hilfe.
+- **Lösungsquote** teilt die Summe richtiger Versuche durch alle Versuche.
+  Bei 1 von 2 und 7 von 8 richtigen Versuchen ergeben sich insgesamt 80 %.
+- **Selbstständig** zeigt die richtigen Versuche ohne Hilfe bezogen auf alle
+  Versuche. Fehlt bei einer Runde die Angabe zur Hilfe, erscheint ein Strich.
+
+Ohne passende Runden gibt es keine Quote. Die Ergebnisse beziehen sich auf
+die jeweiligen Übungen und ihren Schwierigkeitsgrad. Beim Wechsel des
+Nachtests berechnet Classroom die Werte bis zum neuen Stichtag neu.
 
 Die Zuordnung beginnt mit Migration 17. Frühere Aufträge und reguläre
 Portalaufträge stehen unter **Weitere aktive Portalaufträge**, auch wenn
@@ -434,12 +500,22 @@ einer Übung ist kein Nachweis für eine Verbesserung im Nachtest.
 
 1. **＋ Erhebung** öffnen. Bei Bedarf ein einzelnes Kürzel wählen und
    **Anzeigen** drücken. Testdatum und Zuordnung prüfen.
-2. In der Lernstand21-Vorlage die Zellen C bis M genau einer Zeile kopieren.
-   In ein Punktefeld des Kürzels einfügen. Der Browser übernimmt aus C, E, G,
-   J und M die fünf Punktzahlen (maximal 4, 4, 4, 14 und 14). Alternativ die
-   Punkte einzeln eintragen. Abwesende vollständig leer lassen.
-3. Zuordnung prüfen und **Ergebnisse speichern** wählen. Für die Zuordnung zählt
-   die Mitglieds-ID. Die Reihenfolge der Excel-Zeilen spielt keine Rolle.
+2. Für mehrere Personen die ganze Gruppe anzeigen. In der Lernstand21-Vorlage
+   auf dem Blatt **schriftliches Rechnen** ab Zeile 3 die Spalten C bis M kopieren und über **Mehrere Excel-Zeilen einfügen**
+   in die Vorschau einfügen. Die Nummerierung beginnt im kopierten Bereich bei 1.
+   Zeilen ohne Eingaben in allen fünf Punktspalten werden auch dann übersprungen,
+   wenn die Formeln „Lücken“ oder „Stufe 1a“ anzeigen. Die Zeilennummern bleiben
+   erhalten. Eine eingetragene Null zählt als Punktwert.
+3. Jede Zeile anhand der Vorlage einem Kürzel zuordnen. Doppelte Zuordnungen
+   und bereits ausgefüllte Kürzel sind gesperrt. **Ins Formular übernehmen**
+   füllt die Punktefelder. **Abbrechen** verwirft die Vorschau.
+4. Für eine einzelne Person genügt es, C bis M einer Zeile direkt in ein
+   Punktefeld des Kürzels einzufügen. In beiden Fällen übernimmt der Browser
+   aus C, E, G, J und M die fünf Punktzahlen (maximal 4, 4, 4, 14 und 14).
+   Alternativ die Punkte einzeln eintragen. Abwesende vollständig leer lassen.
+5. Datum und Zuordnung prüfen und **Ergebnisse speichern** wählen. Für die
+   Zuordnung zählt die Mitglieds-ID. Die Reihenfolge der Excel-Zeilen spielt
+   keine Rolle.
 
 Erst beim Speichern werden die Punkte und das Datum zur Mitglieds-ID übertragen.
 Die Excel-Datei und die übrigen Spalten bleiben lokal. Bei unvollständigen oder
@@ -453,6 +529,54 @@ Archivieren bewahrt die Daten bis zur Wiederherstellung oder Löschung auf.
 Es gibt keine automatische Löschfrist. Beim Löschen des Mitglieds oder der
 Gruppe entfallen die zugehörigen Ergebnisse.
 
+### Förderbericht drucken oder als PDF speichern
+
+Im **Einzelverlauf** ein Kürzel auswählen, die Auswahl mit **Anzeigen**
+bestätigen und **Förderbericht öffnen** wählen. Der Link erscheint ab der
+ersten Erhebung. Die Druckansicht zeigt die letzten beiden Tests, die
+Einstufungen und Übungsziele aus dem letzten Test sowie aktive und noch
+aufbewahrte Förderaufträge. Die Termine eines Auftrags können von den beiden
+jüngsten Tests abweichen. Am Ende ist Platz für handschriftliche Vereinbarungen.
+
+Über **Drucken / als PDF speichern** oder das Browsermenü den Druckdialog
+öffnen. A4 im Hochformat wählen und die Kopf- und Fußzeilen des Browsers
+ausschalten, damit die Webadresse nicht mitgedruckt wird. Classroom speichert
+keine Berichtskopie. Ausdrucke und PDF-Dateien enthalten vertrauliche
+Ergebnisse. Sie bleiben nach einer Löschung in Classroom separat erhalten.
+
+### Fördervergleich nach Auftragsende
+
+Ab Migration 20 können Lehrkräfte beim Vergeben eines persönlichen oder
+gemeinsamen Förderauftrags **Übungsstand im Einzelverlauf nach Auftragsende
+90 Tage aufbewahren** wählen. Das Feld ist standardmäßig leer. Bei einer
+Gruppe gilt die Auswahl für alle ausgewählten Kinder. Bereits vergebene
+Aufträge bleiben unverändert.
+
+Ab Migration 22 steht nach Auswahl des Förderverlaufs die zusätzliche Option
+**Tageswerte je Bereich aufbewahren** zur Verfügung. Sie ist standardmäßig
+ausgeschaltet. Mit dieser Option bleiben die Übungsergebnisse nach Auftragsende
+für dieselben 90 Tage verfügbar. Classroom speichert dafür Summen je Schultag
+und Bereich. Ohne diese Auswahl bleiben nur der bisherige Übungsstand und der
+Testvergleich erhalten. Frühere Aufträge erhalten keine nachträgliche Freigabe.
+
+Der aktive Auftrag zeigt den letzten Aufbewahrungstag und die Auswahl zu den
+Tageswerten. Die automatische
+Bereinigung übernimmt beim Start und danach alle sechs Stunden abgelaufene,
+vorgemerkte Aufträge mit vorhandenem Ausgangstest in den **Einzelverlauf →
+Abgeschlossene Förderaufträge**. Die Frist läuft ab dem Auftragsende, auch
+über einen Schuljahreswechsel hinweg. Nach dem 90. Tag ist der Eintrag
+ausgeblendet und die nächste Bereinigung löscht ihn. Manuelles Löschen
+eines Auftrags erzeugt keinen Eintrag.
+
+Im Einzelverlauf den Bereich aufklappen, um Ausgangstest, Übungsstand und
+Nachtest zu vergleichen. Auch später eingetragene Nachtests werden anhand
+des Testdatums berücksichtigt. **Nur diesen Verlaufseintrag löschen** lässt
+die Tests bestehen. Das Löschen des Ausgangstests entfernt alle zugehörigen
+Verlaufseinträge. Die Nachtestauswahl bleibt beim Übergang in den Verlauf
+erhalten und kann dort geändert werden. Wird ein festgelegter Nachtest
+gelöscht, bleibt die Zuordnung offen, bis die Lehrkraft neu entscheidet.
+Im Automatikmodus wird der nächste passende Test gesucht.
+
 ### Persönliche Förderung aus dem letzten Lernstand
 
 In **Einzelverlauf → Persönliche Förderung planen** die Vorschläge für ein Kürzel öffnen.
@@ -461,7 +585,7 @@ ein Übungsziel, bis zu zwei verfügbare Lernapps mit Vorschau und gegebenenfall
 die zur Teststufe passenden Arbeitsblätter aus dem eingebundenen Lernstand-Build.
 
 Die Zuordnung ist ein fachlicher Vorschlag. Bei „Lücken“, 1a, 1b und 1 ist
-jeweils die erste verfügbare Übung vorausgewählt. Alle anderen Stufen bieten
+jeweils die erste verfügbare Übung für noch offene Bereiche vorausgewählt. Alle anderen Stufen bieten
 Übungen zur freien Auswahl. Die Nummer der App-Stufe folgt der jeweiligen App.
 Vor der Vergabe Auswahl und Umfang prüfen. Bei einem neuen Test oder einer
 geänderten Übung die Vorschläge erneut öffnen.
@@ -473,7 +597,19 @@ PDFs werden nicht in den Auftrag kopiert. Ein vergebener Auftrag bleibt bei
 einer späteren Erhebung oder Löschung des Testergebnisses bestehen. Er kann
 unter **Meine Aufträge** separat gelöscht werden.
 
-Die Zuordnungen in `src/classroom_frontend/foerderung.py` verwenden die
+Für persönliche und gemeinsame Förderaufträge prüft Classroom beim Speichern
+erneut, ob alle ausgewählten Kinder einen aktiven Zugang haben. Eine Sperre
+bricht die gesamte Vergabe ab. Nach dem Freischalten die Planung neu öffnen.
+
+Seit Migration 19 erhält jedes Vergabeformular eine zufällige Vorgangs-ID.
+Eine erneute Übermittlung desselben Formulars wird abgewiesen, solange der
+Auftrag besteht. Für eine bewusste Wiederholung die Planung neu öffnen.
+Classroom speichert pro Übung den gewählten Kompetenzbereich getrennt von den
+Schülerdaten im Auftrag. Ändert sich der Förderplan, bleibt die Zuordnung
+bestehen. Bei früheren Aufträgen wird sie weiterhin anhand der eindeutigen
+App-Kombination aus dem aktuellen Plan ermittelt.
+
+Die Zuordnungen in `src/classroom_frontend/foerderplaene.py` verwenden die
 App-Datei, den Modus und die Stufe aus `klasse-katalog/katalog.json`.
 Fehlende Kombinationen und fehlende Dateien werden ausgelassen. Der kleine
 Demo-Katalog enthält keine der benötigten Apps. Für die Arbeitsblätter wird
@@ -490,17 +626,22 @@ Bereich einer anderen Fördergruppe angehören.
 
 1. Bereich und Stufe öffnen. Die Liste zeigt Kürzel und Testdatum. Personen
    ohne Erhebung stehen oben separat. Inaktive Zugänge sind nicht auswählbar.
-2. Die aktiven Mitglieder der Stufe sind vorausgewählt. Bei Bedarf einzelne
-   Kürzel abwählen. Die Übungen in der Vorschau prüfen und mindestens eine
-   auswählen. Arbeitsblätter bleiben im Lehrkraftbereich.
-3. **Auftrag prüfen** zeigt die ausgewählten Kürzel und Übungen. Mit **Auswahl
-   ändern** zur Planung zurückkehren. Ohne JavaScript die Auswahl direkt im
-   Formular prüfen und bestätigen.
-4. **Gemeinsamen Auftrag vergeben** erstellt für diese Auswahl einen Auftrag
+2. Vorausgewählt sind nur Kinder mit aktivem Zugang, für die zu diesem Test
+   und Bereich noch kein aktiver oder aufbewahrter Förderauftrag vorliegt.
+   **Auftrag aktiv** und **Im Förderverlauf** kennzeichnen persönliche und
+   gemeinsame Aufträge. Bei einer neuen Erhebung beginnt die Auswahl neu.
+3. Für eine Wiederholung das markierte Kürzel einzeln auswählen. **Nur offene
+   auswählen** stellt die Vorauswahl wieder her. Mindestens eine Übung wählen.
+   Arbeitsblätter bleiben im Lehrkraftbereich.
+4. **Auftrag prüfen** zeigt die ausgewählten Kürzel und Übungen und nennt
+   Kinder mit erneutem Auftrag separat. Mit **Auswahl ändern** zur Planung
+   zurückkehren. Ohne JavaScript die Auswahl direkt im Formular prüfen und
+   bestätigen.
+5. **Gemeinsamen Auftrag vergeben** erstellt für diese Auswahl einen Auftrag
    mit persönlichem Portalzugang, zum Beispiel „[5a] Division üben“. Die
    Lehrkraft kann die Bearbeitung in der Auftragsmatrix verfolgen.
 
 Die Planung bildet keine dauerhaften Gruppen. Ändert sich die Zusammensetzung
-der gewählten Stufe, ein zugrunde liegender Test oder eine ausgewählte Übung
+der gewählten Stufe, die bisherige Auftragszuordnung, ein Test oder eine Übung
 vor der Vergabe, die Planung erneut öffnen. Bereits vergebene Aufträge behalten
 ihre Zuordnung. Für eine weitere Stufe die Vergabe wiederholen.
