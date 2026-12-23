@@ -31,7 +31,7 @@ from classroom_core.view_store import (
 )
 
 from .classroom_konten import _cr_page, _cr_require
-from .lernstand import build_verzeichnis
+from .erweiterungspunkte import ANSICHTSARTEN, menueziel
 from .material_zeitstrahl import material_page
 from .material_lernen import register_learning_view
 from .unterricht import bereich, planung, unterricht_html, vergleich, verfuegbare_bereiche, zugang, pdf_datei
@@ -71,9 +71,6 @@ def _produktfehler(app) -> Response | None:
     return None
 
 
-MENUE: dict[str, str] = {}  # von Plugins ersetzte Menüziele, siehe erweiterungen.py
-
-
 def seitenwechsel(aktiv: str = "", auftrag_count: int | None = None, *, katalog: bool = False, views: bool = True) -> str:
     """Gemeinsame Navigation für Katalog, Aufträge, Ansichten und Kurse."""
     auftraege = "Meine Aufträge" if auftrag_count is None else f"Meine Aufträge ({auftrag_count})"
@@ -81,21 +78,23 @@ def seitenwechsel(aktiv: str = "", auftrag_count: int | None = None, *, katalog:
         ("auftraege", "/classroom#auftraege", auftraege),
         ("katalog", "/classroom#katalog", "Übungskatalog"),
         ("material", "/classroom/ansichten", "Material"),
-        ("course", "/classroom/kurse", "Meine Kurse"),
+        ("course", "", "Meine Kurse"),
         ("gruppen", "/classroom/gruppen", "Lerngruppen"),
     )
     if not views:
         links = links[:2]
     else:
         links = (("start", "/classroom", "Übersicht"), *links[2:], *links[:2])
-    if views and build_verzeichnis() is not None:
-        links += (("lernstand", "/classroom/lernstand/", "Diagnose & Förderung"),)
-    links += (("spiele", "/classroom/spiele", "Live-Spiele"),)
+    if views:
+        links += (("lernstand", "", "Diagnose & Förderung"),)
+    links += (("spiele", "", "Live-Spiele"),)
     links += (("rueckmeldungen", "/classroom/rueckmeldungen", "Rückmeldungen"),)
     klasse = "seitenwechsel katalogwechsel" if katalog else "seitenwechsel"
     teile = [f"<nav class='{klasse}' aria-label='Ansicht'>"]
     for schluessel, href, label in links:
-        href = MENUE.get(schluessel, href)
+        href = menueziel(schluessel, href)
+        if not href:
+            continue  # das Plugin zu diesem Punkt ist nicht aktiv
         current = " aria-current='page'" if schluessel == aktiv else ""
         hint = " title='Meine Ansichten'" if schluessel == "material" else ""
         teile.append(f"<a href='{href}'{current}{hint}>{html.escape(label)}</a>")
@@ -219,22 +218,6 @@ async def _preview(request, app, kind, scope):
     return HTMLResponse(_cr_page("Vorschau", seitenwechsel(kind) + _outline_html(outline), request, app))
 
 
-async def _kurse_page(request, app, views):
-    from classroom_core.classroom_basis import asset_version
-    from .kursuebersicht import kursdaten, uebersicht_html
-    db, owner, settings = app.state.db, request.state.lehrer_id, app.state.settings
-    scopes = None if is_admin(db, owner) else [scope for scope, in db.execute(
-        "SELECT scope FROM classroom_view_access WHERE lehrer_id=? AND kind='course'", (owner,))]
-    eigene, verfuegbar = await run_in_threadpool(kursdaten, settings.release_root, views, scopes)
-    auftraege = list_auftraege(db, owner)
-    version = asset_version()
-    body = (seitenwechsel("course", len(auftraege))
-            + f'<link rel="stylesheet" href="/classroom-kurs.css?v={version}">'
-            + uebersicht_html(db, owner, views, eigene, verfuegbar, auftraege, settings.base_url)
-            + f'<script src="/classroom-ansichten.js?v={version}" defer></script>')
-    return HTMLResponse(_cr_page("Meine Kurse", body, request, app), headers={"Cache-Control": "no-store"})
-
-
 async def ansichten_page(request: Request, app, kind: str) -> Response:
     fehler = _produktfehler(app)
     if fehler:
@@ -244,8 +227,8 @@ async def ansichten_page(request: Request, app, kind: str) -> Response:
         return denied
     texte = _texte(kind)
     views = list_views(app.state.db, owner_id=request.state.lehrer_id, kind=kind)
-    if kind == "course":
-        return await _kurse_page(request, app, views)
+    if kind in ANSICHTSARTEN:
+        return await ANSICHTSARTEN[kind][0](request, app, views)
     from .lerngruppen import zuordnungen
     verbunden = zuordnungen(app.state.db, request.state.lehrer_id)
     rows = []
@@ -417,18 +400,10 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
                  + '<h2 title="Gliederungsvorschau">Zeitstrahl</h2>'
                  + unterricht_html(plan, auftraege, view, current, gruppenfeld(liste)) + rueckzug)
     else:
-        from .kursdashboard import kurs_html
-        body += (f'<link rel="stylesheet" href="/classroom-kurs.css?v={asset_version()}">'
-                 f'<div class="kurskopf"><div><a href="{basis}">← {texte["titel"]}</a>'
-                 f'<h1>{html.escape(view.name)}</h1><small>{bereich(view.scope)} · {status} · {zugang(view)}</small></div>'
-                 f'<div class="werkzeuge">{kurslink}<a class="knopf" href="{path}/vorschau" target="_blank" '
-                 f'rel="noopener">Schüleransicht ↗</a></div></div>{teilen}'
-                 + f'<template id="zuweisung">{zuweisung(app.state.db, liste)}</template>'
-                 + kurs_html(app.state.db, view, current, plan, auftraege, liste, request.query_params.get("lerngruppe"))
-                 + verknuepfungen(app.state.db, view, liste)
-                 + '<details class="gruppe"><summary>Veröffentlichung</summary>'
-                 + '<p>Der öffentliche Link zeigt nur die Kursgliederung. H5P-Aufgaben bleiben im Kursraum.</p>'
-                 + (schalter if can_publish else "") + '</details>')
+        body += ANSICHTSARTEN[kind][1](
+            app.state.db, view, status=status, kurslink=kurslink, teilen=teilen,
+            schalter=schalter if can_publish else "", current=current, plan=plan, auftraege=auftraege,
+            liste=liste, vorauswahl=request.query_params.get("lerngruppe"))
     if can_manage:
         body += f"""<details class="gruppe" id="versionen" {'open' if diff else ''}>
           <summary>Versionsverlauf und Aktualisierung</summary>

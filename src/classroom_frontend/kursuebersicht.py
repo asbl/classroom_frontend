@@ -2,10 +2,17 @@
 from datetime import date, datetime, timedelta
 from html import escape
 
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import HTMLResponse
+
 from classroom_core.catalog.release import ReleaseError, release_reader
+from classroom_core.classroom_basis import asset_version, list_auftraege
 from classroom_core.view_releases import select_release
 from classroom_core.view_store import MAX_VIEW_NAME, is_admin, permitted
 
+from .classroom_ansichten import seitenwechsel
+from .classroom_konten import _cr_page
+from .erweiterungspunkte import kurse
 from .kursdashboard import kursauftraege, staende
 from .lerngruppen import zuordnungen
 from .unterricht import bereich, zuletzt_besucht
@@ -63,7 +70,7 @@ def _stand(view, auftraege, stand):
     return "".join(teile)
 
 
-def _karte(db, view, daten, gruppen, besucht, stand, base_url, erste):
+def _karte(db, view, daten, gruppen, besucht, stand, base_url, erste, aufgaben=None):
     path = f"{BASIS}/{view.id}"
     namen = ", ".join(escape(name) for _, name in gruppen)
     gruppe = f"Lerngruppe{'n' if len(gruppen) > 1 else ''} {namen}" if gruppen else "Noch keine Lerngruppe"
@@ -80,12 +87,23 @@ def _karte(db, view, daten, gruppen, besucht, stand, base_url, erste):
     vorschau = f'<a href="{path}/vorschau" target="_blank" rel="noopener">Schüleransicht ↗</a>' if daten else ""
     sicht = ('<span class="kl-sicht kl-offen">Gliederung öffentlich</span>' if view.published
              else '<span class="kl-sicht">Entwurf, nur für dich</span>')
+    if aufgaben:
+        stand += f'<p class="kl-leise">H5P-Aufgaben: {escape(aufgaben.stand)}</p>'
+        vorschau = f'<a href="{escape(aufgaben.url)}">H5P-Aufgaben und Lernstand</a>' + vorschau
     return f"""<article class="kl-karte"><div class="kl-oben"><div>
         <h2><a href="{path}">{escape(view.name)}</a></h2>
         <p class="kl-leise">{gruppe} · {umfang}</p><p class="kl-leise">{_besuch(besucht)}</p></div>
         <div>{stand}</div></div>
         <div class="kl-unten"><a class="knopf{'' if erste else ' kl-zweit'}" href="{path}">Kurs öffnen</a>
         {vorschau}{teilen}{sicht}</div></article>"""
+
+
+def _aufgabenkarte(kurs, erste):
+    """Kurs, der nur aus H5P-Aufgaben besteht und noch keine eigene Kursplanung hat."""
+    url = escape(kurs.url)
+    return f"""<article class="kl-karte"><div class="kl-oben"><div><h2><a href="{url}">{escape(kurs.titel)}</a></h2>
+        <p class="kl-leise">{escape(kurs.umfang)}</p></div><div><p class="kl-leise">{escape(kurs.stand)}</p></div></div>
+        <div class="kl-unten"><a class="knopf{'' if erste else ' kl-zweit'}" href="{url}">Kurs öffnen</a></div></article>"""
 
 
 def _vorlage(scope, verfuegbar, anlegbar):
@@ -129,22 +147,39 @@ def uebersicht_html(db, owner, views, eigene, verfuegbar, auftraege, base_url):
     besuche, gruppen, stand = zuletzt_besucht(db, owner), zuordnungen(db, owner), staende(db, owner)
     views.sort(key=lambda v: (besuche.get(v.id, 0), v.updated), reverse=True)
     belegt = {v.scope for v in views}
+    aufgaben = kurse(owner)
+    einzeln = [k for slug, k in aufgaben.items() if slug not in {s.removeprefix("kurs-") for s in belegt}]
     vorlagen = [_vorlage(scope, verfuegbar, permitted(db, owner, "course", scope, "manage"))
                 for scope in sorted(verfuegbar, key=lambda s: _name(s, verfuegbar).casefold())
                 if scope not in belegt and permitted(db, owner, "course", scope, "read")]
     teile = ['<div class="kursliste"><h1>Meine Kurse</h1>']
     if views:
         teile += [_karte(db, v, eigene.get(v.id), gruppen.get(v.id, []), besuche.get(v.id), _stand(v, auftraege, stand),
-                         base_url, i == 0) for i, v in enumerate(views)]
-    elif vorlagen:
+                         base_url, i == 0, aufgaben.get(v.scope.removeprefix("kurs-"))) for i, v in enumerate(views)]
+    teile += [_aufgabenkarte(k, not views and i == 0) for i, k in enumerate(einzeln)]
+    if vorlagen and not (views or einzeln):
         teile.append("<p>Wähle einen Kurs aus. Beim Anlegen entsteht ein Entwurf, den zunächst nur du siehst.</p>")
-    else:
+    elif not (views or einzeln):
         teile.append("<p>Für dich ist noch kein Kurs verfügbar. "
                      + ("Veröffentliche zuerst einen Kursinhalt.</p>" if is_admin(db, owner)
                         else "Bitte die Administration um eine Freigabe.</p>"))
     if vorlagen:
-        teile.append(f'<section><h2>{"Weitere Kurse" if views else "Verfügbare Kurse"}</h2>'
+        teile.append(f'<section><h2>{"Weitere Kurse" if views or einzeln else "Verfügbare Kurse"}</h2>'
                      f'<ul class="kl-vorlagen">{"".join(vorlagen)}</ul></section>')
     if is_admin(db, owner):
         teile.append(_freigaben(db, verfuegbar))
     return "".join(teile) + "</div>"
+
+
+async def seite(request, app, views):
+    db, owner, settings = app.state.db, request.state.lehrer_id, app.state.settings
+    scopes = None if is_admin(db, owner) else [scope for scope, in db.execute(
+        "SELECT scope FROM classroom_view_access WHERE lehrer_id=? AND kind='course'", (owner,))]
+    eigene, verfuegbar = await run_in_threadpool(kursdaten, settings.release_root, views, scopes)
+    auftraege = list_auftraege(db, owner)
+    version = asset_version()
+    body = (seitenwechsel("course", len(auftraege))
+            + f'<link rel="stylesheet" href="/classroom-kurs.css?v={version}">'
+            + uebersicht_html(db, owner, views, eigene, verfuegbar, auftraege, settings.base_url)
+            + f'<script src="/classroom-ansichten.js?v={version}" defer></script>')
+    return HTMLResponse(_cr_page("Meine Kurse", body, request, app), headers={"Cache-Control": "no-store"})

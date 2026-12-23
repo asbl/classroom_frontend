@@ -103,6 +103,20 @@ def _install_form(manifest_url: str = "", kompakt: bool = False) -> str:
             "<button type='submit'>Installieren</button></form>")
 
 
+def _eingebaut(app, ist_admin: bool) -> str:
+    """Plugins im selben Prozess; abgeschaltete sieht nur die Administration."""
+    zeilen = "".join(
+        f"<tr><td><strong>{html.escape(p.titel)}</strong><br><span class='kmeta'>{html.escape(p.name)}</span></td>"
+        f"<td>{html.escape(p.beschreibung)}</td><td>{'aktiv' if p.aktiv else 'abgeschaltet'}</td></tr>"
+        for p in app.state.erweiterung.plugins if p.aktiv or ist_admin)
+    if not zeilen:
+        return ""
+    hinweis = ("<p class='kmeta'>Die Auswahl steht in der Servereinstellung OM_PLUGINS und gilt ab dem "
+               "nächsten Start.</p>" if ist_admin else "")
+    return ("<h2>Funktionen dieses Servers</h2><table><tr><th>Plugin</th><th>Beschreibung</th><th>Status</th></tr>"
+            + zeilen + "</table>" + hinweis)
+
+
 async def plugins_page(request: Request, app, meldung: str = "", fehler: str = "") -> HTMLResponse:
     verweis = _cr_require(request, app)
     if verweis is not None:
@@ -167,7 +181,7 @@ async def plugins_page(request: Request, app, meldung: str = "", fehler: str = "
               "<p>Plugins sind eigenständig betriebene Dienste (z. B. eine Dungeonmaster-Instanz) "
               "auf beliebigen Servern. Der Classroom ruft ihren Status über HTTPS ab; der Beitritt "
               "der Schüler:innen läuft über den Öffnen-Link direkt beim Plugin.</p>"
-              f"<h2>Installierte Plugins</h2>{tabelle}{admin_teil}")
+              f"<h2>Installierte Plugins</h2>{tabelle}{admin_teil}{_eingebaut(app, ist_admin)}")
     return HTMLResponse(_cr_page("Plugins", inhalt, request, app),
                         headers={"Cache-Control": "no-store"})
 

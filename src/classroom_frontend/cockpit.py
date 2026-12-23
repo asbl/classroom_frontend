@@ -8,6 +8,7 @@ from classroom_core.catalog.release import ReleaseError
 from classroom_core.gruppen import ZUGEWIESEN
 from classroom_core.view_store import get_view, permitted, public_view
 
+from .erweiterungspunkte import arten, menueziel
 from .h5p_import import aktivitaeten
 from .dateiabgabe import anzeige
 
@@ -16,7 +17,7 @@ def inhalte(db, gid, owner):
     result = {}
     for vid, in db.execute("SELECT ansicht FROM classroom_gruppenansichten WHERE gruppe=?", (gid,)):
         v = get_view(db, vid, owner_id=owner)
-        if v and permitted(db, owner, v.kind, v.scope, "read"):
+        if v and v.kind in arten() and permitted(db, owner, v.kind, v.scope, "read"):
             result[vid] = v
     return result
 
@@ -190,11 +191,12 @@ def cockpit(db, settings, gid, owner, personen):
                          LEFT JOIN classroom_ausgaben x ON x.auftrag=a.id
                          WHERE b.gruppe=? ORDER BY a.created DESC,a.id DESC LIMIT 3""", (gid,)))
     from classroom_core.classroom_basis import asset_version
+    spiel = f'<a href="{e(ziel)}">Live-Spiel</a>' if (ziel := menueziel("spiele")) else ""
     return f"""<script src="/classroom-ansichten.js?v={asset_version()}" defer></script>
       <section class="cockpit"><nav class="werkzeuge">
       <a class="knopf" href="{basis}/stunden/0">Stunde planen</a>
       <a href="/classroom?neu=1&amp;lerngruppe={gid}#katalog">Auftrag erstellen</a>
-      <a href="/classroom/spiele">Live-Spiel</a><a href="/classroom/mein">Schülerstart</a></nav>
+      {spiel}<a href="/classroom/mein">Schülerstart</a></nav>
       <div class="zahlen"><a href="#stand"><strong>{offen}</strong>Offene Zuweisungen</a>
       <a href="#abgaben"><strong>{len(abgaben)}</strong>Abgaben</a>
       <a href="#inhalte"><strong>{len(views)}</strong>Material &amp; Kurse</a></div>

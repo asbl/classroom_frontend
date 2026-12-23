@@ -157,6 +157,7 @@ def test_kurs_im_browser(classroom, monkeypatch):
         page.locator("[name=ziel]:visible").first.check()
         page.click("#kurs-felder [type=submit]")
         page.get_by_text("Zum Kursdashboard", exact=False).click()
+        page.locator("#kurs-bilanz progress").first.wait_for()
         assert "0 von 1" in page.inner_text(".kurs-stand")
         page.click(".begleiten:visible")
         assert page.locator("[name=begleitkurs]").input_value() == str(vid)

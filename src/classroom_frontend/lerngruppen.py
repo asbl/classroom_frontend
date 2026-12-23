@@ -13,6 +13,7 @@ from classroom_core.gruppen import neuer_code
 from classroom_core.view_store import list_views, permitted
 
 from .classroom_konten import _cr_page, _cr_require
+from .erweiterungspunkte import GRUPPENLINKS, arten
 from .h5p_import import aktivitaeten
 from .cockpit import cockpit
 from .dateiabgabe import HINWEIS
@@ -83,7 +84,7 @@ def zuweisung(db, liste):
 
 
 def _sichtbar(db, owner):
-    return [v for kind in ("material", "course") for v in list_views(db, owner_id=owner, kind=kind)
+    return [v for kind in arten() for v in list_views(db, owner_id=owner, kind=kind)
             if permitted(db, owner, kind, v.scope, "read")]
 
 
@@ -152,11 +153,14 @@ def _detail(db, settings, owner, gid, name, jobs):
     material = materialstatistik.abschnitt(db, settings, owner, name,
                                            {v.scope for v in sichtbar if v.kind == "material" and v.id in ansichten})
     sprung = '<a href="#material">Materialstatistik</a>' if material else ""
+    plugins = "".join(f'<a href="{BASIS}/{gid}/{pfad}">{escape(label)}</a>' for pfad, label in GRUPPENLINKS)
+    mit_kursen = "course" in arten()
+    h5p = '<a href="#lernstand">H5P-Lernstände</a>' if mit_kursen else ""
     teile = [f"""<a href="{BASIS}">← Lerngruppen</a><h1>{escape(name)}</h1>
       <p>Gruppe {gid} · {len(mitglieder)} Teilnehmer · {len(auftraege)} Aufträge</p>
       {cockpit(db, settings, gid, owner, mitglieder)}
       <nav class="seitenwechsel">{sprung}<a href="#personen">Teilnehmer</a><a href="#inhalte">Material und Kurse</a>
-        <a href="#aufgaben">Aufträge</a><a href="{BASIS}/{gid}/erhebungen">Lernstand 5 Mathematik</a><a href="#lernstand">H5P-Lernstände</a></nav>
+        <a href="#aufgaben">Aufträge</a>{plugins}{h5p}</nav>
       {material}
       <h2 id="personen">Teilnehmer</h2>
       <form class="view-form" method="post"><input type="hidden" name="aktion" value="hinzufuegen">
@@ -207,9 +211,10 @@ def _detail(db, settings, owner, gid, name, jobs):
         teile.append(f'<form method="post" class="inline"><input type="hidden" name="id" value="{aid}">'
                      f'<input type="hidden" name="stand" value="{nonce}">'
                      f'<button name="aktion" value="{"zurueck" if portal else "freigabe"}">{label}</button></form>')
-    teile.append('<h2 id="lernstand">H5P-Lernstände</h2><p>Stand der letzten Übernahme aus dem Kursraum. '
-                 'Die Administration richtet den automatischen Abgleich pro Import ein.</p>')
-    if not kurse:
+    if mit_kursen:
+        teile.append('<h2 id="lernstand">H5P-Lernstände</h2><p>Stand der letzten Übernahme aus dem Kursraum. '
+                     'Die Administration richtet den automatischen Abgleich pro Import ein.</p>')
+    if mit_kursen and not kurse:
         teile.append('<p>Ordne zuerst einen Kurs zu.</p>')
     for view in kurse:
         teile.append(f'<h3>{escape(view.name)} · Ansicht {view.id}</h3>')
