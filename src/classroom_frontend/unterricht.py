@@ -35,11 +35,15 @@ def zugang(view):
     return "Öffentlich · Dateien und Übungen mit Code" if view.rules.learning else "Öffentlich · Zeitstrahl ohne Downloads"
 
 
+def zuletzt_besucht(db, owner):
+    return dict(db.execute("""SELECT z.ansicht,z.besucht FROM classroom_zuletzt z
+        JOIN classroom_views v ON v.id=z.ansicht WHERE v.lehrer_id=?""", (owner,)))
+
+
 def startkarten(db, owner):
     from .lerngruppen import zuordnungen
     verbunden = zuordnungen(db, owner)
-    zuletzt = dict(db.execute("""SELECT z.ansicht,z.besucht FROM classroom_zuletzt z
-        JOIN classroom_views v ON v.id=z.ansicht WHERE v.lehrer_id=?""", (owner,)))
+    zuletzt = zuletzt_besucht(db, owner)
     teile = ['<div class="startkarten">']
     for kind, title, path in [("material", "Material", "ansichten"), ("course", "Kurse", "kurse")]:
         views = [v for v in list_views(db, owner_id=owner, kind=kind)
@@ -209,11 +213,29 @@ def _anker(wert):
     return "uebung-" + sha256(wert.encode()).hexdigest()[:20]
 
 
-def ursprung(db, owner, positionen):
+def begleitkurs(db, owner, ident):
+    if not re.fullmatch(r"[1-9][0-9]{0,17}", str(ident)):
+        return None
+    view = get_view(db, int(ident), owner_id=owner)
+    if view and view.kind == "course" and permitted(db, owner, view.kind, view.scope, "read"):
+        return view
+    return None
+
+
+def ursprung(db, owner, positionen, gruppe=None, *, dashboard=False):
     """Die Lehrkraft kann zum zugehörigen Unterricht zurückkehren, solange sie Leserechte hat."""
-    if not positionen or not isinstance(positionen[0].get("planung"), int):
+    if not positionen:
         return ""
     pos = positionen[0]
+    if dashboard or "begleitkurs" in pos:
+        kurs = begleitkurs(db, owner, pos.get("begleitkurs", pos.get("planung")))
+        if kurs:
+            return f'<a href="/classroom/kurse/{kurs.id}?lerngruppe={gruppe or ""}">Zum Kursdashboard · {escape(kurs.name)}</a>'
+        if "begleitkurs" in pos:
+            return ""
+        # Bei Materialaufträgen bleibt der bisherige Unterrichtslink erhalten.
+    if not isinstance(pos.get("planung"), int):
+        return ""
     view = get_view(db, pos["planung"], owner_id=owner)
     if not view or not permitted(db, owner, view.kind, view.scope, "read"):
         return ""
@@ -232,20 +254,24 @@ def _stufenwahl(items):
     return "".join(teile)
 
 
-def _auftrag(title, ziele, auftraege, kurs):
-    teile = []
-    if ziele:
-        teile.append(f"""<div class="plan-form">
+def auftragsfelder(title):
+    return f"""<div class="plan-form">
           <label>Titel<input name="titel" required maxlength="{MAX_TITEL}" value="{escape(title[:MAX_TITEL])}"></label>
           <label>Gruppe im Titel<input name="gruppe" list="plangruppen" maxlength="24" placeholder="z. B. 6a"></label>
           <label>Zugang<select name="modus"><option value="code">Mit Beitrittscode</option>
             <option value="lti">Über Moodle</option><option value="beide">Code und Moodle</option></select></label>
           <label>Löschfrist in Tagen<input name="tage" type="number" min="1" max="{MAX_EXPIRES_DAYS}" value="{DEFAULT_EXPIRES_DAYS}"></label></div>
-          <button type="submit" data-limit="{MAX_POSITIONEN}">Auftrag erstellen</button>""")
+          <button type="submit" data-limit="{MAX_POSITIONEN}">Auftrag erstellen</button>"""
+
+
+def _auftrag(title, ziele, auftraege):
+    teile = []
+    if ziele:
+        teile.append(auftragsfelder(title))
     else:
         teile.append('<p class="hinweis">Keine eindeutig zugeordnete Übung im aktuellen Classroom-Katalog.</p>')
     teile.append('</form>')
-    if kurs or not ziele:
+    if not ziele:
         teile.append(f'<a class="begleiten" href="/classroom?neu=1&amp;kapitel={quote(title[:MAX_TITEL], safe="")}#katalog">Begleitauftrag im Katalog zusammenstellen →</a>')
     treffer = [a for a in auftraege if any("|".join((p.get("klasse", ""), p.get("stunde", ""), p.get("set", ""))) in ziele
                                            for p in a["positionen"])]
@@ -255,25 +281,6 @@ def _auftrag(title, ziele, auftraege, kurs):
             teile.append(f'<p><a href="/classroom/auftraege/{a["id"]}">{escape(a["titel"])}</a> · '
                          f'<a href="/classroom/auftraege/{a["id"]}#auswertung">Auswertung</a></p>')
     return "".join(teile)
-
-
-def _kurskapitel(title, meta, items, auftraege, quelle):
-    ziele = {e["ziel"][0] for e in items if "ziel" in e}
-    gruppen = defaultdict(list)
-    for e in items:
-        gruppen[e.get("sheet", "")].append(e)
-    teile = [f'<details class="einheit"><summary><strong>{escape(title)}</strong>'
-             f'<small>{escape(meta)} · {len(items)} Inhalte · {len(ziele)} für Aufträge</small></summary>',
-             '<form class="stundenwahl" method="post" action="/classroom/auftraege">' + quelle]
-    teile.append(_stufenwahl(items))
-    for sheet, group in gruppen.items():
-        teile.append('<fieldset>')
-        if sheet:
-            teile.append(f'<legend>{escape(sheet)}</legend>')
-        if sum("ziel" in e for e in group) > 1:
-            teile.append('<button type="button" class="auswahl-wechsel">Auswahl aufheben</button>')
-        teile.append('<ul>' + ''.join(_eintrag(e) for e in group) + '</ul></fieldset>')
-    return "".join(teile) + _auftrag(title, ziele, auftraege, True) + "</details>"
 
 
 def _materialstunde(lesson, auftraege, quelle, images, first):
@@ -290,38 +297,29 @@ def _materialstunde(lesson, auftraege, quelle, images, first):
             teile.append('<div class="plan-auswahl"><button type="button" class="auswahl-wechsel">Auswahl aufheben</button>'
                          + _stufenwahl(items) + '<output aria-live="polite"></output></div>')
         teile.append(quelle)
-        teile.append(_auftrag(lesson["title"], ziele, auftraege, False))
+        teile.append(_auftrag(lesson["title"], ziele, auftraege))
         return "".join(teile)
 
     return _lesson(lesson, images, exercise_row=_eintrag, wrap_content=formular, expanded=first)
 
 
 def unterricht_html(outline, auftraege, view, current, gruppenwahl=""):
-    kurs = view.kind == "course"
     quelle = (f'<input type="hidden" name="planung" value="{view.id}">'
               f'<input type="hidden" name="stand" value="{view.revision}">'
               f'<input type="hidden" name="fassung" value="{current}">' + gruppenwahl)
     if not outline:
         return "<p>Keine öffentlichen Inhalte in dieser Version.</p>"
     gruppen = sorted({m[1] for a in auftraege if (m := re.match(r"^\[([^\[\]]{1,24})\] ", a["titel"]))})
-    suche = ('<label class="plansuche">Inhalte suchen <input type="search" data-suche=".einheit" '
-             'placeholder="Titel oder Thema"></label>' if kurs else
-             '<div class="plan-suche"><input type="search" aria-label="Zeitstrahl durchsuchen" '
+    suche = ('<div class="plan-suche"><input type="search" aria-label="Zeitstrahl durchsuchen" '
              'data-suche=".materialplan .zeile" placeholder="Suchen …">'
              '<button type="button" data-alle hidden>Alle öffnen</button></div>')
     teile = ['<datalist id="plangruppen">' + ''.join(f'<option>{escape(g)}</option>' for g in gruppen) + '</datalist>',
              suche, '<p class="suchleer" hidden>Keine passenden Inhalte.</p>']
-    if not kurs:
-        bilder = f"/classroom/ansichten/{view.id}/vorschau/bild"
-        teile.append('<div class="materialplan">')
-        for index, lesson in enumerate(outline):
-            teile.append(_materialstunde(lesson, auftraege, quelle, bilder, index == 0))
-        return "".join(teile) + "</div>"
-    for lesson in outline:
-        teile.append(f'<h3>{escape(lesson["title"])}</h3>')
-        for i, section in enumerate(lesson["sections"], 1):
-            teile.append(_kurskapitel(section["title"], f"Kapitel {i}", section["entries"], auftraege, quelle))
-    return "".join(teile)
+    bilder = f"/classroom/ansichten/{view.id}/vorschau/bild"
+    teile.append('<div class="materialplan">')
+    for index, lesson in enumerate(outline):
+        teile.append(_materialstunde(lesson, auftraege, quelle, bilder, index == 0))
+    return "".join(teile) + "</div>"
 
 
 def vergleich(alt, neu):

@@ -57,10 +57,6 @@ _TEXTE = {
         "scope": "kurs-oop-2026",
         "scope_label": "Kurs",
         "singular": "Kurs",
-        "leer": "Noch keine Kurse angelegt.",
-        "scope_hint": "Pro Lehrkraft und Kurs ist genau eine Kursansicht möglich. "
-                      "Die Versionsauswahl gilt nur für deine Kursansicht.",
-        "beschreibung": "Kapitel vorbereiten, passende Übungen vergeben und die Kursgliederung teilen.",
     },
 }
 
@@ -219,6 +215,22 @@ async def _preview(request, app, kind, scope):
     return HTMLResponse(_cr_page("Vorschau", seitenwechsel(kind) + _outline_html(outline), request, app))
 
 
+async def _kurse_page(request, app, views):
+    from classroom_core.classroom_basis import asset_version
+    from .kursuebersicht import kursdaten, uebersicht_html
+    db, owner, settings = app.state.db, request.state.lehrer_id, app.state.settings
+    scopes = None if is_admin(db, owner) else [scope for scope, in db.execute(
+        "SELECT scope FROM classroom_view_access WHERE lehrer_id=? AND kind='course'", (owner,))]
+    eigene, verfuegbar = await run_in_threadpool(kursdaten, settings.release_root, views, scopes)
+    auftraege = list_auftraege(db, owner)
+    version = asset_version()
+    body = (seitenwechsel("course", len(auftraege))
+            + f'<link rel="stylesheet" href="/classroom-kurs.css?v={version}">'
+            + uebersicht_html(db, owner, views, eigene, verfuegbar, auftraege, settings.base_url)
+            + f'<script src="/classroom-ansichten.js?v={version}" defer></script>')
+    return HTMLResponse(_cr_page("Meine Kurse", body, request, app), headers={"Cache-Control": "no-store"})
+
+
 async def ansichten_page(request: Request, app, kind: str) -> Response:
     fehler = _produktfehler(app)
     if fehler:
@@ -228,6 +240,8 @@ async def ansichten_page(request: Request, app, kind: str) -> Response:
         return denied
     texte = _texte(kind)
     views = list_views(app.state.db, owner_id=request.state.lehrer_id, kind=kind)
+    if kind == "course":
+        return await _kurse_page(request, app, views)
     from .lerngruppen import zuordnungen
     verbunden = zuordnungen(app.state.db, request.state.lehrer_id)
     rows = []
@@ -237,8 +251,8 @@ async def ansichten_page(request: Request, app, kind: str) -> Response:
             continue
         belegt.add(view.scope)
         path = f"{texte['basis']}/{view.id}"
-        edit = (f'<a href="{path}/bearbeiten">Bearbeiten</a>' if kind == 'material' and
-                permitted(app.state.db, view.owner_id, kind, view.scope, 'manage') else '')
+        edit = (f'<a href="{path}/bearbeiten">Bearbeiten</a>'
+                if permitted(app.state.db, view.owner_id, kind, view.scope, 'manage') else '')
         datum = ".".join(reversed(view.updated[:10].split("-")))
         gruppen = ", ".join(html.escape(name) for _, name in verbunden.get(view.id, ()))
         gruppeninfo = f"<small>Lerngruppen · {gruppen}</small>" if gruppen else ""
@@ -394,17 +408,23 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
             <div id="schuelerblick" hidden>
               <iframe title="Schülervorschau" data-src="{path}/vorschau"></iframe>
             </div><div id="vorbereitung">{teilen}"""
+        body += (verknuepfungen(app.state.db, view, liste)
+                 + f'<template id="zuweisung">{zuweisung(app.state.db, liste)}</template>'
+                 + '<h2 title="Gliederungsvorschau">Zeitstrahl</h2>'
+                 + unterricht_html(plan, auftraege, view, current, gruppenfeld(liste)) + rueckzug)
     else:
-        body += f"""<a href="{basis}">← {texte['titel']}</a><h1>{html.escape(view.name)}</h1>
-            <p class="plan-meta">{bereich(view.scope)} · {status} · {zugang(view)}</p>
-            <div class="werkzeuge">{aktionen}{kurslink}</div>{teilen}
-            <p class="hinweis">Der öffentliche Link zeigt die Gliederung. H5P-Aufgaben öffnest du im Kursraum.
-            Importierte Ergebnisse findest du unter Lerngruppen.</p>"""
-    body += (verknuepfungen(app.state.db, view, liste)
-             + f'<template id="zuweisung">{zuweisung(app.state.db, liste)}</template>'
-             + ('<h2 title="Gliederungsvorschau">Zeitstrahl</h2>' if kind == "material" else
-                '<h2>Unterricht vorbereiten</h2><p class="hinweis">Gliederungsvorschau · Wähle Übungen für deinen Auftrag.</p>')
-             + unterricht_html(plan, auftraege, view, current, gruppenfeld(liste)) + rueckzug)
+        from .kursdashboard import kurs_html
+        body += (f'<link rel="stylesheet" href="/classroom-kurs.css?v={asset_version()}">'
+                 f'<div class="kurskopf"><div><a href="{basis}">← {texte["titel"]}</a>'
+                 f'<h1>{html.escape(view.name)}</h1><small>{bereich(view.scope)} · {status} · {zugang(view)}</small></div>'
+                 f'<div class="werkzeuge">{kurslink}<a class="knopf" href="{path}/vorschau" target="_blank" '
+                 f'rel="noopener">Schüleransicht ↗</a></div></div>{teilen}'
+                 + f'<template id="zuweisung">{zuweisung(app.state.db, liste)}</template>'
+                 + kurs_html(app.state.db, view, current, plan, auftraege, liste, request.query_params.get("lerngruppe"))
+                 + verknuepfungen(app.state.db, view, liste)
+                 + '<details class="gruppe"><summary>Veröffentlichung</summary>'
+                 + '<p>Der öffentliche Link zeigt nur die Kursgliederung. H5P-Aufgaben bleiben im Kursraum.</p>'
+                 + (schalter if can_publish else "") + '</details>')
     if can_manage:
         body += f"""<details class="gruppe" id="versionen" {'open' if diff else ''}>
           <summary>Versionsverlauf und Aktualisierung</summary>
@@ -440,6 +460,8 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
     if kind == "material":
         body += "</div>"
     body += f"</div><script src='/classroom-ansichten.js?v={asset_version()}' defer></script>"
+    if kind == "course":
+        body += f'<script src="/classroom-kurs.js?v={asset_version()}" defer></script>'
     return HTMLResponse(_cr_page(view.name, body, request, app), headers={"Cache-Control": "no-store"})
 
 
@@ -492,7 +514,8 @@ async def _change(request, app, kind, view_id, action):
         return _release_fehler(request, app, kind, error)
     except ViewError as error:
         return _fehler(request, app, kind, str(error))
-    return RedirectResponse(f"{basis}/{view_id}", status_code=303)
+    ziel = basis if form.get("zurueck") == "uebersicht" else f"{basis}/{view_id}"
+    return RedirectResponse(ziel, status_code=303)
 
 
 async def ansicht_public(request: Request, app, kind: str, public_id: str) -> Response:

@@ -20,6 +20,7 @@
   const katalogDaten = JSON.parse(byId('katalog')?.dataset.katalog || '{}');
   if (form && byId('sammlung')) katalog(katalogDaten);
   let liste = [];
+  let kurs;
   try {
     if (fertig) return sessionStorage.removeItem(key);
     let daten = {};
@@ -34,7 +35,7 @@
     }
     if (katalogDaten.kapitel) {
       if (!daten.liste?.length || confirm('Für dieses Kapitel einen neuen Auftrag beginnen und die Auswahl ersetzen?')) {
-        daten = { titel: katalogDaten.kapitel, lerngruppe: katalogDaten.lerngruppe || '' };
+        daten = { titel: katalogDaten.kapitel, kurs: katalogDaten.kurs, lerngruppe: katalogDaten.lerngruppe || '' };
       }
       history.replaceState(null, '', '/classroom?neu=1#katalog');
     }
@@ -47,6 +48,20 @@
       history.replaceState(null, '', '/classroom?neu=1#katalog');
     }
     liste = daten.liste || [];
+    kurs = daten.kurs;
+    if (kurs) {
+      const info = document.createElement('p');
+      const feld = document.createElement('input');
+      feld.type = 'hidden';
+      feld.name = 'begleitkurs';
+      feld.value = kurs.id;
+      const loesen = document.createElement('button');
+      loesen.type = 'button';
+      loesen.textContent = 'Zuordnung entfernen';
+      loesen.onclick = () => { kurs = undefined; info.remove(); speichern(); };
+      info.append('Begleitauftrag · ' + kurs.name + ' ', feld, loesen);
+      form.prepend(info);
+    }
     for (const name of felder) if (name in daten) form.elements[name].value = daten[name];
     const wahl = form.elements.lerngruppe;
     if (daten.lerngruppe && !wahl?.value) {
@@ -100,7 +115,7 @@
   const auswahl = () => document.querySelectorAll('.appkarte input[type=checkbox]');
   const max = Number(form.dataset.max) || 0;
   function speichern() {
-    const daten = { liste };
+    const daten = { liste, kurs };
     for (const name of felder) daten[name] = form.elements[name].value;
     const block = form.querySelector('fieldset[data-gruppe-id]:not(:disabled)');
     if (block) {

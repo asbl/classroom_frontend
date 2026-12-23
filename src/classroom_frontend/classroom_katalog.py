@@ -621,6 +621,12 @@ def katalog_page(request: Request, app) -> HTMLResponse:
                 "SELECT wert FROM classroom_favoriten WHERE lehrer=?", (account["id"],))]
         if kapitel := request.query_params.get("kapitel"):
             daten["kapitel"] = kapitel[:MAX_TITEL]
+            kurs_id = request.query_params.get("kurs", "")
+            if app.state.settings.product == "classroom" and re.fullmatch(r"[1-9][0-9]{0,17}", kurs_id):
+                from .unterricht import begleitkurs
+                kurs = begleitkurs(app.state.db, account["id"], kurs_id)
+                if kurs:
+                    daten["kurs"] = {"id": kurs.id, "name": kurs.name}
         if kopie and any(_wert(p) not in werte for p in kopie["positionen"]):
             return HTMLResponse(_cr_page("Kopie nicht verfügbar",
                 "<p>Einige Übungen sind nicht mehr verfügbar. Bitte stelle einen neuen Auftrag zusammen.</p>"
