@@ -16,6 +16,7 @@ from .classroom_konten import _cr_page, _cr_require
 from .h5p_import import aktivitaeten
 from .cockpit import cockpit
 from .dateiabgabe import HINWEIS
+from . import materialstatistik
 
 BASIS = "/classroom/gruppen"
 
@@ -147,11 +148,16 @@ def _detail(db, settings, owner, gid, name, jobs):
         return (f'<a href="{BASIS}">← Lerngruppen</a><h1>{escape(name)} · Archiv</h1>'
                 '<p>Zugänge gesperrt. Du kannst Stunden für eine neue Gruppe kopieren.</p>'
                 + _aktion("reaktivieren", "Gruppe wiederherstellen") + uebersicht(db, gid, owner))
+    sichtbar = _sichtbar(db, owner)
+    material = materialstatistik.abschnitt(db, settings, owner, name,
+                                           {v.scope for v in sichtbar if v.kind == "material" and v.id in ansichten})
+    sprung = '<a href="#material">Materialstatistik</a>' if material else ""
     teile = [f"""<a href="{BASIS}">← Lerngruppen</a><h1>{escape(name)}</h1>
       <p>Gruppe {gid} · {len(mitglieder)} Teilnehmer · {len(auftraege)} Aufträge</p>
       {cockpit(db, settings, gid, owner, mitglieder)}
-      <nav class="seitenwechsel"><a href="#personen">Teilnehmer</a><a href="#inhalte">Material und Kurse</a>
+      <nav class="seitenwechsel">{sprung}<a href="#personen">Teilnehmer</a><a href="#inhalte">Material und Kurse</a>
         <a href="#aufgaben">Aufträge</a><a href="{BASIS}/{gid}/erhebungen">Lernstand 5 Mathematik</a><a href="#lernstand">H5P-Lernstände</a></nav>
+      {material}
       <h2 id="personen">Teilnehmer</h2>
       <form class="view-form" method="post"><input type="hidden" name="aktion" value="hinzufuegen">
       <label>Kürzel, eines pro Zeile<textarea name="kuerzel" placeholder="Fuchs 17" rows="3" required></textarea></label>
@@ -172,7 +178,6 @@ def _detail(db, settings, owner, gid, name, jobs):
     teile.append('<h2 id="inhalte">Material und Kurse</h2><p>Veröffentlichte Ansichten erscheinen auf der Schülerstartseite. '
                  'Materialcodes und Kursraum-Zugänge bleiben separat.</p>')
     kurse = []
-    sichtbar = _sichtbar(db, owner)
     offen = [v for v in sichtbar if v.id not in ansichten]
     if len(offen) > 1:
         checks = "".join(f'<label><input type="checkbox" name="ansicht" value="{v.id}"> {escape(v.name)}</label>'
@@ -216,6 +221,46 @@ def _detail(db, settings, owner, gid, name, jobs):
     else:
         teile.append(_aktion("loeschen", "Gruppe löschen", warnung="Teilnehmer, Zuordnungen und importierte Lernstände löschen."))
     return "".join(teile)
+
+
+def _material(db, owner):
+    """Neueste eigene Materialansicht je Klasse."""
+    return {v.scope: v for v in sorted(_sichtbar(db, owner), key=lambda v: v.id) if v.kind == "material"}
+
+
+def _codekarten(db, owner):
+    """Materialcode-Gruppen, für die noch keine Lerngruppe mit zugeordnetem Material besteht."""
+    ansichten = _material(db, owner)
+    eigene = db.execute("""SELECT id,name,EXISTS(SELECT 1 FROM classroom_archiv WHERE gruppe=id)
+        FROM classroom_gruppen WHERE lehrer_id=?""", (owner,)).fetchall()
+    zugeordnet = {(gid, v_scope) for gid, v_scope in db.execute(
+        "SELECT a.gruppe,v.scope FROM classroom_gruppenansichten a JOIN classroom_views v ON v.id=a.ansicht "
+        "WHERE v.kind='material'")}
+    karten = []
+    for klasse, name in materialstatistik.codegruppen(db, owner):
+        passend = [(gid, archiv) for gid, gname, archiv in eigene if materialstatistik.gleicher_name(gname, name)]
+        if klasse not in ansichten or any(archiv or (gid, klasse) in zugeordnet for gid, archiv in passend):
+            continue
+        karten.append(f'<article class="mitglied"><div><strong>{escape(name)}</strong> · '
+                      f'{escape(materialstatistik.kurzinfo(db, klasse, name))}</div>'
+                      f'<form method="post" class="inline"><input type="hidden" name="klasse" value="{escape(klasse)}">'
+                      f'<input type="hidden" name="codegruppe" value="{escape(name)}">'
+                      '<button>Statistik anzeigen</button></form></article>')
+    if not karten:
+        return ""
+    return ('<h2>Aus Materialcodes</h2><p>Für diese Codes gibt es noch keine Lerngruppe. '
+            '„Statistik anzeigen“ legt sie mit gleichem Namen an und ordnet das Material zu.</p>' + "".join(karten))
+
+
+def _aus_codes(db, owner, klasse, name):
+    view = _material(db, owner).get(klasse)
+    if not view or (klasse, name) not in materialstatistik.codegruppen(db, owner):
+        raise ValueError
+    gid = next((gid for gid, gname in gruppen(db, owner) if materialstatistik.gleicher_name(gname, name)), None)
+    if gid is None:
+        gid = db.execute("INSERT INTO classroom_gruppen(lehrer_id,name) VALUES(?,?)", (owner, name.strip())).lastrowid
+    db.execute("INSERT OR IGNORE INTO classroom_gruppenansichten VALUES(?,?)", (gid, view.id))
+    return gid
 
 
 def _aendern(db, settings, owner, gid, form):
@@ -307,7 +352,15 @@ def registrieren(app):
             return denied
         db, owner = app.state.db, request.state.lehrer_id
         if request.method == "POST":
-            name = str((await request.form()).get("name", "")).strip()
+            form = await request.form()
+            if form.get("codegruppe") is not None:
+                try:
+                    with db:
+                        gid = _aus_codes(db, owner, str(form.get("klasse")), str(form.get("codegruppe")))
+                except (ValueError, sqlite3.IntegrityError):
+                    return HTMLResponse("Diese Codegruppe ist nicht verfügbar.", 409)
+                return RedirectResponse(f"{BASIS}/{gid}#material", 303)
+            name = str(form.get("name", "")).strip()
             if not re.fullmatch(r"[\w .-]{1,24}", name):
                 return HTMLResponse("Bitte ein Gruppenkürzel mit höchstens 24 Zeichen eingeben.", 400)
             try:
@@ -322,7 +375,7 @@ def registrieren(app):
                          for gid, name in db.execute("""SELECT id,name FROM classroom_gruppen
                          JOIN classroom_archiv ON gruppe=id WHERE lehrer_id=?""", (owner,)))
         body = ('<h1>Lerngruppen</h1><p>Teilnehmer, Materialien, Kurse und Aufträge gemeinsam verwalten.</p>'
-                f'<div class="startkarten">{cards}</div><h2>Neue Lerngruppe</h2>'
+                f'<div class="startkarten">{cards}</div>{_codekarten(db, owner)}<h2>Neue Lerngruppe</h2>'
                 '<form method="post" class="view-form"><label>Gruppenkürzel<input name="name" required '
                 'maxlength="24" placeholder="6a"></label><button>Gruppe anlegen</button></form>' + ('<h2>Archiv</h2>' + archiv if archiv else ''))
         return HTMLResponse(_cr_page("Lerngruppen", body, request, app), headers={"Cache-Control": "no-store"})
