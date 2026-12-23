@@ -34,7 +34,7 @@ from .classroom_konten import _cr_page, _cr_require
 from .lernstand import build_verzeichnis
 from .material_zeitstrahl import material_page
 from .material_lernen import register_learning_view
-from .unterricht import bereich, planung, unterricht_html, vergleich, verfuegbare_bereiche, zugang
+from .unterricht import bereich, planung, unterricht_html, vergleich, verfuegbare_bereiche, zugang, pdf_datei
 from .view_editor import editor_html, parse_rules
 
 _TEXTE = {
@@ -613,6 +613,27 @@ async def _image(request, app, token, *, view_id=None, scope=None):
     })
 
 
+async def _pdf(request, app, view_id, token):
+    missing = Response(status_code=404, headers={"Cache-Control": "no-store"})
+    if _produktfehler(app) or _cr_require(request, app):
+        return missing
+    db, owner = app.state.db, request.state.lehrer_id
+    view = get_view(db, view_id, kind="material", owner_id=owner)
+    if view is None or not permitted(db, owner, "material", view.scope, "read"):
+        return missing
+    try:
+        data = await run_in_threadpool(pdf_datei, app.state.settings, view, token)
+    except (OSError, ReleaseError):
+        return missing
+    if (not permitted(db, owner, "material", view.scope, "read")
+            or get_view(db, view_id, kind="material", owner_id=owner) != view):
+        return missing
+    return Response(data, media_type="application/pdf", headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin", "Content-Disposition": 'inline; filename="Material.pdf"',
+    })
+
+
 def register_ansichten(app, kind: str) -> None:
     """Registriert Verwaltung und öffentliche Vorschau für eine View-Art."""
     texte = _texte(kind)
@@ -658,6 +679,10 @@ def register_ansichten(app, kind: str) -> None:
         @app.get(f"{basis}/vorschau/{{scope}}/bild/{{token}}")
         async def _scope_image(request: Request, scope: str, token: str):
             return await _image(request, app, token, scope=scope)
+
+        @app.get(f"{basis}/{{view_id}}/pdf/{{token}}")
+        async def _view_pdf(request: Request, view_id: int, token: str):
+            return await _pdf(request, app, view_id, token)
 
         @app.get(f"{basis}/{{view_id}}/vorschau/bild/{{token}}")
         async def _view_image(request: Request, view_id: int, token: str):
