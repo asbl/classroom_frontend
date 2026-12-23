@@ -186,12 +186,10 @@ def test_material_view_anlegen_navigation_und_public_filter(classroom):
         assert "Release-Scope" not in overview and "Noch keine Views" not in overview
         detail = client.get(f"/classroom/ansichten/{view_id}")
         assert detail.status_code == 200
-        assert "Meine Klasse" in detail.text and "Gliederungsvorschau" not in detail.text
-        vorschau = re.search(r"<iframe class='view-timeline' src='([^']+)'", detail.text)[1]
-        zeitstrahl = client.get(vorschau).text
-        assert "Öffentliche Übung" in zeitstrahl and "Version zwei" in zeitstrahl
-        assert "Veröffentlichungslink" in detail.text and "Versionen und Aktualisierung" in detail.text
-        assert "Umbenennen oder löschen" in detail.text and "Release-Versionen" not in detail.text
+        assert "Meine Klasse" in detail.text and "Gliederungsvorschau" in detail.text
+        assert "Öffentliche Übung" in detail.text and "Version zwei" in detail.text
+        assert "Veröffentlichungslink" in detail.text and "Versionsverlauf" in detail.text
+        assert "Ansicht verwalten" in detail.text and "Release-Versionen" not in detail.text
         for marker in ("INTERN", "LOESUNG", "HIDDEN", "GEHEIM"):
             assert marker not in detail.text
 
@@ -402,7 +400,12 @@ def test_material_zeitstrahl_entwurf_und_veroeffentlichung(classroom):
         ident = _create(client, "material", "klasse-05", "Klasse 5 & 6")
         detail = f"/classroom/ansichten/{ident}"
         preview = detail + "/vorschau"
-        assert preview in client.get(detail).text
+        plan = client.get(detail).text
+        assert f'data-src="{preview}"' in plan
+        assert plan.count('<details class="zeile" open>') == 1
+        assert plan.count('<details class="zeile">') == 1
+        assert "GEHEIM" not in plan
+        assert 'name="pos"' not in plan
         draft = client.get(preview)
         assert draft.status_code == 200 and draft.headers["cache-control"] == "no-store"
         assert client.get("/classroom-zeitstrahl.css").status_code == 200
@@ -411,6 +414,10 @@ def test_material_zeitstrahl_entwurf_und_veroeffentlichung(classroom):
         assert client.get(preview, follow_redirects=False).status_code == 303
         page = client.get(link).text
         assert page == draft.text
+        assert 'class="stundenwahl"' not in page
+        for marker in ('class="nr-zeile"', 'class="stufe', 'class="datum"', 'class="spalten"',
+                       "Blatt &lt;eins&gt;", "Fördermaterial", "Weitere Übungen", "Nr. 2 ★★: Teile"):
+            assert plan.count(marker) == page.count(marker) > 0
         assert page.index("Neue Stunde") < page.index("Frühere Stunde")
         assert page.count('<details class="zeile">') == 2
         for label in ("Klasse 5 &amp; 6", "<b>09</b><span>Mär</span>", "Blätter", "Blatt &lt;eins&gt;",
@@ -451,7 +458,7 @@ def test_veraltete_formulare_werden_abgewiesen(classroom):
             result = client.post(detail + "/" + action,
                                  data={"revision": stale, "release_id": first, "name": "Alt"})
             assert result.status_code == 409
-        assert "Zweite" in client.get(detail + "/vorschau").text
+        assert "Zweite" in client.get(detail).text
         before = _revision(client, detail)
         link = _publish_view(client, "material", ident)
         assert client.post(detail + "/zurueckziehen", data={"revision": before}).status_code == 409
@@ -529,6 +536,9 @@ def test_vorschaubilder_nur_angemeldet_und_im_gewaehlten_release(classroom):
         page = client.get(detail + "/vorschau").text
         urls = re.findall(r'<img [^>]*src="([^"]+)"', page)
         assert len(urls) == 4 and len(set(urls)) == 2
+        plan = client.get(detail).text
+        assert re.findall(r'<img [^>]*src="([^"]+)"', plan) == urls
+        assert "Intern" not in plan and ".jpg" not in plan
         assert 'class="thumb quer klein"' in page and ".jpg" not in page
         assert "Intern" not in page and "<img" not in client.get(link).text
         url = urls[0]
@@ -1049,3 +1059,108 @@ def test_lernansicht_materialfunktionen_und_schreibzugriffe(classroom):
             payload = {"werte": {}, "vorher": {"1": "ok", "2": "ueben"}} if operation == "diagnose" else {
                 "wert": "hilfreich"} if operation == "feedback" else None
             assert client.post(f"{base}/{operation}/{token}", headers=auth, json=payload).status_code == 404
+
+
+def test_unterricht_material_kurs_und_auftrag(classroom, monkeypatch):
+    from classroom_core.catalog import from_manifest_v1, normalize_paths_for_release
+    from classroom_core.classroom_basis import get_auftrag
+
+    monkeypatch.setenv("OM_CATALOG_RELEASE_CLASSES", "klasse-05")
+    monkeypatch.setenv("OM_KURSRAUM_URL", "https://kurs.example.org")
+    settings = Settings.from_env()
+    manifest = {"schema": 1, "klasse": "klasse-05", "stunden": [{
+        "id": "stunde-1", "titel": "Brüche", "datum": "2026-12-01",
+        "uebungen": [{"set": "teilen", "titel": "Teilen", "url": "/klasse-05/apps/test.html?modus=teilen"}]
+    }]}
+    catalog = normalize_paths_for_release(from_manifest_v1(manifest, "klasse-05"))
+    files = {"klasse-05/apps/test.html": b"test"}
+    alt = _publish(classroom, settings, catalog, files)
+    mid = next(iter(catalog.items))
+    course = _catalog("kurs-zahlen", "Zahlen", kind="course").model_dump(mode="json", by_alias=True)
+    course["items"][mid] = {**_item(mid, "Teilen", kind="exercise", category="activity"), "player": "lernapp"}
+    course["collections"][0]["sections"][0]["entries"].append(
+        {"placement_id": "ex", "material_id": mid})
+    _publish(classroom, settings, Catalog.model_validate(course))
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        material = f"/classroom/ansichten/{_create(client, 'material', 'klasse-05', 'Mein Zeitstrahl')}"
+        kurs = f"/classroom/kurse/{_create(client, 'course', 'kurs-zahlen', 'Zahlenkurs')}"
+        overview = client.get("/classroom").text
+        assert "Mein Zeitstrahl" in overview and "Zahlenkurs" in overview
+        wert = "klasse-05|stunde-1|teilen"
+        for path in (material, kurs):
+            page = client.get(path).text
+            assert f'value="{wert}"' in page
+            assert 'class="stundenwahl"' in page and 'data-kopieren' not in page
+            preview = client.get(path + "/vorschau").text
+            assert wert not in preview and "stundenwahl" not in preview and "Teilen" in preview
+        page = client.get(kurs).text
+        assert 'https://kurs.example.org/course/course-1' in page
+        assert page.count('name="pos"') == 1 and 'GEHEIM' not in page
+        def auswahl(path):
+            page = client.get(path).text
+            return {**dict(re.findall(r'<input type="hidden" name="(planung|stand|fassung)" value="([^"]+)"', page)),
+                    "titel": "Üben", "gruppe": "5b", "pos": wert}
+
+        form = auswahl(material)
+        assert form["fassung"] == alt
+        assert client.post("/classroom/auftraege", data={**form, "pos": "klasse-05|unsichtbar|teilen"}).status_code == 409
+        response = client.post("/classroom/auftraege", data=form)
+        assert response.status_code == 200
+        assert client.post("/classroom/auftraege", data=auswahl(kurs)).status_code == 200
+        aid = int(re.search(r"/classroom/auftraege/(\d+)", response.text)[1])
+        assert get_auftrag(client.app.state.db, aid)["positionen"][0]["set"] == "teilen"
+        assert material + "#uebung-" in client.get(f"/classroom/auftraege/{aid}").text
+        for path in (material, kurs):
+            assert f'/classroom/auftraege/{aid}#auswertung' in client.get(path).text
+        public = _publish_view(client, "material", int(material.split("/")[-1]))
+        assert 'data-kopieren' in client.get(material).text
+        assert client.post("/classroom/auftraege", data=form).status_code == 409
+        form = auswahl(material)
+        assert "stundenwahl" not in client.get(public).text
+        manifest["stunden"][0]["titel"] = "Rechnen"
+        neu = _publish(classroom, settings, normalize_paths_for_release(from_manifest_v1(manifest, "klasse-05")), files)
+        assert neu != alt
+        assert client.post("/classroom/auftraege", data=form).status_code == 409
+        diff = client.get(material + "?vergleich=" + neu).text
+        assert 'Neu (1)' in diff and 'Entfallen (1)' in diff and 'Rechnen' in diff
+        assert 'name="pos"' not in diff
+        assert 'Rechnen' not in client.get(public).text
+
+
+def test_planung_mehrdeutige_app_und_stufen(classroom, monkeypatch):
+    from classroom_core.catalog import from_manifest_v1, normalize_paths_for_release
+    from classroom_frontend.unterricht import stufe
+
+    assert stufe("Nr. 4 ★★ Teilen") == 2
+    assert stufe("Brüche · Stufe 3") == 3
+    assert stufe("Nr. 4 Teilen") == 0
+    scope = "klasse-05"
+    root = classroom / "webroot"
+    (root / scope).mkdir(parents=True)
+    monkeypatch.setenv("OM_WEBROOT", str(root))
+    settings = Settings.from_env()
+    raw = {"schema": 1, "klasse": scope, "stunden": [{
+        "id": "stunde-1", "titel": "Brüche", "datum": "2026-12-01",
+        "material": [{"name": "intro", "kind": "presentation", "titel": "Einführung", "url": "folien/start.html"}],
+        "uebungen": [{"set": k, "titel": f"Stufe {i}", "url": f"/klasse-05/apps/test.html?modus={k}"}
+                     for i, k in enumerate(("teilen", "mal"), 1)]
+    }]}
+    (root / scope / "manifest.json").write_text(json.dumps(raw))
+    catalog = normalize_paths_for_release(from_manifest_v1(raw, scope))
+    _publish(classroom, settings, catalog, {scope + "/apps/test.html": b"test"})
+    mid = next(iter(catalog.items))
+    course = _catalog("kurs-mathe", "Mathe", kind="course").model_dump(mode="json", by_alias=True)
+    course["items"][mid] = {**_item(mid, "Teilen", kind="exercise", category="activity"), "player": "lernapp"}
+    course["collections"][0]["sections"][0]["entries"].append({"placement_id": "ex", "material_id": mid})
+    _publish(classroom, settings, Catalog.model_validate(course))
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        material = f"/classroom/ansichten/{_create(client, 'material', scope)}"
+        kurs = f"/classroom/kurse/{_create(client, 'course', 'kurs-mathe')}"
+        page = client.get(material).text
+        assert 'class="stufenwahl"' in page and page.count('name="pos"') == 2
+        assert 'href="/klasse-05/folien/start.html"' in page and "Präsentieren" in page
+        assert "folien/start.html" not in client.get(material + "/vorschau").text
+        chapter = client.get(kurs).text
+        assert 'name="pos"' not in chapter and "Begleitauftrag" in chapter

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from statistics import median
+from datetime import date
 import html
 import json
 import re
@@ -27,6 +29,7 @@ from .classroom_konten import (
     _lehrer,
 )
 from .classroom_ansichten import seitenwechsel
+from .unterricht import leselink, startkarten
 
 
 # ---------------------------------------------------------------- Positionen aus Manifest
@@ -288,7 +291,7 @@ def _app_karte(karte, modi, checkbox, suche=""):
     return _katalogkarte(f"app|{karte['app']}|", pfad(karte["bild"] or modi[0].get("bild")), karte["titel"], zeilen, bereiche, checkbox)
 
 
-def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hidden="", *, reader=None):
+def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hidden="", *, reader=None, sichtbar_werte=None):
     root = app.state.settings.webroot
     apps = _appkatalog(root)
     if reader is None:
@@ -397,6 +400,8 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
         teile.append(f"<section class='themenblock' data-thema='{html.escape(thema)}'><h2>{html.escape(thema)}</h2><div class='karten'>")
         for werte, bauen, argumente in block:
             n += len(werte)
+            if sichtbar_werte is not None:
+                sichtbar_werte.update(werte)
             teile.append(bauen(*argumente))
         teile.append("</div></section>")
 
@@ -436,20 +441,93 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
     return filter_html, "".join(teile) or "<p>Keine Treffer. Entferne einen Filter oder kürze den Suchbegriff.</p>"
 
 
-def _meine_auftraege_html(auftraege) -> str:
-    rows = "".join(
-        "<tr><td><a href='/classroom/auftraege/{id}'>{titel}</a></td><td>{modus}</td>"
-        "<td>{n}</td><td>{teilnehmer}</td><td>{expires}</td></tr>".format(
-            id=a["id"], titel=html.escape(a["titel"]), modus=html.escape(a["modus"]),
-            n=len(a["positionen"]), teilnehmer=a["teilnehmer"], expires=a["expires"])
-        for a in auftraege)
-    leer = "<tr><td colspan='5'>Noch keine Aufträge.</td></tr>"
-    return ("<section id='auftraege'><h2>Meine Aufträge</h2>"
-            "<table class='liste'><thead><tr><th>Titel</th><th>Modus</th><th>Positionen</th>"
-            f"<th>Teilnehmer</th><th>Läuft ab</th></tr></thead><tbody>{rows or leer}</tbody></table></section>")
+MODI = {"code": "Mit Beitrittscode", "lti": "Über Moodle", "beide": "Beitrittscode und Moodle"}
 
 
-def _neu_auftrag_form(lehrer_id: int) -> str:
+def _wert(p):
+    if not p.get("klasse") or not p.get("set"):
+        return ""
+    if p["klasse"] == "klasse-katalog":
+        return p["set"]
+    return "|".join((p["klasse"], p.get("stunde", ""), p["set"]))
+
+
+def _gruppe(titel):
+    treffer = re.match(r"^\[([^\[\]]{1,24})\] (.+)$", titel)
+    return treffer.groups() if treffer else ("", titel)
+
+
+def _dauer(db, lehrer_id, auftraege, sichtbar):
+    """Median der gemessenen letzten Runden für die eigenen, sichtbaren Übungen."""
+    positionen = {a["id"]: a["positionen"] for a in auftraege}
+    if not positionen or not sichtbar:
+        return {}
+    zeiten = defaultdict(list)
+    for aid, pos, ms in db.execute("""
+        SELECT a.id, f.pos, json_extract(f.zaehler, '$.ms')
+        FROM classroom_auftraege a JOIN classroom_pseudonyme p ON p.auftrag_id=a.id
+        JOIN classroom_fortschritt f ON f.pseudonym_id=p.id
+        WHERE a.lehrer_id=? AND json_extract(f.zaehler, '$.ms') > 0
+    """, (lehrer_id,)):
+        if not 0 <= pos < len(positionen.get(aid, [])):
+            continue
+        wert = _wert(positionen[aid][pos])
+        if wert in sichtbar and isinstance(ms, int):
+            zeiten[wert].append(ms)
+    return {wert: max(1, round(median(ms) / 1000)) for wert, ms in zeiten.items() if len(ms) >= 3}
+
+
+def _meine_auftraege_html(auftraege, db, lehrer_id, karten=""):
+    # Ein gemeinsamer Abruf statt einer vollständigen Matrix pro Auftrag.
+    fertig = Counter()
+    groessen = {a["id"]: len(a["positionen"]) for a in auftraege}
+    ergebnisse = db.execute("""
+        SELECT a.id, COUNT(*) FROM classroom_auftraege a
+        JOIN classroom_pseudonyme p ON p.auftrag_id=a.id
+        JOIN classroom_fortschritt f ON f.pseudonym_id=p.id
+        WHERE a.lehrer_id=? AND f.status='erledigt' GROUP BY a.id, p.id
+    """, (lehrer_id,)) if auftraege else ()
+    for aid, n in ergebnisse:
+        if n == groessen.get(aid):
+            fertig[aid] += 1
+    heute = date.today().isoformat()
+    rows = []
+    gebunden = {row[0] for row in db.execute("""SELECT b.auftrag FROM classroom_gruppenauftraege b
+        JOIN classroom_gruppen g ON g.id=b.gruppe WHERE g.lehrer_id=?""", (lehrer_id,))} if auftraege else set()
+    gruppen = sorted({html.escape(_gruppe(a["titel"])[0]) for a in auftraege} - {""})
+    optionen = "".join(f"<option>{gruppe}</option>" for gruppe in gruppen)
+    for a in auftraege:
+        aid = a["id"]
+        abgelaufen = a["expires"] < heute
+        ende = ".".join(reversed(a["expires"].split("-")))
+        rows.append(f"""<tr data-gruppe="{html.escape(_gruppe(a['titel'])[0])}" data-ende="{html.escape(a['expires'])}" data-aktiv="{int(not abgelaufen)}">
+          <td><a href="/classroom/auftraege/{aid}">{html.escape(a['titel'])}</a><br>
+          <small>{"Auftragscode + persönlicher Code" if aid in gebunden else MODI[a['modus']]} · {groessen[aid]} Übungen</small></td>
+          <td>{a['teilnehmer']}</td><td>{fertig[aid]}</td>
+          <td>{'Abgelaufen' if abgelaufen else 'Aktiv'} · {ende}</td>
+          <td><a href="/classroom?neu=1&amp;kopie={aid}#auswahl">Duplizieren</a></td></tr>""")
+    return f"""<section id='auftraege' data-owner="{lehrer_id}"><h1>Mein Unterricht</h1>
+      <a class="knopf" href="/classroom?neu=1#katalog">+ Neuer Auftrag</a>
+      <label class="gruppenauswahl">Lerngruppe
+        <select id="gruppen" aria-label="Klasse oder Lerngruppe"><option value="">Alle Gruppen</option>{optionen}</select>
+      </label>
+      {karten}
+      <h2>Meine Aufträge</h2>
+      <div class="werkzeuge">
+        <input type="search" id="suche" placeholder="Aufträge suchen" aria-label="Aufträge suchen">
+        <datalist id="gruppenliste">{optionen}</datalist>
+        <select id="laufzeit" aria-label="Gültigkeit"><option value="">Alle Aufträge</option>
+          <option value="1">Aktiv</option><option value="0">Abgelaufen</option></select>
+        <select id="sortierung" aria-label="Sortierung"><option value="">Neueste zuerst</option>
+          <option value="titel">Titel A–Z</option><option value="ende">Enddatum</option></select>
+      </div>
+      <div class="tablewrap"><table class='liste'><thead><tr><th>Titel</th><th>Beigetreten</th>
+        <th>Fertig</th><th>Gültigkeit</th><th>Aktion</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>
+      <p id="leer" {'hidden' if rows else ''}>{'Keine Treffer.' if rows else 'Noch keine Aufträge. Wähle im Katalog deine ersten Übungen aus.'}</p>
+    </section>"""
+
+
+def _neu_auftrag_form(lehrer_id: int, gruppenwahl="") -> str:
     # Leiste am unteren Rand: eingeklappt nur der Stand, geöffnet Reihenfolge und Angaben zum Auftrag
     return f"""
       <details id='auswahl'>
@@ -460,11 +538,15 @@ def _neu_auftrag_form(lehrer_id: int) -> str:
           <div class='korb-spalte'><p id='korb-hinweis' role='status'>Übungen im Katalog auswählen.</p>
           <ol id='korb' aria-label='Ausgewählte Übungen'></ol></div>
           <div class='auftrag-felder'><label><span>Titel</span><input name='titel' maxlength='{MAX_TITEL}' required></label>
-          <label><span>Modus</span><select name='modus'>
-            <option value='code'>Code + Pseudonym · frei</option>
-            <option value='lti'>Moodle/LTI · verbindlich</option>
-            <option value='beide'>Code + Moodle/LTI</option></select></label>
-          <label class='tage-feld'><span>Löschfrist</span>
+          {gruppenwahl}
+          <label><span>Zusatz im Titel (optional)</span><input name="gruppe" list="gruppenliste"
+            maxlength="24" placeholder="z. B. 6a"></label>
+          <small>Ein Titelzusatz allein beschränkt den Zugang nicht.</small>
+          <label><span>Zugang</span><select name='modus'>
+            <option value='code'>Mit Beitrittscode</option>
+            <option value='lti'>Über Moodle</option>
+            <option value='beide'>Beitrittscode und Moodle</option></select></label>
+          <label class='tage-feld'><span>Automatisch löschen nach</span>
             <span class='tage-eingabe'><input name='tage' type='number' inputmode='numeric' min='1'
               max='{MAX_EXPIRES_DAYS}' value='{DEFAULT_EXPIRES_DAYS}' title='1 bis {MAX_EXPIRES_DAYS} Tage'
               aria-label='Löschfrist in Tagen'><span>Tage</span></span></label>
@@ -494,16 +576,11 @@ def _material_links(webroot, filters, *, reader: CatalogReader | None = None):
                 title = item.get("titel") or item["name"]
                 if filters.get("q", "").strip().casefold() not in title.casefold():
                     continue
-                url = item["url"]
-                parsed = urlsplit(url)
-                external = parsed.scheme in ("http", "https") and bool(parsed.netloc)
-                if (parsed.scheme or parsed.netloc) and not external:
+                href = leselink(klasse, item)
+                if not href:
                     continue
-                if not external and (url.startswith("/") or ".." in parsed.path.split("/")):
-                    continue
-                href = url if external else f"/{klasse}/{url}"
                 action = "Präsentieren" if item["kind"] == "presentation" else "Lesen"
-                links[url] = f'<li><a href="{html.escape(href)}">{html.escape(title)} · {action}</a></li>'
+                links[href] = f'<li><a href="{html.escape(href)}">{html.escape(title)} · {action}</a></li>'
         if links:
             groups.append(f"<h3>Klasse {int(klasse[-2:])}</h3><ul>{''.join(links.values())}</ul>")
     if not groups:
@@ -523,21 +600,80 @@ def katalog_page(request: Request, app) -> HTMLResponse:
     if eingeloggt:
         request.state.lehrer_id = account["id"]
     reader = classroom_reader(app.state.settings)
-    filter_html, karten = _auswahl(request, app, checkbox=eingeloggt, reader=reader)
+    werte = set()
+    filter_html, karten = _auswahl(request, app, checkbox=eingeloggt, reader=reader, sichtbar_werte=werte)
     if eingeloggt:
         karten = _material_links(app.state.settings.webroot, request.query_params, reader=reader) + karten
         auftraege = list_auftraege(app.state.db, account["id"])
+        kopie = next((a for a in auftraege if str(a["id"]) == request.query_params.get("kopie")), None)
+        daten = {"zuletzt": list(dict.fromkeys(_wert(p) for a in auftraege[:5] for p in a["positionen"] if _wert(p) in werte))}
+        daten["dauer"] = _dauer(app.state.db, account["id"], auftraege, werte)
+        globale_suche = ""
+        if app.state.settings.product == "classroom":
+            from .cockpit import suche
+            from .lerngruppen import _sichtbar
+            globale_suche = ('<form action="/classroom#katalog" class="werkzeuge" role="search">'
+                             '<input type="search" name="q" required maxlength="120" aria-label="Unterricht durchsuchen" '
+                             'placeholder="Material, Kurse, Stunden, Übungen …"><button>Suchen</button></form>')
+            if q := request.query_params.get("q"):
+                karten = suche(app.state.db, account["id"], q, _sichtbar(app.state.db, account["id"])) + karten
+            daten["favoriten"] = [r[0] for r in app.state.db.execute(
+                "SELECT wert FROM classroom_favoriten WHERE lehrer=?", (account["id"],))]
+        if kapitel := request.query_params.get("kapitel"):
+            daten["kapitel"] = kapitel[:MAX_TITEL]
+            kurs_id = request.query_params.get("kurs", "")
+            if app.state.settings.product == "classroom" and re.fullmatch(r"[1-9][0-9]{0,17}", kurs_id):
+                from .unterricht import begleitkurs
+                kurs = begleitkurs(app.state.db, account["id"], kurs_id)
+                if kurs:
+                    daten["kurs"] = {"id": kurs.id, "name": kurs.name}
+        if kopie and any(_wert(p) not in werte for p in kopie["positionen"]):
+            return HTMLResponse(_cr_page("Kopie nicht verfügbar",
+                "<p>Einige Übungen sind nicht mehr verfügbar. Bitte stelle einen neuen Auftrag zusammen.</p>"
+                "<a href='/classroom#katalog'>Zum Katalog</a>", request, app), status_code=409)
+        from .lerngruppen import gruppen, gruppenfeld
+        liste = gruppen(app.state.db, account["id"]) if app.state.settings.product == "classroom" else []
+        vorauswahl = request.query_params.get("lerngruppe", "")
+        if vorauswahl and vorauswahl not in {str(gid) for gid, _ in liste}:
+            return HTMLResponse("Lerngruppe nicht verfügbar.", 404)
+        if vorauswahl:
+            daten["lerngruppe"] = vorauswahl
+        if kopie:
+            bindung = app.state.db.execute("SELECT gruppe FROM classroom_gruppenauftraege WHERE auftrag=?",
+                                           (kopie["id"],)).fetchone()
+            if bindung:
+                quelle = app.state.db.execute("SELECT teilgruppe,portal,aufgabe,niveau FROM classroom_ausgaben WHERE auftrag=?",
+                                              (kopie["id"],)).fetchone()
+                if quelle:
+                    datei = app.state.db.execute("SELECT 1 FROM classroom_dateiaufgaben WHERE auftrag=?",
+                                                 (kopie["id"],)).fetchone()
+                    daten["vorlage"] = {"datei": bool(datei), "niveau": quelle[3], "portal": quelle[1], "aufgabe": quelle[2], "teilgruppe": quelle[0],
+                        "ziel": [str(r[0]) for r in app.state.db.execute(
+                            "SELECT mitglied FROM classroom_zielgruppe WHERE auftrag=?", (kopie["id"],))]}
+            gruppe, titel = _gruppe(kopie["titel"])
+            daten["kopie"] = {"lerngruppe": str(bindung[0]) if bindung else "", "gruppe": gruppe, "titel": ("Kopie – " + titel)[:MAX_TITEL - (len(gruppe) + 3 if gruppe else 0)], "modus": kopie["modus"],
+                              "liste": [{"wert": _wert(p), "titel": p["titel"]} for p in kopie["positionen"]]}
+        start = "katalog" if request.query_params else "auftraege"
         # kompakte Umschaltung statt dominanter Tab-Leiste; Aufträge siehe Anker #auftraege
-        # Filter und Themen über bzw. neben den Karten, der neue Auftrag als Leiste am unteren Rand
+        # Filter nur in der Seitenleiste rechts, dazu das eingeklappte Neu-Auftrag-Panel
         body = (seitenwechsel(auftrag_count=len(auftraege), katalog=True,
                              views=app.state.settings.product == "classroom")
-                + _meine_auftraege_html(auftraege)
-                + "<section id='katalog'><h1>Übungskatalog</h1>"
+                + _meine_auftraege_html(auftraege, app.state.db, account["id"],
+                    globale_suche + startkarten(app.state.db, account["id"]) if app.state.settings.product == "classroom" else "")
+                + f"<section id='katalog' data-start='{start}' data-katalog='{html.escape(json.dumps(daten))}'><h1>Übungskatalog</h1>"
+                + """<div class="werkzeuge"><select id="sammlung" aria-label="Übungsauswahl">
+                  <option value="">Alle Übungen</option><option value="favoriten">Meine Favoriten</option>
+                  <option value="zuletzt">Zuletzt verwendet</option></select>
+                  <button id="kompakt" aria-pressed="false">Listenansicht</button>
+                  <small id="favoriten-hinweis">Favoriten für den schnellen Zugriff.</small></div>
+                  <dialog id="vorschau" aria-label="Übung ausprobieren"><form method="dialog">
+                    <button>← Zum Katalog</button></form></dialog>
+                  <p id="keine-karten" hidden>Keine passenden Übungen. Prüfe auch die Filter.</p>"""
                 + f"<div class='katalog-layout'>{filter_html}<div class='karten-spalte'>{karten}</div></div>"
-                + _neu_auftrag_form(account['id'])
+                + _neu_auftrag_form(account['id'], gruppenfeld(liste, vorauswahl, app.state.db))
                 + f"</section><script src='/classroom-katalog.js?v={_v}' defer></script>")
     else:
         body = ('<h1>Übungskatalog</h1>'
                 f"<div class='katalog-layout'>{filter_html}<div class='karten-spalte'>{karten}</div></div>")
     body += f"<script src='/classroom-filter.js?v={_v}' defer></script>"
-    return HTMLResponse(_cr_page("Katalog", body, request, app), headers={"Cache-Control": "no-cache"})
+    return HTMLResponse(_cr_page("Katalog", body, request, app), headers={"Cache-Control": "private, no-store" if eingeloggt else "no-cache"})

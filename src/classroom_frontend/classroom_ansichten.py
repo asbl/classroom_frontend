@@ -31,13 +31,15 @@ from classroom_core.view_store import (
 )
 
 from .classroom_konten import _cr_page, _cr_require
+from .lernstand import build_verzeichnis
 from .material_zeitstrahl import material_page
 from .material_lernen import register_learning_view
+from .unterricht import bereich, planung, unterricht_html, vergleich, verfuegbare_bereiche, zugang
 from .view_editor import editor_html, parse_rules
 
 _TEXTE = {
     "material": {
-        "titel": "Meine Ansichten",
+        "titel": "Material",
         "basis": "/classroom/ansichten",
         "öffentlich": "ansicht",
         "scope": "klasse-05",
@@ -55,10 +57,6 @@ _TEXTE = {
         "scope": "kurs-oop-2026",
         "scope_label": "Kurs",
         "singular": "Kurs",
-        "leer": "Noch keine Kurse angelegt.",
-        "scope_hint": "Pro Lehrkraft und Kurs ist genau eine Kursansicht möglich. "
-                      "Die Versionsauswahl gilt nur für deine Kursansicht.",
-        "beschreibung": "Kursinhalte mit Kapiteln und Aktivitäten verwalten.",
     },
 }
 
@@ -77,19 +75,26 @@ def seitenwechsel(aktiv: str = "", auftrag_count: int | None = None, *, katalog:
     """Gemeinsame Navigation für Katalog, Aufträge, Ansichten und Kurse."""
     auftraege = "Meine Aufträge" if auftrag_count is None else f"Meine Aufträge ({auftrag_count})"
     links = (
-        ("katalog", "/classroom#katalog", "Übungskatalog"),
         ("auftraege", "/classroom#auftraege", auftraege),
-        ("material", "/classroom/ansichten", "Meine Ansichten"),
+        ("katalog", "/classroom#katalog", "Übungskatalog"),
+        ("material", "/classroom/ansichten", "Material"),
         ("course", "/classroom/kurse", "Meine Kurse"),
+        ("gruppen", "/classroom/gruppen", "Lerngruppen"),
     )
     if not views:
         links = links[:2]
+    else:
+        links = (("start", "/classroom", "Übersicht"), *links[2:], *links[:2])
+    if views and build_verzeichnis() is not None:
+        links += (("lernstand", "/classroom/lernstand/", "Diagnose & Förderung"),)
+    links += (("spiele", "/classroom/spiele", "Live-Spiele"),)
     links += (("rueckmeldungen", "/classroom/rueckmeldungen", "Rückmeldungen"),)
     klasse = "seitenwechsel katalogwechsel" if katalog else "seitenwechsel"
     teile = [f"<nav class='{klasse}' aria-label='Ansicht'>"]
     for schluessel, href, label in links:
         current = " aria-current='page'" if schluessel == aktiv else ""
-        teile.append(f"<a href='{href}'{current}>{html.escape(label)}</a>")
+        hint = " title='Meine Ansichten'" if schluessel == "material" else ""
+        teile.append(f"<a href='{href}'{current}{hint}>{html.escape(label)}</a>")
     teile.append("</nav>")
     return "".join(teile)
 
@@ -210,6 +215,22 @@ async def _preview(request, app, kind, scope):
     return HTMLResponse(_cr_page("Vorschau", seitenwechsel(kind) + _outline_html(outline), request, app))
 
 
+async def _kurse_page(request, app, views):
+    from classroom_core.classroom_basis import asset_version
+    from .kursuebersicht import kursdaten, uebersicht_html
+    db, owner, settings = app.state.db, request.state.lehrer_id, app.state.settings
+    scopes = None if is_admin(db, owner) else [scope for scope, in db.execute(
+        "SELECT scope FROM classroom_view_access WHERE lehrer_id=? AND kind='course'", (owner,))]
+    eigene, verfuegbar = await run_in_threadpool(kursdaten, settings.release_root, views, scopes)
+    auftraege = list_auftraege(db, owner)
+    version = asset_version()
+    body = (seitenwechsel("course", len(auftraege))
+            + f'<link rel="stylesheet" href="/classroom-kurs.css?v={version}">'
+            + uebersicht_html(db, owner, views, eigene, verfuegbar, auftraege, settings.base_url)
+            + f'<script src="/classroom-ansichten.js?v={version}" defer></script>')
+    return HTMLResponse(_cr_page("Meine Kurse", body, request, app), headers={"Cache-Control": "no-store"})
+
+
 async def ansichten_page(request: Request, app, kind: str) -> Response:
     fehler = _produktfehler(app)
     if fehler:
@@ -219,41 +240,49 @@ async def ansichten_page(request: Request, app, kind: str) -> Response:
         return denied
     texte = _texte(kind)
     views = list_views(app.state.db, owner_id=request.state.lehrer_id, kind=kind)
+    if kind == "course":
+        return await _kurse_page(request, app, views)
+    from .lerngruppen import zuordnungen
+    verbunden = zuordnungen(app.state.db, request.state.lehrer_id)
     rows = []
+    belegt = set()
     for view in views:
         if not permitted(app.state.db, view.owner_id, kind, view.scope, "read"):
             continue
-        rows.append(
-            f"<tr><td><a href='{texte['basis']}/{view.id}'>{html.escape(view.name)}</a></td>"
-            f"<td><code>{html.escape(view.scope)}</code></td>"
-            f"<td><code>{html.escape(_current(view))}</code></td>"
-            f"<td>{_public_link(view)}</td></tr>"
-        )
-    table = (f"<table class='liste'><thead><tr><th>Name</th><th>{texte['scope_label']}</th>"
-             "<th>Version</th><th>Veröffentlichung</th></tr></thead>"
-             f"<tbody>{''.join(rows) or '<tr><td colspan=\"4\">' + texte['leer'] + '</td></tr>'}</tbody></table>")
+        belegt.add(view.scope)
+        path = f"{texte['basis']}/{view.id}"
+        edit = (f'<a href="{path}/bearbeiten">Bearbeiten</a>'
+                if permitted(app.state.db, view.owner_id, kind, view.scope, 'manage') else '')
+        datum = ".".join(reversed(view.updated[:10].split("-")))
+        gruppen = ", ".join(html.escape(name) for _, name in verbunden.get(view.id, ()))
+        gruppeninfo = f"<small>Lerngruppen · {gruppen}</small>" if gruppen else ""
+        rows.append(f"""<article class="plan-karte"><small>{bereich(view.scope)} · Geändert am {datum}</small>
+          <h2><a href="{path}">{html.escape(view.name)}</a></h2>
+          <p>{zugang(view)}</p>{gruppeninfo}<div class="werkzeuge"><a class="knopf" href="{path}">Unterrichten</a>
+          {edit}<a href="{path}/vorschau" target="_blank" rel="noopener">Schüleransicht ↗</a></div></article>""")
     body = (seitenwechsel(kind, len(list_auftraege(app.state.db, request.state.lehrer_id)))
             + f"<h1>{texte['titel']}</h1><p>{texte['beschreibung']}</p>"
-            + "<p class='hint'>Öffentliche Links zeigen Titel und Struktur ohne Datei-Downloads. "
-              "Die Verbindung mit einer eigenen Domain wird separat eingerichtet.</p>"
-            + table + _access_panel(app.state.db, request.state.lehrer_id, kind))
+            + "<p class='hinweis'>Vor der Veröffentlichung kannst du die Schüleransicht prüfen.</p>"
+            + "<div class='plankarten'>" + ("".join(rows) or f"<p>{texte['leer']}</p>") + "</div>")
     owner = request.state.lehrer_id
     if is_admin(app.state.db, owner):
-        field = f"<input name='scope' required placeholder='{texte['scope']}'>"
+        scopes = await run_in_threadpool(verfuegbare_bereiche, app.state.settings.release_root, kind)
     else:
-        scopes = app.state.db.execute("""SELECT scope FROM classroom_view_access
+        scopes = [scope for scope, in app.state.db.execute("""SELECT scope FROM classroom_view_access
             WHERE lehrer_id=? AND kind=? AND permission IN ('manage','publish') ORDER BY scope""",
-                                      (owner, kind))
-        options = "".join(f"<option>{html.escape(scope)}</option>" for scope, in scopes)
-        field = f"<select name='scope'>{options}</select>" if options else ""
+                                      (owner, kind))]
+    options = "".join(f"<option value='{html.escape(scope)}'>{bereich(scope)}</option>"
+                      for scope in scopes if scope not in belegt)
+    field = f"<select name='scope' required>{options}</select>" if options else ""
     if field:
         body += (f"<h2>Neuer Entwurf</h2><form method='post' action='{texte['basis']}' class='view-form'>"
                  f"<label>Name <input name='name' required maxlength='{MAX_VIEW_NAME}'></label>"
                  f"<label>{texte['scope_label']} {field}</label>"
                  "<button type='submit'>Entwurf anlegen</button></form>"
                  f"<p class='hint'>{texte['scope_hint']}</p>")
-    else:
-        body += "<p>Zum Anlegen benötigst du das Recht „Verwalten“ für den ausgewählten Bereich.</p>"
+    elif not rows:
+        body += "<p>Keine weiteren Sammlungen zum Anlegen verfügbar. Prüfe Inhalte und Freigaben.</p>"
+    body += _access_panel(app.state.db, owner, kind)
     return HTMLResponse(_cr_page(texte["titel"], body, request, app))
 
 
@@ -282,63 +311,6 @@ async def ansicht_create(request: Request, app, kind: str) -> Response:
     return RedirectResponse(f"{_texte(kind)['basis']}/{view.id}", status_code=303)
 
 
-def _material_detail(request, app, view, current, versions, revision, history, *, can_manage, can_publish):
-    """Zeigt den echten Zeitstrahl. Selten gebrauchte Aktionen sind eingeklappt."""
-    path = f"/classroom/ansichten/{view.id}"
-    name = html.escape(view.name)
-    status = "wird automatisch aktualisiert" if view.follow_release else (
-        f"Version {versions.index(current) + 1} von {len(versions)}")
-    if not view.published:
-        zugang = "Entwurf, nur für dich sichtbar"
-    elif view.rules.learning:
-        zugang = "Veröffentlicht, Dateien und Übungen mit Code"
-    else:
-        zugang = "Veröffentlicht, Zeitstrahl ohne Downloads"
-    aktionen = []
-    if can_manage:
-        aktionen.append(f"<a href='{path}/bearbeiten'>Inhalte bearbeiten</a>")
-    aktionen.append(f"<a href='{path}/vorschau' target='_blank' rel='noopener'>Als Schüler ansehen</a>")
-    if view.published:
-        aktionen.append(_public_link(view))
-    body = (seitenwechsel(view.kind, len(list_auftraege(app.state.db, request.state.lehrer_id)))
-            + f"<h1>{name}</h1><p>{zugang} · {status}</p>"
-            + f"<p class='view-links'>{' · '.join(aktionen)}</p>")
-    if can_publish and not view.published:
-        body += (f"<form method='post' action='{path}/veroeffentlichen'>{revision}"
-                 "<button>Veröffentlichen</button></form>")
-    body += ("<h2>Zeitstrahl</h2>"
-             f"<iframe class='view-timeline' src='{path}/vorschau' title='Zeitstrahl {name}'></iframe>")
-    if can_manage:
-        if view.follow_release:
-            updates = ("<p>Neue Materialien werden automatisch übernommen. "
-                       "Eine Versionswahl beendet die automatische Aktualisierung.</p>")
-        else:
-            updates = (f"<form method='post' action='{path}/folgen'>{revision}"
-                       "<p>Diese Ansicht bleibt auf der gewählten Version. Bei automatischer Aktualisierung "
-                       "gelten deine Filter auch für neue Inhalte und die veröffentlichte Ansicht.</p>"
-                       "<button>Neue Materialien automatisch übernehmen</button></form>")
-        rollback = (f"<form method='post' action='{path}/rollback'>{revision}"
-                    "<button type='submit'>Vorherige Version wiederherstellen</button></form>"
-                    if versions.index(current) > 0 else "")
-        hinweis = ("<p>Änderungen an Name und Version sind sofort öffentlich sichtbar.</p>"
-                   if view.published else "")
-        body += (f"<details class='view-more'><summary>Versionen und Aktualisierung</summary>{hinweis}{updates}"
-                 f"<ul class='view-releases'>{''.join(history)}</ul>{rollback}</details>"
-                 "<details class='view-more'><summary>Umbenennen oder löschen</summary>"
-                 f"<form method='post' action='{path}/umbenennen' class='view-form'>{revision}"
-                 f"<label><span>Name</span><input name='name' required maxlength='{MAX_VIEW_NAME}' "
-                 f"value='{html.escape(view.name, quote=True)}'></label><button type='submit'>Umbenennen</button></form>"
-                 f"<form method='post' action='{path}/loeschen'>{revision}"
-                 "<p>Der Link verfällt. Die Inhalte bleiben erhalten.</p>"
-                 "<button type='submit'>Ansicht löschen</button></form></details>")
-    if can_publish and view.published:
-        body += ("<details class='view-more'><summary>Veröffentlichung zurückziehen</summary>"
-                 "<p>Der Link ist danach nicht mehr erreichbar.</p>"
-                 f"<form method='post' action='{path}/zurueckziehen'>{revision}"
-                 "<button>Veröffentlichung zurückziehen</button></form></details>")
-    return body
-
-
 async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, preview=False) -> Response:
     fehler = _produktfehler(app)
     if fehler:
@@ -357,11 +329,27 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
         if preview or not view.follow_release:
             return _release_fehler(request, app, kind, error)
         current = None
+    diff, kurslink = "", ""
+    if current and not preview:
+        try:
+            plan, kurslink = await run_in_threadpool(planung, app.state.settings, view, current)
+        except ReleaseError as error:
+            return _release_fehler(request, app, kind, error)
+        ziel = request.query_params.get("vergleich")
+        if ziel in versions and permitted(app.state.db, view.owner_id, kind, view.scope, "manage"):
+            try:
+                _, alternative, _ = await run_in_threadpool(
+                    select_release, app.state.settings.release_root, view.scope, kind, ziel, rules=view.rules)
+                diff = f"<h3>Wechsel zu Version {versions.index(ziel)+1}</h3>" + vergleich(outline, alternative)
+            except ReleaseError as error:
+                return _release_fehler(request, app, kind, error)
     latest, denied = _owned(request, app, kind, view_id)
     if denied:
         return denied
     if latest != view:
         return RedirectResponse(f"{basis}/{view_id}", status_code=303)
+    if preview and kind == "course":
+        return _kursseite(view, outline)
     if preview:
         return material_page(view.name, outline, images=f"{basis}/{view.id}/vorschau/bild")
     can_manage = permitted(app.state.db, view.owner_id, kind, view.scope, "manage")
@@ -379,50 +367,102 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
                      "<button>Veröffentlichung zurückziehen</button></form>")
         body += f"<a href='{basis}'>Zur Übersicht</a>"
         return HTMLResponse(_cr_page(view.name, body, request, app))
-    publication = _public_link(view)
+    from classroom_core.totp import qr_svg
+    from classroom_core.classroom_basis import asset_version
+
+    path = f"{basis}/{view.id}"
+    auftraege = list_auftraege(app.state.db, view.owner_id)
+    teilen = ""
+    if view.published and view.public_id:
+        url = f"{app.state.settings.base_url}/classroom/{texte['öffentlich']}/{view.public_id}"
+        teilen = f"""<details class="teilen"><summary>Link und QR-Code</summary>
+          <div class="qr-code" role="img" aria-label="QR-Code zur veröffentlichten Ansicht">{qr_svg(url)}</div>
+          <label>Öffentlicher Link<input readonly value="{html.escape(url)}"></label>
+          <button type="button" data-kopieren>Link kopieren</button> {_public_link(view)}</details>"""
+    aktionen = f'<a class="knopf" href="{path}/vorschau" target="_blank" rel="noopener">Als Schüler ansehen ↗</a>'
+    if kind == "material" and can_manage:
+        aktionen += f'<a class="knopf" href="{path}/bearbeiten">Inhalte bearbeiten</a>'
+    rueckzug = ""
     if can_publish:
         action, label = (("zurueckziehen", "Veröffentlichung zurückziehen") if view.published
                          else ("veroeffentlichen", "Veröffentlichen"))
-        publication += (f"<form method='post' action='{basis}/{view.id}/{action}'>{revision}"
-                        f"<button>{label}</button></form>")
-    history = []
-    for nummer, release_id in reversed(list(enumerate(versions, 1))):
-        aktiv = release_id == current and not view.follow_release
-        history.append(
-            f"<li>Version {nummer} <code>{html.escape(release_id[:12])}</code> "
-            f"<form method='post' action='{basis}/{view.id}/release' class='inline'>{revision}"
-            f"<input type='hidden' name='release_id' value='{release_id}'>"
-            f"<button type='submit' {'disabled' if aktiv else ''}>"
-            f"{'Verwendet' if aktiv else 'Version verwenden'}</button>"
-            "</form></li>"
-        )
+        schalter = f"<form method='post' action='{path}/{action}'>{revision}<button>{label}</button></form>"
+        if kind == "material" and view.published:
+            rueckzug = ('<details class="gefahr"><summary>Veröffentlichung verwalten</summary>'
+                        '<p>Nach dem Zurückziehen ist der bisherige Link nicht mehr erreichbar.</p>'
+                        + schalter + '</details>')
+        else:
+            aktionen += schalter
+    status = ("Automatische Aktualisierung" if view.follow_release else f"Version {versions.index(current)+1}")
+    from .lerngruppen import gruppen, gruppenfeld, verknuepfungen, zuweisung
+    liste = gruppen(app.state.db, view.owner_id)
+    body = (seitenwechsel(kind, len(auftraege)) +
+            f'<div class="plan" data-owner="{view.owner_id}" data-ansicht="{view.id}">')
     if kind == "material":
-        body = _material_detail(request, app, view, current, versions, revision, history,
-                                can_manage=can_manage, can_publish=can_publish)
-        return HTMLResponse(_cr_page(view.name, body, request, app))
-    position = versions.index(current)
-    rollback = (f"<form method='post' action='{basis}/{view.id}/rollback' class='inline'>{revision}"
-                "<button type='submit'>Vorherige Version wiederherstellen</button></form>" if position > 0 else "")
-    body = (seitenwechsel(kind, len(list_auftraege(app.state.db, request.state.lehrer_id)))
-            + f"<h1>{html.escape(view.name)}</h1><p><code>{html.escape(view.scope)}</code> · "
-            + f"Verwendete Version: <code>{html.escape(current[:12])}</code></p>"
-            + publication
-            + ("<p>Änderungen an Name und Version sind sofort öffentlich sichtbar.</p>" if view.published else "")
-            + "<section><h2>Gliederungsvorschau</h2>"
-            + "<p class='hint'>Nur öffentliche Titel und Struktur; Lösungen, verborgene Kapitel und Dateiinhalte sind ausgenommen.</p>"
-            + _outline_html(outline) + "</section>")
+        badge = "public" if view.published else "draft"
+        text, _, zugriffsart = zugang(view).partition(" · ")
+        body += f"""<div class="ansicht-kopf">
+            <div><h1>{html.escape(view.name)} <span class="plan-status {badge}">{text}</span></h1>
+            <p class="plan-meta">{bereich(view.scope)} · {status} · {zugriffsart}</p></div>
+            <div class="werkzeuge">{aktionen}</div></div>
+            <div id="schuelerblick" hidden>
+              <iframe title="Schülervorschau" data-src="{path}/vorschau"></iframe>
+            </div><div id="vorbereitung">{teilen}"""
+        body += (verknuepfungen(app.state.db, view, liste)
+                 + f'<template id="zuweisung">{zuweisung(app.state.db, liste)}</template>'
+                 + '<h2 title="Gliederungsvorschau">Zeitstrahl</h2>'
+                 + unterricht_html(plan, auftraege, view, current, gruppenfeld(liste)) + rueckzug)
+    else:
+        from .kursdashboard import kurs_html
+        body += (f'<link rel="stylesheet" href="/classroom-kurs.css?v={asset_version()}">'
+                 f'<div class="kurskopf"><div><a href="{basis}">← {texte["titel"]}</a>'
+                 f'<h1>{html.escape(view.name)}</h1><small>{bereich(view.scope)} · {status} · {zugang(view)}</small></div>'
+                 f'<div class="werkzeuge">{kurslink}<a class="knopf" href="{path}/vorschau" target="_blank" '
+                 f'rel="noopener">Schüleransicht ↗</a></div></div>{teilen}'
+                 + f'<template id="zuweisung">{zuweisung(app.state.db, liste)}</template>'
+                 + kurs_html(app.state.db, view, current, plan, auftraege, liste, request.query_params.get("lerngruppe"))
+                 + verknuepfungen(app.state.db, view, liste)
+                 + '<details class="gruppe"><summary>Veröffentlichung</summary>'
+                 + '<p>Der öffentliche Link zeigt nur die Kursgliederung. H5P-Aufgaben bleiben im Kursraum.</p>'
+                 + (schalter if can_publish else "") + '</details>')
     if can_manage:
-        body += (
-            f"<h2>Versionsverlauf</h2><ul class='view-releases'>{''.join(history)}</ul>{rollback}"
-            + f"<h2>{texte['singular']} verwalten</h2>"
-            + f"<form method='post' action='{basis}/{view.id}/umbenennen' class='view-form'>{revision}"
-            + f"<label><span>Name</span><input name='name' required maxlength='{MAX_VIEW_NAME}' "
-            + f"value='{html.escape(view.name, quote=True)}'></label><button type='submit'>Umbenennen</button></form>"
-            + f"<form method='post' action='{basis}/{view.id}/loeschen'>{revision}"
-            + f"<button type='submit'>{texte['singular']} löschen (Inhalte bleiben erhalten)</button></form>"
-            + "<p class='hint'>Version verwenden und Vorherige Version wiederherstellen ändern nur die Versionsauswahl. "
-              "Eine verbundene Domain wird dadurch nicht automatisch umgestellt.</p>")
-    return HTMLResponse(_cr_page(view.name, body, request, app))
+        body += f"""<details class="gruppe" id="versionen" {'open' if diff else ''}>
+          <summary>Versionsverlauf und Aktualisierung</summary>
+          <p>Ein Wechsel gilt nur für diese Ansicht. Änderungen an veröffentlichten Ansichten sind sofort sichtbar.</p>"""
+        if kind == "material":
+            if view.follow_release:
+                body += "<p>Automatische Aktualisierung aktiv. Wähle eine feste Version, um sie zu beenden.</p>"
+            else:
+                body += (f"<form method='post' action='{path}/folgen'>{revision}"
+                         "<p>Deine Filter gelten auch für neue Inhalte.</p>"
+                         "<button>Neue Materialien automatisch übernehmen</button></form>")
+        body += diff + "<ul class='view-releases'>"
+        for nummer, rid in reversed(list(enumerate(versions, 1))):
+            aktiv = rid == current and not view.follow_release
+            vergleich_link = (f"<a href='{path}?vergleich={rid}#versionen'>Vergleichen</a>" if rid != current else "")
+            body += (f"<li>Version {nummer} {'· neueste' if rid == versions[-1] else ''} {vergleich_link}"
+                     f"<form method='post' action='{path}/release' class='inline'>{revision}"
+                     f"<input type='hidden' name='release_id' value='{rid}'>"
+                     f"<button type='submit' {'disabled' if aktiv else ''}>"
+                     f"{'Verwendet' if aktiv else 'Version verwenden'}</button></form></li>")
+        body += "</ul>"
+        if versions.index(current) > 0:
+            body += (f"<form method='post' action='{path}/rollback'>{revision}"
+                     "<button>Vorherige Version wiederherstellen</button></form>")
+        body += (f"</details><details class='gruppe'><summary>{texte['singular']} verwalten</summary>"
+                 f"<form method='post' action='{path}/umbenennen' class='view-form'>{revision}"
+                 f"<label>Name<input name='name' required maxlength='{MAX_VIEW_NAME}' "
+                 f"value='{html.escape(view.name)}'></label><button>Umbenennen</button></form>"
+                 f"<details class='gefahr'><summary>{texte['singular']} löschen</summary>"
+                 f"<form method='post' action='{path}/loeschen'>{revision}"
+                 "<label><input type='checkbox' required> Der Link verfällt. Zuordnungen und importierte Lernstände dieser Ansicht werden gelöscht. Die Quellinhalte bleiben erhalten.</label>"
+                 "<button>Endgültig löschen</button></form></details></details>")
+    if kind == "material":
+        body += "</div>"
+    body += f"</div><script src='/classroom-ansichten.js?v={asset_version()}' defer></script>"
+    if kind == "course":
+        body += f'<script src="/classroom-kurs.js?v={asset_version()}" defer></script>'
+    return HTMLResponse(_cr_page(view.name, body, request, app), headers={"Cache-Control": "no-store"})
 
 
 async def _change(request, app, kind, view_id, action):
@@ -474,7 +514,8 @@ async def _change(request, app, kind, view_id, action):
         return _release_fehler(request, app, kind, error)
     except ViewError as error:
         return _fehler(request, app, kind, str(error))
-    return RedirectResponse(f"{basis}/{view_id}", status_code=303)
+    ziel = basis if form.get("zurueck") == "uebersicht" else f"{basis}/{view_id}"
+    return RedirectResponse(ziel, status_code=303)
 
 
 async def ansicht_public(request: Request, app, kind: str, public_id: str) -> Response:
@@ -493,10 +534,18 @@ async def ansicht_public(request: Request, app, kind: str, public_id: str) -> Re
         return HTMLResponse("Nicht gefunden.", status_code=404)
     if kind == "material":
         return material_page(view.name, outline, learning=view.rules.learning)
-    body = (f"<h1>{html.escape(view.name)}</h1>"
-            + "<p class='hint'>Öffentliche Gliederung ohne Downloads, Lösungen oder verborgene Kapitel.</p>"
-            + _outline_html(outline))
-    return HTMLResponse(_cr_page(view.name, body, request, app), headers={"Cache-Control": "no-store"})
+    return _kursseite(view, outline)
+
+
+def _kursseite(view, outline):
+    from classroom_core.classroom_basis import asset_version
+    name = html.escape(view.name)
+    body = (f"<!doctype html><html lang='de'><head><meta charset='utf-8'>"
+            f"<meta name='viewport' content='width=device-width, initial-scale=1'><title>{name}</title>"
+            f"<link rel='stylesheet' href='/classroom-katalog.css?v={asset_version()}'></head>"
+            f"<body><main class='wrap'><h1>{name}</h1><p>Kursgliederung · Aufgaben im Kursraum bearbeiten</p>"
+            + _outline_html(outline) + "</main></body></html>")
+    return HTMLResponse(body, headers={"Cache-Control": "no-store"})
 
 
 async def _edit(request, app, view_id, *, probe=False):
@@ -614,9 +663,9 @@ def register_ansichten(app, kind: str) -> None:
         async def _view_image(request: Request, view_id: int, token: str):
             return await _image(request, app, token, view_id=view_id)
 
-        @app.get(f"{basis}/{{view_id}}/vorschau")
-        async def _timeline(request: Request, view_id: int):
-            return await ansicht_detail(request, app, kind, view_id, preview=True)
+    @app.get(f"{basis}/{{view_id}}/vorschau")
+    async def _timeline(request: Request, view_id: int):
+        return await ansicht_detail(request, app, kind, view_id, preview=True)
 
     @app.post(f"{basis}/{{view_id}}/umbenennen")
     async def _rename(request: Request, view_id: int):

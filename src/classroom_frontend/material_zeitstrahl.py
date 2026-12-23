@@ -137,7 +137,7 @@ def _diagnose(entry):
             '</details></section>')
 
 
-def _exercise_groups(entries: list[dict], sheets: list[dict], images: str) -> str:
+def _exercise_groups(entries: list[dict], sheets: list[dict], images: str, *, exercise_row=None) -> str:
     # Wie im alten Zeitstrahl bestimmt die Blattreihenfolge die Übungsgruppen.
     documents = {}
     for sheet in sheets:
@@ -163,7 +163,8 @@ def _exercise_groups(entries: list[dict], sheets: list[dict], images: str) -> st
         for (number, _), variants in numbers.items():
             label = f"Nr. {number}" if number else "•"
             name = escape(variants[0][1])
-            rows = "".join(f"<li>{_title(entry)}</li>" for entry, _, _ in variants)
+            rows = "".join(exercise_row(entry) if exercise_row else f"<li>{_title(entry)}</li>"
+                           for entry, _, _ in variants)
             levels = Counter(level for _, _, level in variants)
             dots = "".join(f'<span class="stufenzahl stufe-{level}" role="img" '
                            f'aria-label="Stufe {level}, Anzahl {count}">{count}</span>'
@@ -176,7 +177,7 @@ def _exercise_groups(entries: list[dict], sheets: list[dict], images: str) -> st
     return "".join(result)
 
 
-def _lesson(lesson: dict, images: str) -> str:
+def _lesson(lesson: dict, images: str, *, exercise_row=None, wrap_content=None, expanded=False) -> str:
     groups = {"sheets": [], "slides": [], "support": [], "exercises": []}
     documents = []
     everything = []
@@ -196,12 +197,14 @@ def _lesson(lesson: dict, images: str) -> str:
         label = "1 Übung" if len(exercises) == 1 else f"{len(exercises)} Übungen"
         count = ('<span class="zeile-stand"><span class="balken" aria-hidden="true"></span>'
                  f'<span class="stand offen">{label}</span></span>')
-        right = _exercise_groups(exercises, documents, images)
+        right = _exercise_groups(exercises, documents, images, exercise_row=exercise_row)
     columns = "".join(f'<div class="spalte">{content}</div>' for content in (left, right) if content)
     single = "" if left and right else " eine"
     diagnoses = "".join(_diagnose(entry) for entry in everything if entry.get("diagnose"))
     content = (f'<div class="zeile-inhalt">{diagnoses}'
                f'<div class="spalten{single}">{columns}</div></div>')
+    if wrap_content:
+        content = wrap_content(content)
     thumbs = "".join(_thumb(e, images) for e in (documents + slides)[:4])
     topic = lesson.get("topic")
     subtitle = (f'<span class="stunde-thema">{escape(topic)}</span>'
@@ -212,7 +215,8 @@ def _lesson(lesson: dict, images: str) -> str:
                 f'<div class="hervor-kopf">{_date(lesson.get("date", ""))}<div>'
                 f'<h2 class="stunde-titel">{escape(lesson["title"])}</h2>{subtitle}</div>'
                 f'<span class="zeile-bilder">{thumbs}</span>{count}</div>{content}</section>')
-    return ('<details class="zeile"><summary>' + _date(lesson.get("date", ""))
+    opened = " open" if expanded else ""
+    return (f'<details class="zeile"{opened}><summary>' + _date(lesson.get("date", ""))
             + f'<span class="zeile-text"><span class="stunde-titel">{escape(lesson["title"])}</span>'
               f'{subtitle}</span><span class="zeile-bilder">{thumbs}</span>{count}</summary>'
               f'{content}</details>')

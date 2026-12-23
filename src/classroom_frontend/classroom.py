@@ -3,7 +3,7 @@
 Angelehnt an GeoGebra Classroom / bettermarks: Die Lehrkraft legt einen Auftrag an
 (Titel + Liste von Materialpositionen aus den veröffentlichten Klassen-Manifesten) und
 teilt den Beitrittscode (6 Zeichen) oder die Moodle-LTI-Aktivität. Schüler:innen treten
-per Code mit einem selbst gewählten Pseudonym bei oder landen per LTI-Launch direkt im
+per Code mit frei gewähltem oder per Gruppencode zugewiesenem Kürzel bei oder landen per LTI-Launch im
 Auftrag (Pseudonym = bestehendes LTI-HMAC-Pseudonym).
 
 Datenminimierung (Kernanforderung):
@@ -11,13 +11,15 @@ Datenminimierung (Kernanforderung):
 - keine Namen, E-Mails oder Moodle-`sub` — nur Pseudonyme (Code-Modus: selbst gewählt,
   UI weist ausdrücklich darauf hin; LTI: HMAC mit Schuljahres-Salz wie codes.lti_pseudonym);
 - Fortschritt wird als Aggregat je (Pseudonym, Position) gespeichert — Status plus
-  Zähler, nie Rohantworten oder Aufgabentexte;
+  Zähler, keine Rohantworten aus den Übungen.
+- explizit angeforderte Abgaben, Dateien und Rückmeldungen gehören zum Gruppenauftrag
+  und werden zusammen mit ihm oder dem Mitglied gelöscht.
 - jeder Auftrag hat eine Löschfrist (`expires`, Default 30 Tage, max. Schuljahresende);
   cleanup_expired löscht ihn samt Pseudonymen und Fortschritt, die Lehrkraft kann jederzeit
   manuell löschen.
 
-Der Beitritts-Token ist ein HMAC-signiertes Ticket (Auftrag + Pseudonym + Ablauf) und
-braucht keine Server-Tabelle: `cr.<b64url(payload)>.<b64url(hmac)>`.
+Der Beitritts-Token ist ein HMAC-signiertes Ticket. Bei Gruppenaufträgen wird die
+Sitzungskennung zusätzlich serverseitig geprüft. `cr.<b64url(payload)>.<b64url(hmac)>`.
 """
 
 from __future__ import annotations
@@ -75,6 +77,8 @@ from .plugin_adapters.lti.deeplink import deep_link_page  # Core-LTI-Adapter ruf
 from .classroom_zugang import zugang_lehrkraft
 from .classroom_ansichten import register_ansichten
 from . import kompetenztests
+from .lernstand import register_lernstand
+from . import erhebungen
 
 
 def register_classroom(app) -> None:
@@ -231,7 +235,11 @@ def register_classroom(app) -> None:
         return await auftrag_rotate(request, app, auftrag_id)
 
     kompetenztests.registrieren(app)
+    register_lernstand(app)
+    erhebungen.registrieren(app)
     register_ansichten(app, "material")
     register_ansichten(app, "course")
+    from .lerngruppen import registrieren
+    registrieren(app)
     from . import rueckmeldungen
     rueckmeldungen.registrieren(app)

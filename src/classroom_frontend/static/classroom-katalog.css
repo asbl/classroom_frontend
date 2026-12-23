@@ -37,26 +37,18 @@ h3 { margin: 1rem 0 0.4rem; font-size: 1rem; color: #374151; }
 .seitenwechsel { display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; margin: 0 0 0.8rem; }
 .seitenwechsel a { color: var(--muted); text-decoration: none; padding: 0.15rem 0; font-size: 0.95rem; }
 .seitenwechsel a:hover { color: #17191d; }
-.katalogwechsel:has(+ #auftraege:target) a[href$='#auftraege'],
-.katalogwechsel:not(:has(+ #auftraege:target)) a[href$='#katalog'],
+
 .seitenwechsel a[aria-current='page'] {
   border-bottom: 2px solid #164b69; color: #164b69; font-weight: 650; }
 .view-form { display: grid; gap: .5rem; max-width: 32rem; margin: .6rem 0 1rem; }
 .view-releases { list-style: none; padding: 0; display: grid; gap: .4rem; }
 .view-releases li { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .view-releases form { margin: 0; }
-.view-timeline { display: block; width: 100%; height: 75vh; min-height: 24rem; border: 1px solid var(--linie);
-  border-radius: .75rem; background: white; }
-.view-more { border-top: 1px solid var(--linie); margin: 0; }
-.view-timeline + .view-more { margin-top: 1.5rem; }
-.view-more summary { padding: .8rem 0; cursor: pointer; font-weight: 600; }
-.view-more form { margin: .6rem 0 1rem; }
 .view-collection { margin: 1rem 0; }
 .view-entries { list-style: none; padding: 0; display: grid; gap: .35rem; }
 .view-entries li { display: flex; flex-direction: column; padding: .45rem .55rem;
   border: 1px solid var(--linie); border-radius: .45rem; }
 .view-entries .kmeta { display: block; }
-#auftraege:not(:target), #auftraege:target + #katalog { display: none; }
 #auftraege { overflow-x: auto; }
 #korb-anzahl { display: inline-block; min-width: 1.25rem; padding: .05rem .35rem; border-radius: 999px;
   background: #dbe4ea; color: #164b69; text-align: center; font-size: .75rem; }
@@ -165,6 +157,299 @@ details.gruppe summary { cursor: pointer; font-weight: 700; }
   .top .menu, .top .iconbtn { max-width: 100%; }
   .top .kmeta { overflow-wrap: anywhere; }
 }
+
+/* Die Übersicht bleibt auch ohne JavaScript über die Sprungmarken erreichbar. */
+[hidden] { display: none !important }
+.wrap:has(#katalog):is(:has(#auftraege:target), :has(#katalog[data-start=auftraege]):not(:has(:target))) #katalog,
+.wrap:has(#katalog):not(:has(#auftraege:target)):is(:has(#katalog[data-start=katalog]), :has(#katalog:target), :has(#auswahl:target)) #auftraege,
+#verwaltung:not(:target), #auswertung:not(:target),
+#live:has(~ section:target) { display: none }
+.wrap:is(:has(#auftraege:target), :has(#katalog[data-start=auftraege]):not(:has(:target))) .katalogwechsel a[href$='#auftraege'],
+.wrap:not(:has(#auftraege:target)):is(:has(#katalog[data-start=katalog]), :has(#katalog:target), :has(#auswahl:target)) .katalogwechsel a[href$='#katalog'],
+.unterricht:not(:has(~ #verwaltung:target, ~ #auswertung:target)) a[href='#live'],
+.unterricht:has(~ #verwaltung:target) a[href='#verwaltung'],
+.unterricht:has(~ #auswertung:target) a[href='#auswertung'] {
+  color: #164b99; font-weight: 650; border-bottom: 3px solid currentColor;
+}
+:root { --muted: #50627a; --linie: #dce5ef; --panel: #f3f7fc }
+:focus-visible { outline: 3px solid #ae5400; outline-offset: 3px }
+.top { background: #f3f7fc; flex-wrap: wrap }
+.top nav { flex-wrap: wrap }
+.brand, .wrap a:not(.knopf,.korb-link,.karten-link) { color: #174e97 }
+.wrap:has(#live) { max-width: 84rem }
+.wrap h1, .wrap h2 { overflow-wrap: anywhere; color: #142e50 }
+.wrap h1 { font-size: clamp(1.6rem, 4vw, 2rem) }
+.seitenwechsel { border-bottom: 1px solid var(--linie); margin-bottom: 1.3rem }
+.seitenwechsel a { padding-block: .65rem; min-height: 44px }
+.werkzeuge { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .8rem 0 }
+.werkzeuge > *, #beamer button, .favorit { max-width: 100%; font: inherit; color: #173d6c; background: white; border-radius: .55rem; border: 1px solid #bdcbdf; padding: .5rem .75rem; min-height: 44px }
+.werkzeuge small { font-size: .85rem; border: none }
+button, summary { cursor: pointer }
+.knopf, #auftrag-form .auftrag-submit, #verwaltung button, .login button, .filter button { background: #1857ae; min-height: 44px; border-radius: .55rem; padding: .65rem 1rem }
+button:disabled { opacity: .55; cursor: default }
+.favorit { font-size: .9rem; margin: .4rem .6rem .6rem }
+.appkarte .favorit[aria-pressed=true], #kompakt[aria-pressed=true] { background: #e2efff; border-color: #1857ae }
+.kompakt .karten { grid-template-columns: minmax(0,1fr) }
+.kompakt .appkarte summary img { display: none }
+.kompakt .appkarte > details:not([open]) > summary { flex-direction: row; flex-wrap: wrap; align-items: baseline }
+.dauer { display: block; color: var(--muted); font-size: .8rem }
+.tablewrap, #auswertung details { overflow: auto; max-width: 100% }
+.tablewrap { border: 1px solid var(--linie); border-radius: .85rem }
+.tablewrap table { margin: 0; border-collapse: separate; border-spacing: 0; width: 100% }
+.tablewrap th, .tablewrap td { padding: .8rem; text-align: left; vertical-align: top }
+.tablewrap th { background: var(--panel); color: #304969 }
+#auftraege tbody a { font-weight: 600 }
+#auftraege tbody small { color: var(--muted) }
+#auftraege td:first-child { overflow-wrap: anywhere; min-width: 12rem }
+.livebox { max-height: 60dvh }
+.livebox th, .livebox td:first-child { position: sticky; overflow-wrap: anywhere; min-width: 8rem }
+.livebox th { top: 0; z-index: 2 }
+.livebox td:first-child { background: white; font-weight: 600 }
+.livebox tr > :first-child { left: 0; box-shadow: 1px 0 var(--linie) }
+.livebox th:first-child { z-index: 3 }
+.matrix .quelle { display: block; font-weight: 400 }
+.matrix summary { font-size: .85rem; text-decoration: underline }
+.zahlen, .quoten { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap: .8rem }
+.zahlen > div, #auswertung article { background: var(--panel); border-radius: .85rem; padding: 1rem; color: #304969 }
+.zahlen strong { display: block; font-size: 1.8rem; color: #154e99 }
+.zahlen > div:nth-child(3) { background: #e1f7ee }
+#auswertung article { margin-bottom: .7rem }
+.quoten { margin-top: .5rem }
+.quoten progress { width: 100%; display: block; accent-color: #148058 }
+.quoten .okHint { accent-color: #215fae }
+.quoten .wrong { accent-color: #ba450c }
+#verwaltung input[type=checkbox] { display: inline-block; width: 1.2rem; height: 1.2rem; vertical-align: middle }
+#verwaltung .gefahr { color: #a32020; border-color: #efbebe }
+#verwaltung .gefahr button { background: #a32020 }
+#beamer { background: var(--panel); padding: 1rem; text-align: center; border-radius: 1rem; overflow: auto; overflow-wrap: anywhere }
+#beamer h2 { margin: 0 0 .6rem; font-size: clamp(1.4rem,4vw,2.4rem) }
+#beamer .code-anzeige { display: block; border: 0; margin: 0; padding: 0 }
+#beamer code { font-size: clamp(2rem,8vw,5rem); font-weight: bold; color: #154e99 }
+#beamer .qr-code svg { width: min(60vw,33dvh) }
+#beamer:fullscreen, #beamer.gross { display: grid; place-content: safe center; justify-items: center; border-radius: 0; gap: .4rem }
+#beamer.gross { position: fixed; inset: 0; z-index: 50 }
+#beamer:is(:fullscreen,.gross) p { margin: 0 }
+@media(max-width: 38rem) {
+  .wrap { padding: .8rem }
+  .zahlen { grid-template-columns: 1fr 1fr }
+  .werkzeuge select, .werkzeuge input { width: 100% }
+  .seitenwechsel { gap: .25rem .75rem }
+  .livebox tr > :first-child { min-width: 6rem; max-width: 7rem }
+}
+#vorschau { width: 95vw; height: 92dvh; max-width: none; max-height: none; border: 0; border-radius: 1rem }
+#vorschau[open] { display: flex; flex-direction: column; gap: .6rem }
+#vorschau::backdrop { background: #10233dc9 }
+#vorschau iframe { width: 100%; flex: 1; border: 0 }
+#auftrag-form small { color: var(--muted); font-size: .8rem }
+#auftrag-form select, #auftrag-form input, .filter select, .filter input { min-height: 44px }
+#korb button { width: 44px; height: 44px }
+#korb li { grid-template-columns: 1rem minmax(0,1fr) }
+.korb-aktionen { grid-column: 2; justify-content: flex-end }
+#katalog, #auftraege, #live, #verwaltung, #auswertung { scroll-margin-top: 9rem }
+.appkarte .platzhalter { display: none }
+#beamer .qr-code { max-width: 100% }
+#beamer .qr-code svg { max-width: 100% }
+@media (max-width: 24rem) { #beamer code { font-size: 7vw } }
+
+/* Unterrichtsplanung und Materialauswahl */
+.wrap:has(.plan, .plankarten) { max-width: 76rem }
+.startkarten, .plankarten { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr)); margin: 1.25rem 0 }
+.startkarten > section, .plan-karte, .einheit, .teilen { min-width: 0; border: 1px solid var(--linie); border-radius: .9rem; padding: 1rem; overflow-wrap: anywhere }
+.startkarten > section, .plan-karte { background: var(--panel); border-top: 3px solid #286bc1 }
+.startkarten > section + section { border-top-color: #16835d }
+.startkarten h2, .plan-karte h2 { font-size: 1.18rem; margin: 0 0 .65rem }
+.plan-karte h2 { margin-top: .35rem }
+.startkarten a, .plan-karte h2 a { text-decoration: none }
+.startkarten a:hover, .plan-karte a:hover { text-decoration: underline }
+.startlink { border-radius: .55rem; background: white; padding: .7rem; display: grid; margin: .4rem 0 }
+.startlink small, .plan-meta, .plan-karte small, .einheit small { color: var(--muted) }
+.plan .werkzeuge, .plan-karte .werkzeuge { gap: .5rem; flex-wrap: wrap }
+.plan .werkzeuge > *, .plan-karte .werkzeuge > *, #entwurf > *, #editor-auswahl .werkzeuge > * { min-width: 0; width: auto; margin: 0 }
+.plan .werkzeuge form { padding: 0; border: none }
+.plan .werkzeuge .knopf, .plan-karte .knopf, .plan button[type=submit], #sammeln { background: #1857ae; color: white; border: none }
+.plan button, #entwurf button, #sammeln { min-height: 44px; padding: .55rem .85rem; border-radius: .55rem; font: inherit }
+.plan .auswahl-wechsel, .teilen button { background: #e7f0ff; color: #184780; border: 1px solid #c9daf5 }
+.plan .gefahr button { background: #ac2626 }
+.plan .gefahr input, .stundenwahl input[type=checkbox] { width: 1.2rem; height: 1.2rem; display: inline-block; vertical-align: middle; margin: 0 .35rem 0 0; flex: none }
+.plan .gefahr { margin-top: 1rem; color: #a32020 }
+.einheit, .teilen { margin: .75rem 0; padding: 0 }
+.einheit[open], .teilen[open] { border-color: #90b4ee; padding-bottom: 1rem }
+.einheit summary, .teilen summary { padding: .9rem 1rem; color: #174e97; font-weight: 650 }
+.einheit summary small { display: block; font-weight: normal; margin: .25rem 0 0 1.1rem }
+.einheit > :not(summary), .teilen > :not(summary) { margin-inline: 1rem }
+.stundenwahl fieldset { margin: 0 0 .8rem; padding: .6rem; min-width: 0 }
+.stundenwahl ul { list-style: none; padding: 0; margin: 0 }
+.stundenwahl li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem; align-items: center; padding: .55rem; border-bottom: 1px solid var(--linie) }
+.stundenwahl li:last-child { border: 0 }
+.stundenwahl li:has(:checked) { background: #edf7f3 }
+.stundenwahl li label { cursor: pointer; margin: 0; flex: 1 1 14rem; padding-block: .4rem }
+.plan-form { display: grid; gap: .75rem; grid-template-columns: 2fr 1fr 1.4fr 1fr; align-items: end }
+.plan-form label, .view-items label > span, .view-editor form, .view-editor section { min-width: 0; overflow-wrap: anywhere }
+.plan-form input, .plan-form select, .plansuche input, .teilen input { width: 100%; max-width: none; min-height: 44px; padding: .6rem; border-radius: .55rem; border: 1px solid #bbcce0; font: inherit; margin: .25rem 0 }
+.plansuche, .teilen label { display: block; font-weight: 600 }
+.teilen .qr-code { max-width: calc(100% - 2rem) }
+.teilen .qr-code svg { max-width: 100% }
+.begleiten { display: inline-block; padding-block: .75rem }
+#editor-auswahl .werkzeuge select { max-width: 100% }
+#entwurf [role=status] { border: none; padding: .25rem; min-height: 0; font-size: .9rem }
+@media(max-width: 50rem) {
+  .plan-form { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .view-editor .view-items select { width: 100% }
+}
+@media(max-width: 32rem) {
+  .plan-form, .view-filters { grid-template-columns: minmax(0,1fr) }
+  .plan .werkzeuge > *, .plan-karte .werkzeuge > * { width: 100%; text-align: center }
+  .plan button, .view-editor button { max-width: 100%; overflow-wrap: anywhere }
+}
+.gruppenauswahl { display: inline-flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-block: .5rem; max-width: 100% }
+.gruppenauswahl select, .zuordnung input { max-width: 100%; padding: .5rem; font: inherit; border: 1px solid #bbcce0; border-radius: .55rem; min-height: 44px }
+.zuordnung { padding: .65rem; background: var(--panel); border-radius: .55rem }
+.zuordnung input { margin-inline: .5rem }
+.zuordnung button { background: white; border: 1px solid #bbcce0 }
+.startkarten > section { max-height: 19rem; overflow: auto }
+#auftraege:target .startkarten { display: none }
+.wrap:has(#katalog[data-start=auftraege]):not(:has(:target)) .katalogwechsel a[href='/classroom'] { border-bottom: 3px solid currentColor; font-weight: 650 }
+.wrap:has(#katalog[data-start=auftraege]):not(:has(:target)) .katalogwechsel a[href$='#auftraege'] { border: none; font-weight: 400 }
+
+.mitglied, .mitglied > div:last-child { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center }
+.mitglied { justify-content:space-between; padding:.85rem 0; border-bottom:1px solid #8886; overflow-wrap:anywhere }
+.mitglied .inline, .zuordnung .inline { display:inline-flex; flex-wrap:wrap; gap:.5rem; margin:.25rem 0 }
+.mitglied summary, .zuordnung summary { cursor:pointer }
+.codekarten { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:1rem; margin:1rem 0 }
+.codekarten article { border:1px dashed currentColor; padding:1rem; break-inside:avoid; overflow-wrap:anywhere }
+.codekarten code { display:block; font-size:1.35rem; letter-spacing:.06em }
+.view-form textarea { font:inherit; width:100%; box-sizing:border-box }
+@media print {
+  body:has(.codekarten) :is(header,nav,footer,main > :not(.codekarten):not(:has(.codekarten))) { display:none }
+  .codekarten { color:black; grid-template-columns:1fr 1fr }
+}
+
+.cockpit, .portal { max-width: 100%; overflow-wrap: anywhere }
+.profil, .phase, [data-gruppe-id], .druckplan {
+  min-width: 0; margin: .85rem 0; padding: 1rem; border: 1px solid #879eb955;
+  border-radius: .8rem; background: #f5f8fc; color: #172f49;
+}
+.profil .profil { background: white }
+.profil summary { font-size: 1.05rem; font-weight: 650; cursor: pointer }
+.profil:target, .druckplan { border-left: .35rem solid #2164af }
+.profil blockquote { white-space: pre-wrap; padding: .8rem; margin: .5rem 0; background: #fff; border-left: .25rem solid #4d86c7 }
+.cockpit .zahlen a { padding: .85rem; text-decoration: none; background: #e8f2ff; border-radius: .7rem }
+.cockpit .zahlen a strong { display: block; font-size: 1.7rem }
+.phase { display: grid; grid-template-columns: minmax(0,2fr) minmax(5rem,.7fr) minmax(0,2fr); gap: .75rem }
+.phase label, .phase select, [data-gruppe-id] textarea, .profil input { width:100%; min-width:0; max-width:100%; box-sizing:border-box }
+.phase legend { font-weight: 600 }
+.phasen li { padding: .6rem 0; border-bottom: 1px solid #91a5bd50 }
+.portal { max-width: 48rem; margin:auto }
+.portal > form:first-child { float:right }
+.portal h1 { overflow-wrap:anywhere }
+[data-gruppe-id][hidden] { display:none!important }
+[data-gruppe-id] input[type=checkbox] { display: inline-block; width: auto!important; margin: 0 .5rem 0 0; vertical-align: middle }
+[data-gruppe-id] label { display: block; margin-block: .5rem }
+[data-gruppe-id] textarea { font:inherit; min-height:5rem }
+@media (max-width: 42rem) {
+  .phase { grid-template-columns: minmax(0,1fr) 6rem }
+  .phase label:last-child { grid-column:1/-1 }
+  .profil, .phase { padding:.65rem }
+  .portal > form:first-child { float:none }
+}
+@media print {
+  body:has(.druckplan) :is(header,main > :not(.druckplan)),
+  body:has(.portal) .portal :is(form,button) { display:none!important }
+  .druckplan, .portal article { break-inside:avoid; color:black; background:white }
+}
+
+.portal .view-form:has(input[type=file]) { grid-template-columns: minmax(0,1fr) }
+.portal input[type=file] { min-width:0; padding:.55rem; background:#fff; border:1px dashed #7396c2 }
+.portal input::file-selector-button { padding:.45rem; color:#154e99; background:#e8f2ff; border:0; border-radius:.4rem }
+
+/* Materialplanung – dieselbe Gliederung wie der Online-Material-Zeitstrahl */
+.wrap:has(.ansicht-kopf) { max-width: 62rem }
+.ansicht-kopf, .plan-suche, .plan-auswahl {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem;
+}
+.ansicht-kopf h1 { margin:.5rem 0; overflow-wrap:anywhere }
+.ansicht-kopf .plan-meta { margin:0; font-size:.9rem }
+.ansicht-kopf .werkzeuge { margin:.25rem 0 }
+.ansicht-kopf .werkzeuge .knopf { text-decoration:none; width:auto }
+.ansicht-kopf .werkzeuge a.knopf { background:#fff; color:#184780; border:1px solid #bdcbdf }
+.plan-status { display:inline-block; vertical-align:middle; font-size:.8rem; padding:.25rem .65rem;
+  background:#edf0f4; color:#454e61; border-radius:1rem; letter-spacing:normal }
+.plan-status.public { color:#106448; background:#e2f6ec }
+#schuelerblick { margin-top:1rem }
+#schuelerblick iframe { width:100%; display:block; height:75vh; margin-top:.5rem; border:1px solid var(--linie); border-radius:.8rem }
+#vorbereitung > .teilen, #vorbereitung > .zuordnung { display:inline-block; margin:.8rem .6rem 0 0; vertical-align:top; max-width:100% }
+#vorbereitung > details[open] { display:block }
+#vorbereitung > .teilen summary { padding:.65rem .85rem }
+.plan-suche { align-items:end; margin:1rem 0 }
+.plan-suche input { flex:1 1 8rem; min-width:0; border-radius:.5rem; border:1px solid #bdcbdf; font:inherit; min-height:44px; padding:.5rem }
+.plan-suche button, .plan-auswahl select { color:#184780; background:white; border:1px solid #bdcbdf; font:inherit; border-radius:.5rem; padding:.5rem }
+.plan-auswahl { margin:1rem 0; padding:.75rem; background:#edf4fe; border-radius:.7rem; color:#184780 }
+.plan-auswahl output { font-weight:600 }
+.plan-auswahl label { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap }
+.materialplan { overflow-wrap:anywhere; border-bottom:1px solid var(--linie) }
+.materialplan .zeile { border-top:1px solid var(--linie) }
+.materialplan .zeile[open] { background:#f5f6f8; padding:0 .8rem 1rem; border-radius:.7rem }
+.materialplan .zeile > summary { display:grid; grid-template-columns:3rem minmax(0,1fr) auto 1rem;
+  gap:.25rem 1rem; padding:1rem .5rem; align-items:center; list-style:none; cursor:pointer }
+.materialplan summary::-webkit-details-marker { display:none }
+.materialplan .zeile > summary::after { content:'▾'; grid-column:4; grid-row:1; color:var(--muted) }
+.materialplan .zeile[open] > summary::after { content:'▴' }
+.materialplan .datum, .materialplan .zeile-text { display:flex; flex-direction:column; line-height:1.3 }
+.materialplan .datum b { font-size:1.3rem }
+.materialplan .datum span, .materialplan .stunde-thema, .materialplan .stand { font-size:.86rem; color:#586477 }
+.materialplan .stunde-titel { font-size:1.1rem; font-weight:650 }
+.materialplan .zeile-bilder { display:flex; flex-wrap:wrap; max-width:14rem; gap:.3rem; grid-column:3; grid-row:1 }
+.materialplan .thumb { width:40px; height:53px; object-fit:cover; object-position:top; flex:none;
+  border:1px solid #c9cbd0; border-radius:3px; background:repeating-linear-gradient(#fff 0 7px,#eef0f2 7px 8px) }
+.materialplan .thumb.quer { width:56px; height:32px }
+.materialplan .zeile-stand { grid-column:2/4; display:flex; align-items:center; gap:.6rem }
+.materialplan .balken { width:min(9rem,40%); height:6px; border-radius:3px; background:var(--linie) }
+.materialplan .spalten { display:grid; gap:1.25rem; grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+  border:1px solid #c9cbd0; border-radius:.8rem; padding:1rem; background:white }
+.materialplan .spalten.eine { grid-template-columns:minmax(0,1fr) }
+.materialplan .spalten-kopf { margin:0 0 .5rem; font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; color:#576372 }
+.materialplan .spalten-kopf.foerder { color:#0f766e }
+.materialplan .bzeilen + .spalten-kopf { margin-top:1rem }
+.materialplan .bzeile { justify-content:flex-start; flex-wrap:nowrap; padding:.35rem 0; font-weight:600; line-height:1.3 }
+.materialplan .ue-gruppe-kopf { display:flex; align-items:center; gap:.5rem; color:#586477; font-size:.85rem; margin:.6rem 0 }
+.materialplan .ue-gruppe-kopf .thumb { width:20px; height:27px }
+.nummernwahl { display:flex; gap:.5rem; align-items:center }
+.nummernwahl > input { cursor:pointer; accent-color:#1857ae }
+.materialplan .nr-zeile { margin:.18rem 0; flex:1; min-width:0; border:1px solid var(--linie); border-radius:.55rem }
+.nummernwahl .nr-zeile:has(:checked) { background:#f1f6fd; border-color:#9bbce7 }
+.materialplan .nr-zeile > summary { padding:.55rem; min-height:44px; cursor:pointer; list-style:none;
+  display:flex; flex-wrap:wrap; gap:.5rem; align-items:center }
+.materialplan .nr-zeile[open] { border-color:#1857ae }
+.materialplan .nr-titel, .materialplan .punkte { display:flex; align-items:baseline; gap:.6rem }
+.materialplan .nr-titel { flex:1 1 10rem; font-size:.94rem }
+.materialplan .nr-titel b { flex:none }
+.materialplan .nr-stand { margin-left:auto }
+.materialplan .stufenzahl { font-size:.82rem; font-weight:600; color:#586477 }
+.materialplan .stufenzahl::before { content:''; display:inline-block; width:.6rem; height:.6rem; margin-right:.2rem; border-radius:50%; background:#2e7d32 }
+.materialplan .stufe-2::before { background:#ef6c00 }
+.materialplan .stufe-3::before { background:#c62828 }
+.materialplan .nr-zeile ul { font-size:.9rem }
+.materialplan .plan-form { margin:1rem 0 }
+.materialplan .stundenwahl > label { display:block; margin-top:.7rem }
+.materialplan .stundenwahl > label select { max-width:100%; padding:.5rem; font:inherit; border:1px solid #bdcbdf; border-radius:.5rem }
+.materialplan .stundenwahl > label small { display:block; color:#586477 }
+@media(max-width:44rem) {
+  .materialplan .spalten { grid-template-columns:minmax(0,1fr); padding:.65rem }
+  .materialplan .zeile[open] { padding-inline:.5rem }
+  .materialplan .zeile > summary { grid-template-columns:2.4rem minmax(0,1fr) 1rem; gap:.4rem; padding-inline:0 }
+  .materialplan .zeile > summary::after { grid-column:3 }
+  .materialplan .zeile-bilder { grid-column:2; grid-row:3; max-width:100% }
+  .materialplan .zeile-stand { grid-row:2 }
+}
+#vorbereitung h2 { font-size:1.2rem; margin:1rem 0 0 }
+@media(max-width:35rem) {
+  .wrap:has(.ansicht-kopf) .seitenwechsel { flex-wrap:nowrap; overflow-x:auto; white-space:nowrap; margin-bottom:.5rem }
+  .ansicht-kopf, .ansicht-kopf .werkzeuge { gap:.4rem }
+  .ansicht-kopf .werkzeuge .knopf, #vorbereitung > .teilen summary,
+  #vorbereitung > .zuordnung:not([open]), .plan-suche button { padding:.65rem .5rem; font-size:.88rem }
+  #vorbereitung > .teilen, #vorbereitung > .zuordnung { margin:.25rem .25rem 0 0 }
+}
+
 /* Rückmeldungen */
 .rm-status { padding: .1rem .5rem; border-radius: 999px; background: #e4ebf2; color: #234; font-size: .8rem; font-weight: 600; }
 .rm-status.neu { background: #fdeccd; color: #6b4300; }
@@ -209,8 +494,9 @@ form.filter { display: contents }
 .themenblock + .themenblock { margin-top: 1.75rem }
 .themenblock h2 { margin: 0 0 .65rem; font-size: 1.15rem }
 .karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); grid-auto-flow: dense; gap: .9rem }
-.appkarte { position: relative; display: block; min-width: 0; padding: 0; cursor: auto; overflow-wrap: anywhere }
-.appkarte > details, .appkarte > details:not([open]) > summary { height: 100% }
+.appkarte { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0; cursor: auto; overflow-wrap: anywhere }
+.appkarte > details { flex: 1 }
+.appkarte > .favorit { align-self: flex-start }
 .appkarte summary { list-style: none; display: flex; flex-direction: column; gap: .5rem; padding: .6rem; border-radius: 10px }
 .appkarte summary::-webkit-details-marker { display: none }
 .appkarte summary img { aspect-ratio: 16 / 10; object-position: top }
