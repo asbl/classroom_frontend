@@ -50,7 +50,7 @@ def _liste(db, gid, mid):
     return [a for a in aufgaben(db, gid, mid)[mid] if a["portal"] and a["ende"] >= date.today().isoformat()]
 
 
-def start(db, settings, person, vorschau=False):
+def start(db, settings, person, vorschau=False, abschnitte=()):
     from .stunden import tagesplan
     mid, gid, alias, owner = person
     views = inhalte(db, gid, owner)
@@ -87,6 +87,7 @@ def start(db, settings, person, vorschau=False):
                 if a["feedback"]:
                     teile.append(f'<h4>Rückmeldung deiner Lehrkraft</h4><blockquote>{e(a["feedback"])}</blockquote>')
             teile.append('</article>')
+    teile.extend(abschnitt(db, person) for abschnitt in abschnitte)
     teile.append('<h2>Material und Kurse</h2><p>Für geschützte Inhalte brauchst du den jeweiligen Zugang.</p>')
     teile.extend(f'<p>{link}</p>' for link in links)
     teile.append('<details class="profil"><summary>Mein Lernstand</summary>' +
@@ -102,7 +103,7 @@ def registrieren(app):
     async def mein(request: Request):
         db = app.state.db
         _, person = _session(db, request)
-        return seite(start(db, app.state.settings, person)) if person else _login()
+        return seite(start(db, app.state.settings, person, abschnitte=app.state.erweiterung.portal)) if person else _login()
 
     @app.post(URL + "/login")
     async def login(request: Request):
@@ -228,7 +229,7 @@ def registrieren(app):
         row = db.execute("""SELECT m.id,g.id,m.kuerzel,g.lehrer_id FROM classroom_mitglieder m
             JOIN classroom_gruppen g ON m.gruppe=g.id WHERE g.id=? AND m.id=? AND g.lehrer_id=?""",
                          (str(gid), str(mid), request.state.lehrer_id)).fetchone()
-        return seite(start(db, app.state.settings, row, True)) if row else seite("Nicht verfügbar.", 404)
+        return seite(start(db, app.state.settings, row, True, app.state.erweiterung.portal)) if row else seite("Nicht verfügbar.", 404)
 
     @app.post("/classroom/gruppen/{gid}/feedback")
     async def feedback(request: Request, gid: int):

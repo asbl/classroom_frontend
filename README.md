@@ -301,6 +301,14 @@ Checkouts `python3 src/classroom_frontend/zeitstrahl_css.py` ausführen und das 
 `python3 src/classroom_frontend/zeitstrahl_css.py --check` prüft die Übereinstimmung. Zur Laufzeit genügt das
 Frontend-Paket ohne Verbindung zur Material-Domain.
 
+## Plugins
+
+Optionale Funktionen kommen als installierte Pakete mit Entry-Point `classroom.plugins`
+und werden nur geladen, wenn `OM_PLUGINS` sie nennt (kommagetrennt). Ohne die Variable
+entstehen keine Routen, Tabellen oder Menüänderungen. Schnittstelle:
+`src/classroom_frontend/erweiterungen.py`. Das Kurse-Plugin liegt in `h5p-courses`
+(`OM_PLUGINS=kurse`).
+
 ## Lokaler Start mit zwei benachbarten Checkouts
 
 ```sh
