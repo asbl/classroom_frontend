@@ -15,7 +15,7 @@ from classroom_core.config import Settings
 from classroom_core.lti import register_lti
 from classroom_core.routes import register_learning_routes
 from classroom_core.runtime import learning_lifespan
-from . import classroom, erweiterungen
+from . import classroom
 from .material_domain import register_domain
 
 PACKAGE = Path(__file__).parent
@@ -82,7 +82,6 @@ def create_app():
     async def statistik(request: Request):
         return teacher.api_statistik(request, app, fuer_classroom=True)
 
-    erweiterungen.laden(app)  # vor dem Einhängen der statischen Wurzel
     material_classes = register_domain(app)
     root = Path(settings.webroot).resolve(strict=True)
     database_dir = settings.data_dir.resolve()
