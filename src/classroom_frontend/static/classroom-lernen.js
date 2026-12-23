@@ -313,6 +313,7 @@
     form.reset();
     form.hidden = true;
     get('lernen').hidden = false;
+    get('abmelden').hidden = false;
   }
 
   form.onsubmit = async event => {
