@@ -241,3 +241,5 @@ def register_classroom(app) -> None:
     register_ansichten(app, "course")
     from .lerngruppen import registrieren
     registrieren(app)
+    from . import rueckmeldungen
+    rueckmeldungen.registrieren(app)

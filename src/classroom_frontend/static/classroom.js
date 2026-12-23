@@ -82,18 +82,21 @@
     status('');
   }
 
-  function feedbackForm(i, wert) {
+  function feedbackForm(i, stand_) {
+    const wert = stand_?.grund || stand_?.feedback;
     const form = document.createElement('form');
-    form.innerHTML = '<fieldset><legend>War diese Übung hilfreich?</legend><div class="zeile">' +
+    form.innerHTML = '<fieldset><legend>Wie war diese Übung?</legend><div class="zeile">' +
       '<input maxlength="280" aria-label="Optionaler Kommentar" placeholder="Optional, keine Namen">' +
-      ['hilfreich', 'nicht-hilfreich'].map(v =>
-        `<button value="${v}" aria-pressed="${wert === v}">${v === 'hilfreich' ? 'Ja' : 'Nein'}</button>`).join('') +
+      [['hilfreich', 'Passt'], ['zu-schwer', 'Zu schwer'], ['unklar', 'Erklärung unklar'], ['technik', 'Technik kaputt']].map(([v, text]) =>
+        `<button value="${v}" aria-pressed="${wert === v}">${text}</button>`).join('') +
       '</div></fieldset>';
     form.onsubmit = event => {
       event.preventDefault();
       if (!event.submitter) return;
       const vote = event.submitter.value;
-      meldung(i, stand(i), null, null, { wert: vote, text: form.querySelector('input').value });
+      meldung(i, stand(i), null, null, {
+        ...(vote === 'hilfreich' ? { wert: vote } : { wert: 'nicht-hilfreich', grund: vote }),
+        text: form.querySelector('input').value });
       for (const button of form.querySelectorAll('button')) button.setAttribute('aria-pressed', button.value === vote);
     };
     return form;
@@ -161,9 +164,9 @@
       for (const b of li.querySelectorAll('[data-status]')) b.setAttribute('aria-pressed', b.dataset.status === st);
       const details = li.querySelector('details');
       details.querySelector('summary').textContent = st === 'erledigt' ? 'Feedback und Status' : 'Status ändern';
-      if (st === 'erledigt' && !details.querySelector('form')) details.append(feedbackForm(i, f.feedback));
+      if (st === 'erledigt' && !details.querySelector('form')) details.append(feedbackForm(i, f));
       if (st !== 'erledigt') details.querySelector('form')?.remove();
-      for (const b of details.querySelectorAll('form button')) b.setAttribute('aria-pressed', b.value === f.feedback);
+      for (const b of details.querySelectorAll('form button')) b.setAttribute('aria-pressed', b.value === (f.grund || f.feedback));
     });
     if (neu) $('auftrag-titel').focus();
     if (!sitzung.offen.length) status('Gespeichert');
@@ -236,7 +239,7 @@
           counts.size ? Object.fromEntries([...counts].slice(0, 40)) : undefined);
         $('weiter').hidden = naechste(index) < 0;
         $('wiederholen').hidden = false;
-        $('rundenfeedback').replaceChildren(feedbackForm(index, aktuell.fortschritt?.find(f => f.pos === index)?.feedback));
+        $('rundenfeedback').replaceChildren(feedbackForm(index, aktuell.fortschritt?.find(f => f.pos === index)));
         $('rundenstatus').textContent = `${geloest} von ${total} richtig · ${correct} selbstständig`;
       }});
     };

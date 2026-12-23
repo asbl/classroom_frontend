@@ -178,6 +178,8 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
             aktiv = next((key for path, key in [("auftraege", "auftraege"), ("spiele", "spiele"),
                           ("ansichten", "material"), ("kurse", "course"), ("gruppen", "gruppen")] if route.startswith("/classroom/" + path)), "")
             body = seitenwechsel(aktiv, views=app.state.settings.product == "classroom") + body
+        from .rueckmeldungen import melde_link
+        nav += f"<a href='{html.escape(melde_link(request.url.path))}'>Problem melden</a>"
         # Zahnrad: Verwaltung (Lehrer-Zugänge nur für Admins, Schüler-Zugänge = Aufträge/Beitrittscodes)
         zugaenge = "<a href='/classroom/plugins'>Plugins</a><a href='/classroom#auftraege'>Schüler-Zugänge</a>"
         db = app.state.db

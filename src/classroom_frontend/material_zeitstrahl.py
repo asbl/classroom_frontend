@@ -286,8 +286,9 @@ def material_page(name: str, outline: list[dict], *, images: str = "", learning=
         {form}
         <div id="lernen" hidden><span id="speicher"></span> <button id="abmelden">Abmelden</button></div>
         <p id="meldung" role="status"></p>
+        <section id="verbessert" class="karte" hidden></section>
         <dialog id="uebung"><button id="zurueck">Zurück zum Zeitstrahl</button>
-          <span id="ergebnis" role="status"></span></dialog>
+          <span id="ergebnis" role="status"></span><div id="rundenfrage" hidden></div></dialog>
         <dialog id="test"><button type="button" id="test-zurueck">Zurück zum Zeitstrahl</button>
           <div id="test-inhalt"></div></dialog>
         <script defer src="/classroom-test.js?v={asset_version()}"></script>
