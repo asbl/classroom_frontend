@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classroom · Kurse für Lehrkräfte</title>
+<style>
+:root{color-scheme:light dark;--ink:var(--foreground,light-dark(#192e40,#edf5ff));--sub:color-mix(in srgb,var(--ink) 72%,transparent);--line:var(--border,light-dark(#dce3eb,#405061));--paper:var(--card,light-dark(white,#202937));--blue:light-dark(#225ac5,#9bc0ff);--green:light-dark(#087354,#70dfb9);--soft:color-mix(in srgb,var(--blue) 8%,var(--paper));--r:var(--radius,14px)}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:14px/1.5 var(--font-sans,system-ui,sans-serif)}
+main{max-width:970px;margin:auto;padding-block:12px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:9px 13px;min-height:40px;max-width:100%}
+button{cursor:pointer;font-size:13px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button:hover{border-color:var(--blue);color:var(--blue)}
+button:disabled{opacity:.5;cursor:default}
+.primary{background:#215ac9;color:white;border-color:transparent}
+.primary:hover{background:#1549a8;color:white}
+.link{border:0;background:none;color:var(--blue);padding:4px;min-height:34px}
+.row,header,nav,footer,.item,.tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer,.spread{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:20px}
+.tabs{gap:3px;background:var(--soft);padding:4px;border-radius:10px}
+.tabs button{background:none;border:0;color:var(--sub);padding:6px 12px;min-height:32px}
+.tabs [aria-current]{background:var(--paper);color:var(--blue);box-shadow:0 1px 4px #172a4920}
+small,.meta,footer{font-size:12px;color:var(--sub)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(23px,4vw,30px);letter-spacing:-.04em;line-height:1.23}
+h2{font-size:18px;line-height:1.3;letter-spacing:-.02em}
+h3{font-size:15px}
+p{color:var(--sub);margin-top:5px}
+.brand{font-size:17px;font-weight:750;letter-spacing:-.5px}
+.brand svg{color:var(--blue)}
+article,aside,details,.panel{border:1px solid var(--line);background:var(--paper);border-radius:var(--r);padding:16px}
+article{display:grid;grid-template-columns:104px 1fr;gap:17px;margin-top:12px;align-items:center}
+.cover{width:100%;border-radius:11px;display:block}
+.badge{font-size:12px;font-weight:650;border-radius:20px;padding:4px 10px;background:color-mix(in srgb,currentColor 10%,transparent);color:var(--green)}
+.draft{color:var(--sub)}
+.actions{margin-top:13px}
+nav{margin:18px 0 4px;gap:18px;border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 1px;color:var(--sub)}
+nav .active{border-color:var(--blue);color:var(--blue)}
+footer{margin-top:16px}
+.grid{display:grid;grid-template-columns: minmax(185px,29%) 1fr;gap:14px;margin-top:18px;align-items:start}
+aside{padding:10px}
+aside button{display:flex;width:100%;border:0;justify-content:start;text-align:left;padding:12px 8px;gap:10px}
+aside small{display:block;font-weight:400;margin-top:3px}
+.num{color:var(--sub);font-variant-numeric:tabular-nums;font-weight:500}
+aside .active,.tint{background:var(--soft);color:var(--blue)}
+aside input{width:100%;font-size:13px;margin-bottom:8px}
+.item{border-bottom:1px solid var(--line);padding:10px 0;flex-wrap:nowrap}
+.item label,.grow{flex:1}
+.item label{display:flex;gap:10px;align-items:center;cursor:pointer}
+input[type=checkbox]{width:17px;height:17px;accent-color:#215ac9;min-height:0;margin:0;flex-shrink:0}
+.item button{font-size:12px}
+.bar{margin-top:14px;padding:12px;border-radius:10px}
+details{margin-top:12px;padding:12px 16px}
+summary{cursor:pointer;font-weight:600;font-size:13px}
+.fields{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin:18px 0}
+.fields label{font-size:13px;font-weight:600}
+.fields input,.fields select{width:100%;margin-top:6px;font-weight:400}
+dialog{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);padding:22px;width:min(410px,94%)}
+dialog::backdrop{background:#10254566}
+ol{padding-left:22px;line-height:2}
+@media(max-width:620px){
+.grid,.fields{grid-template-columns:1fr}
+aside button:not(.active){display:none}
+aside.open button{display:flex}
+aside .active:after{content:"⌄";margin-left:auto}
+article{grid-template-columns:52px 1fr;gap:10px;align-items:start;padding:12px}
+article .actions{grid-column:1/-1;margin:0}
+article .body{display:contents}
+h2{font-size:16px}
+.tabs{width:100%}.tabs button{flex:1;padding:6px 3px}
+.item{font-size:13px}.item button{padding:4px}
+.row{gap:7px}.panel{padding:13px}
+}
+@media(min-width:621px){article .actions{grid-column:2;margin:0}article .body{display:contents}.cover{grid-row:span 2}article{row-gap:12px}}
+</style>
+<main>
+<header><div class="row brand"><svg width="26" height="26" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"><path d="M2 5Q8 4 14 8Q20 4 26 5V22Q20 21 14 25Q8 21 2 22Z M14 8V25"/></svg>Classroom <small>Lehrkraft</small></div>
+<div class="tabs" id="steps"></div></header>
+<section id="screen"></section>
+<footer><span>Interaktiver Entwurf · Beispieldaten</span><button class="link" onclick="resetDemo()">↻ Zurücksetzen</button></footer>
+</main>
+<dialog id="popup"><div id="message"></div><form method="dialog" class="actions"><button>Schließen</button></form></dialog>
+<script>
+const courses=[
+ {name:'Objektorientierung mit Python',group:'Informatik 10a',date:'18.12.2026',chapters:[
+ ['Klassen und Objekte','Klassen erkennen','Objekte erzeugen','Attribute zuordnen','Objekte vergleichen'],
+ ['Methoden','Methoden aufrufen','Parameter übergeben','Rückgabewerte prüfen'],
+ ['Konstruktoren','Startwerte setzen','Fehler im Konstruktor finden'],
+ ['Vererbung','Unterklassen bilden','Methoden überschreiben'],
+ ['Projekt · Schulbibliothek']]},
+ {name:'Algorithmen und Datenstrukturen',group:'Informatik 9b',date:'15.12.2026',chapters:[
+ ['Suchen','Lineare Suche','Binäre Suche'],['Sortieren','Sortierschritte ordnen','Listen vergleichen'],['Laufzeit','Schritte zählen']]},
+ {name:'Grundlagen der Datenbanken',group:'Noch keine Lerngruppe',draft:true,date:'10.12.2026',chapters:[
+ ['Tabellen und Schlüssel','Primärschlüssel finden','Datentypen wählen'],['SQL-Abfragen','SELECT ergänzen','Mit WHERE filtern']]}
+]
+const $=id=>document.getElementById(id)
+let course,chapter,selected,filter,step,draftFields
+function resetDemo(){filter=0;choose(0,0)}
+function choose(i,s=1){draftFields=null;course=i;chapter=0;selected=new Set([1,2]);show(s)}
+function art(i){
+ const colors=[['#dbe9ff','#204eb6','#77a9ff'],['#cdf4ec','#006761','#4dc4ad'],['#eee4ff','#6942ad','#b696f4']][i]
+ return `<svg class="cover" aria-hidden="true" viewBox="0 0 110 116" fill="${colors[0]}"><rect width="110" height="116"/><g stroke="${colors[1]}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+ ${[`<path fill="${colors[2]}" d="M24 39L55 22L86 39V76L55 94L24 76Z"/><path fill="white" d="M24 39L55 22L86 39L55 57Z"/><path fill="${colors[1]}" d="M55 57L86 39V76L55 94Z"/><path d="M34 65l-5-6 5-2m10 5 5 7-5 1" fill="none"/>`,
+ `<path d="M55 30V56H23V82M55 56H87V82M55 56V82" fill="none"/><circle cx="55" cy="30" r="13" fill="${colors[1]}"/><g fill="white"><circle cx="23" cy="82" r="11"/><circle cx="87" cy="82" r="11"/></g><circle cx="55" cy="82" r="11" fill="${colors[2]}"/>`,
+ `<path fill="${colors[2]}" d="M24 33V82a31 12 0 0 0 62 0V33Z"/><path fill="white" d="M24 48a31 12 0 0 0 62 0V66a31 12 0 0 1-62 0Z"/><ellipse cx="55" cy="33" rx="31" ry="12" fill="white"/>`][i]}</g></svg>`
+}
+const badge=c=>`<span class="badge ${c.draft?'draft':''}">${c.draft?'Entwurf':'● Gliederung öffentlich'}</span>`
+function show(s){
+ if(step===2)draftFields=Array.from(document.querySelectorAll('.fields input,.fields select'),el=>el.value)
+ step=s
+ $('steps').innerHTML=['Kurse','Kapitel','Auftrag'].map((t,i)=>`<button ${i===s?'aria-current="step"':''} onclick="go(${i})">${i+1} · ${t}</button>`).join('')
+ $('screen').innerHTML=[list,plan,order][s]()
+ if(s===1)update()
+ if(s===2&&draftFields)document.querySelectorAll('.fields input,.fields select').forEach((el,i)=>el.value=draftFields[i])
+}
+function go(s){
+ if(s===2&&!selected.size){info('Übungen auswählen','Wähle mindestens eine Übung im Kapitel aus.');return}
+ show(s)
+}
+function list(){
+ return `<div class="row spread"><h1>Meine Kurse</h1><button class="primary" onclick="info('Neuer Entwurf','Verfügbare Kursvorlage<br><strong>Einführung in Netzwerke</strong><p>Pro Vorlage kannst du eine Kursansicht anlegen.</p>')">＋ Neuer Entwurf</button></div>
+ <nav>${['Alle (3)','Veröffentlicht (2)','Entwürfe (1)'].map((t,i)=>`<button class="${filter===i?'active':''}" onclick="filter=${i};show(0)">${t}</button>`).join('')}</nav>
+ ${courses.map((c,i)=>filter&&filter!==(c.draft?2:1)?'':`<article>${art(i)}<div class="body"><div>
+ <div class="row spread">${badge(c)}<small>Geändert am ${c.date}</small></div>
+ <h2 style="margin-top:8px">${c.name}</h2><p>${c.group} · ${c.chapters.length} Kapitel</p></div>
+ <div class="row actions"><button class="primary" onclick="choose(${i})">Unterricht vorbereiten →</button><button onclick="preview(${i})">Schüleransicht</button>${c.draft?'':`<button class="link" onclick="share(${i})">Teilen</button>`}</div></div></article>`).join('')}`
+}
+function info(title,body){$('message').innerHTML=`<h2>${title}</h2><p>${body}</p>`;$('popup').showModal()}
+function preview(i){const c=courses[i];info(c.name,`Schüleransicht · Aufgaben im Kursraum bearbeiten<ol>${c.chapters.map(a=>'<li>'+a[0]+'</li>').join('')}</ol>`)}
+function share(i){info('Gliederung teilen',`${courses[i].name}<p>Der öffentliche Link zeigt nur die Kursgliederung. H5P-Aufgaben bleiben im Kursraum.</p><p class="tint bar">classroom.example/kurs/${i+1}</p><p>Im Produkt erscheinen hier der QR-Code und die Kopierfunktion.</p>`)}
+function plan(){
+ const c=courses[course],a=c.chapters[chapter]
+ return `<div class="row spread"><button class="link" onclick="show(0)">← Meine Kurse</button>${badge(c)}</div>
+ <h1>${c.name}</h1><div class="row spread"><p>${c.group} · Version 3</p><div class="row"><button class="link" onclick="preview(course)">Schüleransicht</button>${c.draft?'':`<button onclick="share(course)">Gliederung teilen</button>`}</div></div>
+ <div class="grid"><aside><input type="search" aria-label="Kapitel und Übungen suchen" placeholder="Kapitel suchen …" onfocus="this.parentNode.classList.add('open')" oninput="search(this.value)">
+ ${c.chapters.map((x,i)=>`<button class="${i===chapter?'active':''}" onclick="pick(${i},this)"><span class="num">0${i+1}</span><span>${x[0]}<small>${x.length===1?'Nur Lesetext':(x.length-1)+' Übungen'}</small></span></button>`).join('')}<p id="empty" hidden>Keine Treffer</p></aside>
+ <div><div class="panel"><small>KAPITEL 0${chapter+1}</small><h2>${a[0]}</h2>
+ <div class="row spread bar tint"><strong>Einführung</strong><button class="link" onclick="info('Einführung','Hier öffnet sich der Lesetext zum Kapitel „${a[0]}“.')">Lesen ↗</button></div>
+ ${a.length>1?`<div class="row spread actions"><h3>Übungen für den Auftrag</h3><button class="link" id="all" onclick="toggleAll()"></button></div>
+ ${a.slice(1).map((t,j)=>`<div class="item"><label><input type="checkbox" ${selected.has(j+1)?'checked':''} onchange="toggle(${j+1},this.checked)">${t}</label><button class="link" onclick="info('${t}','Im Produkt öffnet sich die Übung zum Ausprobieren.')">Testen ↗</button></div>`).join('')}
+ <div class="row spread bar tint"><strong id="count" aria-live="polite"></strong><button class="primary" id="next" onclick="go(2)">Zum Auftrag →</button></div>`:'<p>Für dieses Kapitel sind keine Übungen zugeordnet.</p>'}
+ <button class="link actions" onclick="info('Übungskatalog','Im Katalog kannst du einen Begleitauftrag zum Kapitel zusammenstellen.')">Begleitauftrag im Katalog zusammenstellen ↗</button></div>
+ ${!course&&!chapter?'<details><summary>Bestehende Aufträge mit diesen Übungen (1)</summary><p>[10a] Einstieg in Klassen · 15.12.2026</p></details>':''}</div></div>
+ <details><summary>Kurs verwalten</summary><p>Lerngruppen · Versionen vergleichen · ${c.draft?'Gliederung veröffentlichen':'Veröffentlichung zurückziehen'}</p></details>`
+}
+function search(q){
+ let count=0
+ document.querySelectorAll('aside button').forEach((b,i)=>{
+ const hit=courses[course].chapters[i].join(' ').toLowerCase().includes(q.trim().toLowerCase())
+ b.style.display=hit?'flex':'none';if(hit)count++
+ })
+ $('empty').hidden=!!count
+}
+function pick(i,b){
+ if(i===chapter){b.parentNode.classList.toggle('open');return}
+ draftFields=null;chapter=i;selected=new Set();show(1)
+}
+function toggle(i,on){if(on)selected.add(i);else selected.delete(i);update()}
+function toggleAll(){const on=selected.size!==courses[course].chapters[chapter].length-1
+ document.querySelectorAll('.item input').forEach((el,i)=>{el.checked=on;toggle(i+1,on)})}
+function update(){if(!$('count'))return
+ const n=courses[course].chapters[chapter].length-1
+ $('count').textContent=selected.size+' von '+n+' ausgewählt'
+ $('next').disabled=!selected.size
+ $('all').textContent=selected.size===n?'Auswahl aufheben':'Alle auswählen'
+}
+function order(){
+ const c=courses[course],a=c.chapters[chapter]
+ return `<button class="link" onclick="show(1)">← ${a[0]}</button><h1>Auftrag vorbereiten</h1><p>${c.name} · Kapitel ${chapter+1}</p>
+ <form class="panel actions" onsubmit="event.preventDefault();info('Auftrag geprüft','Die Vorschau endet hier. Es wurde kein Auftrag gespeichert oder verteilt.')">
+ <div class="row spread"><h2>Ausgewählte Übungen (${selected.size})</h2><button type="button" class="link" onclick="show(1)">Auswahl ändern</button></div>
+ ${a.map((t,i)=>selected.has(i)?`<div class="item"><strong style="color:var(--green)">✓</strong>${t}</div>`:'').join('')}
+ <div class="fields"><label>Titel<input required value="${a[0]}"></label><label>Gruppe im Titel<input placeholder="z. B. 10a" value="${['10a','9b',''][course]}"></label>
+ <label>Zugang<select><option>Mit Beitrittscode</option><option>Über Moodle</option><option>Code und Moodle</option></select></label>
+ <label>Löschfrist in Tagen<input type="number" min="1" required value="30"></label></div>
+ <p class="bar tint">Die Gruppe ergänzt nur den Titel. Der Auftrag wird dadurch niemandem automatisch zugewiesen.</p>
+ <div class="row spread actions"><button type="button" onclick="show(1)">Zurück zum Kapitel</button><button class="primary">Auftrag erstellen</button></div></form>`
+}
+resetDemo()
+show(1)
+</script>
+</html>
