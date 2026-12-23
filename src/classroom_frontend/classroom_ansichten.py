@@ -282,6 +282,63 @@ async def ansicht_create(request: Request, app, kind: str) -> Response:
     return RedirectResponse(f"{_texte(kind)['basis']}/{view.id}", status_code=303)
 
 
+def _material_detail(request, app, view, current, versions, revision, history, *, can_manage, can_publish):
+    """Zeigt den echten Zeitstrahl. Selten gebrauchte Aktionen sind eingeklappt."""
+    path = f"/classroom/ansichten/{view.id}"
+    name = html.escape(view.name)
+    status = "wird automatisch aktualisiert" if view.follow_release else (
+        f"Version {versions.index(current) + 1} von {len(versions)}")
+    if not view.published:
+        zugang = "Entwurf, nur für dich sichtbar"
+    elif view.rules.learning:
+        zugang = "Veröffentlicht, Dateien und Übungen mit Code"
+    else:
+        zugang = "Veröffentlicht, Zeitstrahl ohne Downloads"
+    aktionen = []
+    if can_manage:
+        aktionen.append(f"<a href='{path}/bearbeiten'>Inhalte bearbeiten</a>")
+    aktionen.append(f"<a href='{path}/vorschau' target='_blank' rel='noopener'>Als Schüler ansehen</a>")
+    if view.published:
+        aktionen.append(_public_link(view))
+    body = (seitenwechsel(view.kind, len(list_auftraege(app.state.db, request.state.lehrer_id)))
+            + f"<h1>{name}</h1><p>{zugang} · {status}</p>"
+            + f"<p class='view-links'>{' · '.join(aktionen)}</p>")
+    if can_publish and not view.published:
+        body += (f"<form method='post' action='{path}/veroeffentlichen'>{revision}"
+                 "<button>Veröffentlichen</button></form>")
+    body += ("<h2>Zeitstrahl</h2>"
+             f"<iframe class='view-timeline' src='{path}/vorschau' title='Zeitstrahl {name}'></iframe>")
+    if can_manage:
+        if view.follow_release:
+            updates = ("<p>Neue Materialien werden automatisch übernommen. "
+                       "Eine Versionswahl beendet die automatische Aktualisierung.</p>")
+        else:
+            updates = (f"<form method='post' action='{path}/folgen'>{revision}"
+                       "<p>Diese Ansicht bleibt auf der gewählten Version. Bei automatischer Aktualisierung "
+                       "gelten deine Filter auch für neue Inhalte und die veröffentlichte Ansicht.</p>"
+                       "<button>Neue Materialien automatisch übernehmen</button></form>")
+        rollback = (f"<form method='post' action='{path}/rollback'>{revision}"
+                    "<button type='submit'>Vorherige Version wiederherstellen</button></form>"
+                    if versions.index(current) > 0 else "")
+        hinweis = ("<p>Änderungen an Name und Version sind sofort öffentlich sichtbar.</p>"
+                   if view.published else "")
+        body += (f"<details class='view-more'><summary>Versionen und Aktualisierung</summary>{hinweis}{updates}"
+                 f"<ul class='view-releases'>{''.join(history)}</ul>{rollback}</details>"
+                 "<details class='view-more'><summary>Umbenennen oder löschen</summary>"
+                 f"<form method='post' action='{path}/umbenennen' class='view-form'>{revision}"
+                 f"<label><span>Name</span><input name='name' required maxlength='{MAX_VIEW_NAME}' "
+                 f"value='{html.escape(view.name, quote=True)}'></label><button type='submit'>Umbenennen</button></form>"
+                 f"<form method='post' action='{path}/loeschen'>{revision}"
+                 "<p>Der Link verfällt. Die Inhalte bleiben erhalten.</p>"
+                 "<button type='submit'>Ansicht löschen</button></form></details>")
+    if can_publish and view.published:
+        body += ("<details class='view-more'><summary>Veröffentlichung zurückziehen</summary>"
+                 "<p>Der Link ist danach nicht mehr erreichbar.</p>"
+                 f"<form method='post' action='{path}/zurueckziehen'>{revision}"
+                 "<button>Veröffentlichung zurückziehen</button></form></details>")
+    return body
+
+
 async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, preview=False) -> Response:
     fehler = _produktfehler(app)
     if fehler:
@@ -323,37 +380,26 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
         body += f"<a href='{basis}'>Zur Übersicht</a>"
         return HTMLResponse(_cr_page(view.name, body, request, app))
     publication = _public_link(view)
-    if kind == "material":
-        if can_manage:
-            publication += f" · <a href='{basis}/{view.id}/bearbeiten'>Inhalte bearbeiten</a>"
-        publication += (f" · <a href='{basis}/{view.id}/vorschau' target='_blank' rel='noopener'>"
-                        "Zeitstrahl-Vorschau</a>")
     if can_publish:
         action, label = (("zurueckziehen", "Veröffentlichung zurückziehen") if view.published
                          else ("veroeffentlichen", "Veröffentlichen"))
         publication += (f"<form method='post' action='{basis}/{view.id}/{action}'>{revision}"
                         f"<button>{label}</button></form>")
-    updates = ""
-    if kind == "material" and can_manage:
-        if view.follow_release:
-            updates = ("<p>Neue Materialien werden automatisch übernommen. "
-                       "Eine Versionswahl beendet die automatische Aktualisierung.</p>")
-        else:
-            updates = (f"<form method='post' action='{basis}/{view.id}/folgen'>{revision}"
-                       "<p>Diese Ansicht bleibt auf der gewählten Version. Bei automatischer Aktualisierung "
-                       "gelten deine Filter auch für neue Inhalte und die veröffentlichte Ansicht.</p>"
-                       "<button>Neue Materialien automatisch übernehmen</button></form>")
     history = []
-    for release_id in reversed(versions):
+    for nummer, release_id in reversed(list(enumerate(versions, 1))):
         aktiv = release_id == current and not view.follow_release
         history.append(
-            f"<li><code>{html.escape(release_id[:12])}</code> "
+            f"<li>Version {nummer} <code>{html.escape(release_id[:12])}</code> "
             f"<form method='post' action='{basis}/{view.id}/release' class='inline'>{revision}"
             f"<input type='hidden' name='release_id' value='{release_id}'>"
             f"<button type='submit' {'disabled' if aktiv else ''}>"
             f"{'Verwendet' if aktiv else 'Version verwenden'}</button>"
             "</form></li>"
         )
+    if kind == "material":
+        body = _material_detail(request, app, view, current, versions, revision, history,
+                                can_manage=can_manage, can_publish=can_publish)
+        return HTMLResponse(_cr_page(view.name, body, request, app))
     position = versions.index(current)
     rollback = (f"<form method='post' action='{basis}/{view.id}/rollback' class='inline'>{revision}"
                 "<button type='submit'>Vorherige Version wiederherstellen</button></form>" if position > 0 else "")
@@ -366,7 +412,7 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
             + "<p class='hint'>Nur öffentliche Titel und Struktur; Lösungen, verborgene Kapitel und Dateiinhalte sind ausgenommen.</p>"
             + _outline_html(outline) + "</section>")
     if can_manage:
-        body += updates + (
+        body += (
             f"<h2>Versionsverlauf</h2><ul class='view-releases'>{''.join(history)}</ul>{rollback}"
             + f"<h2>{texte['singular']} verwalten</h2>"
             + f"<form method='post' action='{basis}/{view.id}/umbenennen' class='view-form'>{revision}"

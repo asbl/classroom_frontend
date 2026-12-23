@@ -186,10 +186,12 @@ def test_material_view_anlegen_navigation_und_public_filter(classroom):
         assert "Release-Scope" not in overview and "Noch keine Views" not in overview
         detail = client.get(f"/classroom/ansichten/{view_id}")
         assert detail.status_code == 200
-        assert "Meine Klasse" in detail.text and "Gliederungsvorschau" in detail.text
-        assert "Öffentliche Übung" in detail.text and "Version zwei" in detail.text
-        assert "Veröffentlichungslink" in detail.text and "Versionsverlauf" in detail.text
-        assert "Ansicht verwalten" in detail.text and "Release-Versionen" not in detail.text
+        assert "Meine Klasse" in detail.text and "Gliederungsvorschau" not in detail.text
+        vorschau = re.search(r"<iframe class='view-timeline' src='([^']+)'", detail.text)[1]
+        zeitstrahl = client.get(vorschau).text
+        assert "Öffentliche Übung" in zeitstrahl and "Version zwei" in zeitstrahl
+        assert "Veröffentlichungslink" in detail.text and "Versionen und Aktualisierung" in detail.text
+        assert "Umbenennen oder löschen" in detail.text and "Release-Versionen" not in detail.text
         for marker in ("INTERN", "LOESUNG", "HIDDEN", "GEHEIM"):
             assert marker not in detail.text
 
@@ -449,7 +451,7 @@ def test_veraltete_formulare_werden_abgewiesen(classroom):
             result = client.post(detail + "/" + action,
                                  data={"revision": stale, "release_id": first, "name": "Alt"})
             assert result.status_code == 409
-        assert "Zweite" in client.get(detail).text
+        assert "Zweite" in client.get(detail + "/vorschau").text
         before = _revision(client, detail)
         link = _publish_view(client, "material", ident)
         assert client.post(detail + "/zurueckziehen", data={"revision": before}).status_code == 409

@@ -52,6 +52,12 @@ h3 { margin: 1rem 0 0.4rem; font-size: 1rem; color: #374151; }
 .view-releases { list-style: none; padding: 0; display: grid; gap: .4rem; }
 .view-releases li { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .view-releases form { margin: 0; }
+.view-timeline { display: block; width: 100%; height: 75vh; min-height: 24rem; border: 1px solid var(--linie);
+  border-radius: .75rem; background: white; }
+.view-more { border-top: 1px solid var(--linie); margin: 0; }
+.view-timeline + .view-more { margin-top: 1.5rem; }
+.view-more summary { padding: .8rem 0; cursor: pointer; font-weight: 600; }
+.view-more form { margin: .6rem 0 1rem; }
 .view-collection { margin: 1rem 0; }
 .view-entries { list-style: none; padding: 0; display: grid; gap: .35rem; }
 .view-entries li { display: flex; flex-direction: column; padding: .45rem .55rem;
