@@ -4,11 +4,12 @@ from datetime import date
 from html import escape
 from urllib.parse import quote
 
-from classroom_core.classroom_basis import MAX_TITEL
+from classroom_core.classroom_basis import MAX_TITEL, asset_version
 from classroom_core.gruppen import ZUGEWIESEN
 
-from .lerngruppen import gruppenfeld, zuordnungen
-from .unterricht import _anker, _eintrag, auftragsfelder, stufe
+from .erweiterungspunkte import kurse
+from .lerngruppen import gruppenfeld, verknuepfungen, zuordnungen, zuweisung
+from .unterricht import _anker, _eintrag, auftragsfelder, bereich, stufe, zugang
 
 
 def staende(db, owner):
@@ -77,7 +78,7 @@ def _auftraege(db, view, auftraege, ziele):
     return "".join(teile)
 
 
-def _kapitel(view, nummer, titel, eintraege, dauer):
+def _kapitel(view, nummer, titel, eintraege, dauer, h5p):
     teile = [f'<section class="kurs-kapitel" data-titel="{escape(titel)}"><h3>{nummer} · {escape(titel)}</h3><ul>']
     weitere = []
     for entry in eintraege:
@@ -99,7 +100,7 @@ def _kapitel(view, nummer, titel, eintraege, dauer):
         teile.append(f'<details class="kurs-inhalte"><summary>Weitere Kursinhalte ({len(weitere)})</summary>'
                      f'<ul>{"".join(weitere)}</ul></details>')
     if len(weitere) == len(eintraege):
-        teile.append('<p>Keine direkt zuweisbaren Classroom-Übungen in diesem Kapitel. H5P-Aufgaben laufen im Kursraum.</p>')
+        teile.append(f'<p>Keine direkt zuweisbaren Classroom-Übungen in diesem Kapitel. {h5p}</p>')
     teile.append(f'<a class="begleiten" href="/classroom?neu=1&amp;kurs={view.id}&amp;kapitel={quote(titel[:MAX_TITEL], safe="")}#katalog">'
                  'Begleitauftrag im Katalog zusammenstellen →</a></section>')
     return "".join(teile)
@@ -107,6 +108,9 @@ def _kapitel(view, nummer, titel, eintraege, dauer):
 
 def kurs_html(db, view, current, outline, auftraege, liste, vorauswahl):
     from .classroom_katalog import _dauer
+    aufgaben = kurse(view.owner_id).get(view.scope.removeprefix("kurs-"))
+    h5p = (f'<a href="{escape(aufgaben.url)}">H5P-Aufgaben für eine Lerngruppe starten →</a>' if aufgaben
+           else "H5P-Aufgaben laufen im Kursraum.")
     kapitel = [(s["title"] if len(outline) == 1 else f'{lesson["title"]} · {s["title"]}', s["entries"])
                for lesson in outline for s in lesson["sections"]]
     if not kapitel:
@@ -125,7 +129,7 @@ def kurs_html(db, view, current, outline, auftraege, liste, vorauswahl):
         optionen.append(f'<option value="{i}">{i+1} · {escape(titel)}</option>')
         links.append(f'<button type="button" data-kapitel="{i}">{i+1} · {escape(titel)}'
                      f'<small>{n} zuweisbar</small></button>')
-        inhalte.append(_kapitel(view, i+1, titel, items, dauer))
+        inhalte.append(_kapitel(view, i+1, titel, items, dauer, h5p))
     sprung = ausgabe = ""
     if ziele:
         sprung = '<button type="button" id="kurs-sprung" hidden>Zum Auftrag ↓</button>'
@@ -159,3 +163,22 @@ def kurs_html(db, view, current, outline, auftraege, liste, vorauswahl):
         <button type="button" id="kurs-mehr" data-plan="1" hidden>Alle Übungen anzeigen →</button>
         </section>{ausgabe}</div></form>
         <div id="kurs-bilanz">{_auftraege(db, view, auftraege, ziele)}</div></div>"""
+
+
+def detail_html(db, view, *, status, kurslink, teilen, schalter, current, plan, auftraege, liste, vorauswahl):
+    """Kursspezifischer Teil der Ansichtsseite; Versionsverlauf und Verwaltung ergänzt der Kern."""
+    basis = "/classroom/kurse"
+    aufgaben = kurse(view.owner_id).get(view.scope.removeprefix("kurs-"))
+    if aufgaben:
+        kurslink = f'<a class="knopf" href="{escape(aufgaben.url)}">H5P-Aufgaben und Lernstand</a>' + kurslink
+    return (f'<link rel="stylesheet" href="/classroom-kurs.css?v={asset_version()}">'
+            f'<div class="kurskopf"><div><a href="{basis}">← Meine Kurse</a>'
+            f'<h1>{escape(view.name)}</h1><small>{bereich(view.scope)} · {status} · {zugang(view)}</small></div>'
+            f'<div class="werkzeuge">{kurslink}<a class="knopf" href="{basis}/{view.id}/vorschau" target="_blank" '
+            f'rel="noopener">Schüleransicht ↗</a></div></div>{teilen}'
+            + f'<template id="zuweisung">{zuweisung(db, liste)}</template>'
+            + kurs_html(db, view, current, plan, auftraege, liste, vorauswahl)
+            + verknuepfungen(db, view, liste)
+            + '<details class="gruppe"><summary>Veröffentlichung</summary>'
+            + '<p>Der öffentliche Link zeigt nur die Kursgliederung. H5P-Aufgaben bleiben geschützt.</p>'
+            + schalter + '</details>')

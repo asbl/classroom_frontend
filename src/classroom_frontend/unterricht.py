@@ -18,6 +18,7 @@ from classroom_core.view_rules import apply_rules, entries
 from classroom_core.view_store import get_view, list_views, permitted
 from classroom_core.classroom_basis import ClassroomError
 
+from .erweiterungspunkte import arten
 from .material_zeitstrahl import _lesson
 
 
@@ -46,6 +47,8 @@ def startkarten(db, owner):
     zuletzt = zuletzt_besucht(db, owner)
     teile = ['<div class="startkarten">']
     for kind, title, path in [("material", "Material", "ansichten"), ("course", "Kurse", "kurse")]:
+        if kind not in arten():
+            continue
         views = [v for v in list_views(db, owner_id=owner, kind=kind)
                  if permitted(db, owner, kind, v.scope, "read")]
         teile.append(f'<section><h2><a href="/classroom/{path}">{title} →</a></h2>')
@@ -261,7 +264,7 @@ def begleitkurs(db, owner, ident):
     if not re.fullmatch(r"[1-9][0-9]{0,17}", str(ident)):
         return None
     view = get_view(db, int(ident), owner_id=owner)
-    if view and view.kind == "course" and permitted(db, owner, view.kind, view.scope, "read"):
+    if view and view.kind == "course" and view.kind in arten() and permitted(db, owner, view.kind, view.scope, "read"):
         return view
     return None
 
@@ -281,7 +284,7 @@ def ursprung(db, owner, positionen, gruppe=None, *, dashboard=False):
     if not isinstance(pos.get("planung"), int):
         return ""
     view = get_view(db, pos["planung"], owner_id=owner)
-    if not view or not permitted(db, owner, view.kind, view.scope, "read"):
+    if not view or view.kind not in arten() or not permitted(db, owner, view.kind, view.scope, "read"):
         return ""
     path = "ansichten" if view.kind == "material" else "kurse"
     ziel = _anker("|".join((pos["klasse"], pos["stunde"], pos["set"])))

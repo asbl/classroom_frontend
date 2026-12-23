@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from .classroom_konten import _cr_page, _cr_require
 from .cockpit import inhalte, oeffentlich
+from .erweiterungspunkte import menueziel
 from .schuelerportal import HEADERS, seite
 
 
@@ -36,7 +37,7 @@ def _ablauf(db, sid, views, *, liste=None, gast=False):
             elif not gast and aid:
                 link = f'<a href="/classroom/auftraege/{aid}">Live-Matrix</a>'
         elif art == "Spiel":
-            link = '<a href="/classroom/spiele">Live-Spiele</a>'
+            link = f'<a href="{e(ziel)}">Live-Spiele</a>' if (ziel := menueziel("spiele")) else ""
         minuten += dauer
         items.append(f'<li><b>{dauer} min</b> · {e(titel)} {link}</li>')
     return f'<p>{minuten} Minuten</p><ol class="phasen">{"".join(items)}</ol>'

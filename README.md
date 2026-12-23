@@ -304,11 +304,25 @@ Frontend-Paket ohne Verbindung zur Material-Domain.
 
 ## Plugins
 
-Optionale Funktionen kommen als installierte Pakete mit Entry-Point `classroom.plugins`
-und werden nur geladen, wenn `OM_PLUGINS` sie nennt (kommagetrennt). Ohne die Variable
-entstehen keine Routen, Tabellen oder Menüänderungen. Schnittstelle:
-`src/classroom_frontend/erweiterungen.py`. Das Kurse-Plugin liegt in `h5p-courses`
-(`OM_PLUGINS=kurse`).
+Mitgelieferte und externe Plugins nutzen dieselbe Schnittstelle:
+`src/classroom_frontend/erweiterungen.py`. Aktive Plugins zeigt die Marketplace-Seite
+`/classroom/plugins`.
+
+| Plugin | Herkunft | Inhalt |
+| --- | --- | --- |
+| `kursplanung` | mitgeliefert | Kursansichten, Kursdashboard, Abgleich mit dem Kursraum |
+| `lernstand` | mitgeliefert | Erhebungen, Fördergruppen, Förderberichte, Lernstand-Build |
+| `live-spiele` | mitgeliefert | Beitrittsseite und Raumstart, Spiele-Dienst über den Marketplace |
+| `kurse` | Paket `h5p-courses` | H5P-Aufgaben im Classroom, erscheint mit unter „Meine Kurse“ |
+
+Mitgelieferte Plugins sind ohne weitere Angabe aktiv. `OM_PLUGINS` ist kommagetrennt, nennt
+externe Pakete (Entry-Point `classroom.plugins`) und schaltet mitgelieferte mit einem
+Minus ab: `OM_PLUGINS=kurse,-live-spiele`. Unbekannte Namen verhindern den Start.
+Ein abgeschaltetes Plugin hat keine Routen, Menüpunkte und Hintergrunddienste. Seine Daten
+bleiben gespeichert und die Löschfristen im Core gelten weiter.
+
+Der Kern importiert keine Plugin-Module, sondern liest nur `erweiterungspunkte.py`;
+`tests/test_erweiterungen.py` prüft diese Grenze.
 
 ## Lokaler Start mit zwei benachbarten Checkouts
 

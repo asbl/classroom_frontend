@@ -2,7 +2,7 @@
 
 import os
 import re
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -16,7 +16,6 @@ from classroom_core.lti import register_lti
 from classroom_core.routes import register_learning_routes
 from classroom_core.runtime import learning_lifespan
 from . import classroom, erweiterungen
-from .h5p_sync import synchronisation
 from .material_domain import register_domain
 
 PACKAGE = Path(__file__).parent
@@ -53,7 +52,9 @@ async def lifespan(app):
             raise RuntimeError('Zuerst lokal ein Administratorkonto einrichten')
         for starten in app.state.erweiterung.start:
             starten(app.state.db)
-        async with synchronisation(app):
+        async with AsyncExitStack() as dienste:
+            for dienst in app.state.erweiterung.lebensdauer:
+                await dienste.enter_async_context(dienst(app))
             yield
 
 
