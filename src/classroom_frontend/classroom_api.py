@@ -5,6 +5,7 @@ from datetime import date
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from classroom_core.config import Settings
+from classroom_core.feedback import GRUENDE
 from classroom_core.stats import ERR_RE
 from classroom_core.classroom_basis import (
     ClassroomError,
@@ -171,6 +172,8 @@ async def api_fortschritt_put(request: Request, settings: Settings, db: sqlite3.
         return JSONResponse({'detail': 'Ungültige Runde.'}, status_code=400, headers=SECURITY_HEADERS)
     if feedback is not None and (zaehler or not isinstance(feedback, dict)
             or feedback.get('wert') not in ('hilfreich', 'nicht-hilfreich')
+            or (feedback.get('grund') is not None and (feedback['wert'] != 'nicht-hilfreich'
+                or not isinstance(feedback['grund'], str) or feedback['grund'] not in GRUENDE))
             or not isinstance(feedback.get('text', ''), str) or len(feedback.get('text', '')) > 280):
         return JSONResponse({'detail': 'Ungültiges Feedback.'}, status_code=400, headers=SECURITY_HEADERS)
     put_fortschritt(db, pid, pos, status, zaehler, runde, feedback)

@@ -31,3 +31,16 @@
 #test::backdrop { background: #142535ad; }
 #app #test-zurueck { border: 0; padding: .4rem 0; background: none; color: inherit; text-decoration: underline; }
 #app #test .code button { font: .92rem/1.5 ui-monospace, monospace; }
+#uebung:has(#rundenfrage:not([hidden])) iframe { height: calc(100% - 9rem); }
+#rundenfrage { flex: 1 0 100%; }
+#rundenfrage fieldset { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0; padding: 0; border: 0; }
+#rundenfrage legend { padding: 0 0 .3rem; font-weight: 650; }
+#app #rundenfrage button { min-height: 2.75rem; padding: .5rem .8rem; border: 1px solid #949ba4; border-radius: .6rem;
+  background: white; color: #17191d; }
+#app #rundenfrage button[aria-pressed=true] { border-color: #184a66; background: #184a66; color: white; }
+#rundenfrage input { flex: 1 1 14rem; min-width: 0; min-height: 2.75rem; padding: .4rem .6rem; font: inherit;
+  border: 1px solid #949ba4; border-radius: .6rem; }
+#verbessert:not([hidden]) { margin-block: 1rem; padding: 1rem; }
+#verbessert h2 { margin: 0 0 .3rem; font-size: 1.1rem; }
+#verbessert ul { margin: 0; padding-left: 1.2rem; }
+#rundenfrage [hidden] { display: none; }

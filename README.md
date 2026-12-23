@@ -20,7 +20,7 @@ Bei `OM_PRODUCT=classroom` erscheinen „Meine Ansichten“ und „Meine Kurse�
 Admins vergeben unter „Freigaben verwalten“ je Benutzername und Materialsammlung oder Kurs ein Recht.
 Die Rechte bauen aufeinander auf.
 
-- **Lesen** erlaubt die Gliederungsvorschau der aktiven Version und eigener vorhandener Ansichten.
+- **Lesen** erlaubt die Vorschau der aktiven Version und eigener vorhandener Ansichten.
 - **Verwalten** erlaubt zusätzlich eigene Entwürfe, Umbenennen, Versionswahl,
   Wiederherstellen einer früheren Version und Löschen.
 - **Veröffentlichen** erlaubt zusätzlich die anonyme Gliederung unter `/classroom/ansicht/<uuid>`
@@ -39,7 +39,7 @@ sind nicht Teil dieses MVP.
 
 ### Zeitstrahl für Material
 
-Über „Zeitstrahl-Vorschau“ öffnet die Lehrkraft auch private Entwürfe im Layout von Online-Material.
+Die Detailseite einer Materialansicht zeigt den Zeitstrahl direkt. Über „Als Schüler ansehen“ öffnet die Lehrkraft auch private Entwürfe im Layout von Online-Material.
 Die öffentliche Ansicht verwendet denselben Renderer. Die Stunden stehen nach Datum absteigend
 und lassen sich ohne JavaScript aufklappen. Für Dokumente erscheinen die bisherigen Platzhalter
 für fehlende Vorschaubilder. Persönliche Fortschritte, Lerncodes und Dateizugriffe bleiben außen vor.
@@ -123,3 +123,21 @@ per Rate-Limit gebremst, Schreibzugriffe im Cookie-Bereich (/classroom) zusätzl
 per Origin-Check (CSRF) geschützt, Logout nur per POST. Keine Tokens oder Codes in Logs.
 Nicht mit einer existierenden Datenbank neu initialisieren. Für Bestände nur eine
 geprüfte Classroom-Instanz mit ihren bisherigen Schlüsseln einbinden.
+
+## Rückmeldungen
+
+`/classroom/rueckmeldungen` sammelt, wo es Probleme gibt und wohin die Arbeit fließt.
+
+- **Lernende** tippen nach einer Übungsrunde auf „Passt“, „Zu schwer“, „Erklärung unklar“ oder
+  „Technik kaputt“. Ein Kommentar ist freiwillig.
+- **Lehrkräfte** nutzen „Problem melden“ im Seitenkopf. Die aktuelle Seite wird als Bezug übernommen.
+  Antworten erscheinen bei den eigenen Meldungen.
+- **Eltern** beantworten über einen befristeten Link drei Fragen ohne Konto. Jede Lehrkraft erzeugt und
+  widerruft ihre Links selbst. Vor dem ersten Einsatz mit der Schule abstimmen.
+- **Administration** sieht zusätzlich Prüfanlässe aus Bewertungen und Fehlerquoten, vergibt Status, Bereich
+  und Aufwand und kann eine Antwort als „Verbessert“ auf Material- und Elternseite zeigen.
+
+Ein Prüfanlass erscheint ab 15 Aufgaben mit 20 % Fehlern, ab drei Stimmen mit einem Drittel „nicht hilfreich“
+oder bei jeder Technikmeldung. Die Schwellen stehen in `classroom_core/rueckmeldungen.py`.
+Core und Frontend gemeinsam aktualisieren und vorher die Datenbank sichern. Die Tabellen kommen ohne neue
+Schema-Nummer hinzu.
