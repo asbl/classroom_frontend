@@ -173,8 +173,12 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
     spiele = f"<a href='{html.escape(ziel)}'>Live-Spiele</a>" if (ziel := menueziel("spiele")) else ""
     nav = f"<a href='/classroom#katalog'>Katalog</a>{spiele}<a href='/classroom/plugins'>Plugins</a>"
     if user:
-        from .classroom_ansichten import seitenwechsel
+        from .classroom_ansichten import UEBERSICHT, seitenwechsel
         nav = ""
+        if app.state.settings.product == "classroom":
+            hier = request.url.path == "/classroom" and request.query_params.get("ansicht") == "uebersicht"
+            nav = (f"<a href='{html.escape(menueziel('start', UEBERSICHT))}'"
+                   f"{' aria-current=\'page\'' if hier else ''}>Übersicht</a>")
         if "aria-label='Ansicht'" not in body and 'id="beamer"' not in body:
             route = request.url.path
             aktiv = next((key for path, key in [("auftraege", "auftraege"), ("spiele", "spiele"),
