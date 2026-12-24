@@ -73,6 +73,7 @@
     $('uebung').close();
     $('positionen').replaceChildren();
     $('beitritt-form').reset();
+    gruppe = false;
     zugangsart();
     $('code-fehler').textContent = $('pseudonym-fehler').textContent = '';
     aktuell = null;
@@ -328,8 +329,18 @@
     }
   }
 
+  // Auftragscodes haben 6, persönliche Codes 12 Zeichen.
+  function codeLaenge() { return $('code-input').value.replace(/[\s-]/g, '').length; }
+
   async function beitritt(ev) {
+    const laenge = codeLaenge();
+    // Ein persönlicher Code geht als normales Formular an „Mein Unterricht“.
+    if (laenge === 12) return;
     ev.preventDefault();
+    if (laenge > 6) {
+      $('code-fehler').textContent = 'Der Code ist unvollständig. Bitte prüfe die Eingabe.';
+      return;
+    }
     const start = ev.currentTarget.querySelector('button');
     if (start.disabled) return;
     start.disabled = true;
@@ -340,17 +351,19 @@
       var res = await g.fetch('/api/classroom/beitreten', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: code, pseudonym: $('persoenlich').checked ? '' : pseudonym,
-                               teilnehmercode: $('persoenlich').checked ? $('teilnehmercode').value : '' })
+        body: JSON.stringify({ code: code, pseudonym: gruppe ? '' : pseudonym,
+                               teilnehmercode: gruppe ? $('teilnehmercode').value : '' })
       });
       var data = await res.json().catch(function () { return {}; });
       if (!res.ok) {
         if (data.gruppe || res.status === 400) {
-          $('persoenlich').checked = Boolean(data.gruppe);
+          gruppe = Boolean(data.gruppe);
           zugangsart();
         }
         const feld = data.gruppe || res.status === 400 ? 'pseudonym' : 'code';
-        $(feld + '-fehler').textContent = (data.detail || 'Beitritt fehlgeschlagen.').replace('Pseudonym', 'Kürzel');
+        $(feld + '-fehler').textContent = data.gruppe && !$('teilnehmercode').value
+          ? 'Dieser Auftrag ist für eine Lerngruppe. Gib zusätzlich deinen persönlichen Code ein.'
+          : (data.detail || 'Beitritt fehlgeschlagen.').replace('Pseudonym', 'Kürzel');
         (data.gruppe ? $('teilnehmercode') : $(feld + '-input')).focus();
         status('');
         return;
@@ -364,16 +377,24 @@
     } finally { start.disabled = false; }
   }
 
+  let gruppe = false; // Der Auftrag gehört zu einer Lerngruppe und braucht zusätzlich den persönlichen Code.
   function zugangsart() {
-    const privat = $('persoenlich').checked;
-    $('kuerzel-label').hidden = $('pseudonym-input').hidden = $('pseudonym-input').disabled = privat;
-    $('teilnehmercode').hidden = $('teilnehmercode').disabled = !privat;
-    $('teilnehmercode').required = privat;
-    if (!privat) $('teilnehmercode').value = '';
+    const selbst = codeLaenge() > 6;
+    if (selbst) gruppe = false;
+    $('code-input').type = selbst ? 'password' : 'text';
+    $('kuerzel-label').hidden = $('pseudonym-input').hidden = $('pseudonym-input').disabled = selbst || gruppe;
+    $('teilnehmer-label').hidden = $('teilnehmercode').hidden = $('teilnehmercode').disabled = !gruppe;
+    $('teilnehmercode').required = gruppe;
+    if (!gruppe) $('teilnehmercode').value = '';
+    $('starten').textContent = selbst ? 'Mein Unterricht öffnen →' : 'Auftrag starten →';
   }
 
   function init() {
-    $('persoenlich').addEventListener('change', zugangsart);
+    $('code-input').addEventListener('input', () => {
+      gruppe = false;
+      $('code-fehler').textContent = '';
+      zugangsart();
+    });
     zugangsart();
     $('beitritt-form').addEventListener('submit', beitritt);
     $('vergessen').addEventListener('click', function () {
@@ -400,9 +421,9 @@
       tokenSpeichern('');
       zeigeBeitritt();
       $('code-input').value = code;
-      $('persoenlich').checked = start.get('gruppe') === '1';
+      gruppe = start.get('gruppe') === '1';
       zugangsart();
-      ($('persoenlich').checked ? $('teilnehmercode') : $('pseudonym-input')).focus();
+      (gruppe ? $('teilnehmercode') : codeLaenge() === 12 ? $('starten') : $('pseudonym-input')).focus();
     } else if (sitzung.token) synchronisieren();
     else zeigeBeitritt();
   }

@@ -183,19 +183,14 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
     spiele = f"<a href='{html.escape(ziel)}'>Live-Spiele</a>" if (ziel := menueziel("spiele")) else ""
     nav = f"<a href='/classroom#katalog'>Katalog</a>{spiele}"
     if user:
-        from .classroom_ansichten import UEBERSICHT, seitenwechsel
+        from .classroom_ansichten import seitenwechsel
         nav = ""
-        if app.state.settings.product == "classroom":
-            hier = request.url.path == "/classroom" and request.query_params.get("ansicht") == "uebersicht"
-            nav = (f"<a href='{html.escape(menueziel('start', UEBERSICHT))}'"
-                   f"{' aria-current=\'page\'' if hier else ''}>Übersicht</a>")
         if "aria-label='Ansicht'" not in body and 'id="beamer"' not in body:
             route = request.url.path
             aktiv = next((key for path, key in [("auftraege", "auftraege"), ("spiele", "spiele"),
                           ("ansichten", "material"), ("kurs", "course"), ("gruppen", "gruppen")] if route.startswith("/classroom/" + path)), "")
             body = seitenwechsel(aktiv, views=app.state.settings.product == "classroom") + body
         from .rueckmeldungen import melde_link
-        nav += f"<a href='{html.escape(melde_link(request.url.path))}'>Problem melden</a>"
         # Zahnrad: Verwaltung (Lehrer-Zugänge nur für Admins, Schüler-Zugänge = Aufträge/Beitrittscodes)
         zugaenge = "<a href='/classroom/plugins'>Plugins</a><a href='/classroom#auftraege'>Schüler-Zugänge</a>"
         db = app.state.db
@@ -205,7 +200,8 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
                 f" aria-label='Verwaltung'>{ICON_ZAHNRAD}</button>"
                 f"<div class='submenu'>{zugaenge}</div></div>")
         # ganz rechts: Account-Symbol mit Anmeldename, darunter Passwort ändern / Abmelden
-        nav += _konto_menue(user, "<a href='/classroom/konto'>Passwort ändern</a>")
+        nav += _konto_menue(user, f"<a href='{html.escape(melde_link(request.url.path))}'>Problem melden</a>"
+                                   "<a href='/classroom/konto'>Passwort ändern</a>")
     elif bereich := bereichskonten.konto(request, app):
         nav += _konto_menue(bereich[1])
     else:

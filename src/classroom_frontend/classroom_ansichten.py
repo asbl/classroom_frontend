@@ -71,7 +71,7 @@ def _produktfehler(app) -> Response | None:
     return None
 
 
-UEBERSICHT = "/classroom?ansicht=uebersicht"  # steht in der Titelleiste; /classroom selbst zeigt den Katalog
+UEBERSICHT = "/classroom?ansicht=uebersicht"  # erster Punkt der Navigation; /classroom selbst zeigt den Katalog
 
 
 def seitenwechsel(aktiv: str = "", auftrag_count: int | None = None, *, katalog: bool = False, views: bool = True) -> str:
@@ -87,6 +87,7 @@ def seitenwechsel(aktiv: str = "", auftrag_count: int | None = None, *, katalog:
     if not views:
         links = links[:2]
     if views:
+        links = (("start", UEBERSICHT, "Übersicht"), *links)
         links += (("lernstand", "", "Diagnose & Förderung"),)
     links += (("spiele", "", "Live-Spiele"),)
     links += (("rueckmeldungen", "/classroom/rueckmeldungen", "Rückmeldungen"),)
@@ -355,7 +356,7 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
                      "<button>Veröffentlichung zurückziehen</button></form>")
         body += f"<a href='{basis}'>Zur Übersicht</a>"
         return HTMLResponse(_cr_page(view.name, body, request, app))
-    from classroom_core.totp import qr_svg
+    from .qr import qr_svg
     from classroom_core.classroom_basis import asset_version
 
     path = f"{basis}/{view.id}"

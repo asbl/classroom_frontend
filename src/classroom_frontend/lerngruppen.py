@@ -15,6 +15,7 @@ from classroom_core.view_store import list_views, permitted
 from .classroom_konten import _cr_page, _cr_require
 from .erweiterungspunkte import GRUPPENLINKS, arten
 from .h5p_aktivitaeten import aktivitaeten
+from .qr import qr_svg
 from .cockpit import cockpit
 from .dateiabgabe import HINWEIS
 from . import materialstatistik
@@ -156,17 +157,20 @@ def _detail(db, settings, owner, gid, name, jobs):
     plugins = "".join(f'<a href="{BASIS}/{gid}/{pfad}">{escape(label)}</a>' for pfad, label in GRUPPENLINKS)
     mit_kursen = "course" in arten()
     h5p = '<a href="#lernstand">H5P-Lernstände</a>' if mit_kursen else ""
+    leer = "" if mitglieder else "<p>Lege zuerst Kürzel an. Danach druckst du die Codekarten für die Gruppe.</p>"
+    personen = f"""<h2 id="personen">Teilnehmer</h2>{leer}
+      <form class="view-form" method="post"><input type="hidden" name="aktion" value="hinzufuegen">
+      <label>Kürzel, eines pro Zeile<textarea name="kuerzel" placeholder="Fuchs 17" rows="{3 if mitglieder else 6}" required></textarea></label>
+      <small>Keine echten Namen eingeben. Die persönlichen Codes werden einmalig angezeigt.</small>
+      <button>Teilnehmer anlegen</button></form>"""
+    bereich = cockpit(db, settings, gid, owner, mitglieder)
     teile = [f"""<a href="{BASIS}">← Lerngruppen</a><h1>{escape(name)}</h1>
       <p>Gruppe {gid} · {len(mitglieder)} Teilnehmer · {len(auftraege)} Aufträge</p>
-      {cockpit(db, settings, gid, owner, mitglieder)}
+      {bereich if mitglieder else personen + bereich}
       <nav class="seitenwechsel">{sprung}<a href="#personen">Teilnehmer</a><a href="#inhalte">Material und Kurse</a>
         <a href="#aufgaben">Aufträge</a>{plugins}{h5p}</nav>
       {material}
-      <h2 id="personen">Teilnehmer</h2>
-      <form class="view-form" method="post"><input type="hidden" name="aktion" value="hinzufuegen">
-      <label>Kürzel, eines pro Zeile<textarea name="kuerzel" placeholder="Fuchs 17" rows="3" required></textarea></label>
-      <small>Keine echten Namen eingeben. Die persönlichen Codes werden einmalig angezeigt.</small>
-      <button>Teilnehmer anlegen</button></form>"""]
+      {personen if mitglieder else ""}"""]
     if any(not aktiv and not gesperrt for _, _, aktiv, gesperrt in mitglieder):
         teile.append(_aktion("ausgeben", "Erstcodes für neue Teilnehmer erstellen"))
     for mid, alias, aktiv, gesperrt in mitglieder:
@@ -201,9 +205,9 @@ def _detail(db, settings, owner, gid, name, jobs):
         else:
             teile.append(_aktion("verbinden", "Zuordnen", view.id))
         teile.append('</article>')
-    teile.append(f'<h2 id="aufgaben">Aufträge</h2><a class="knopf" href="/classroom?neu=1&amp;lerngruppe={gid}#katalog">Neuer Gruppenauftrag</a>')
-    teile.append('<p>Mit Freigabe genügt der persönliche Code. Beim Zurückziehen enden laufende Sitzungen '
-                 'dieses Auftrags. Bisherige Abgaben und Rückmeldungen bleiben gespeichert.</p>')
+    teile.append('<h2 id="aufgaben">Aufträge</h2>')
+    if not auftraege:
+        teile.append('<p>Noch keine Aufträge.</p>')
     for aid, titel, nonce, portal in auftraege:
         teile.append(f'<p><a href="/classroom/auftraege/{aid}">{escape(titel)}</a> · '
                      f'<a href="/classroom/auftraege/{aid}#auswertung">Auswertung</a></p>')
@@ -211,6 +215,9 @@ def _detail(db, settings, owner, gid, name, jobs):
         teile.append(f'<form method="post" class="inline"><input type="hidden" name="id" value="{aid}">'
                      f'<input type="hidden" name="stand" value="{nonce}">'
                      f'<button name="aktion" value="{"zurueck" if portal else "freigabe"}">{label}</button></form>')
+    if auftraege:
+        teile.append('<p><small>Mit Freigabe genügt der persönliche Code. Beim Zurückziehen enden laufende Sitzungen '
+                     'dieses Auftrags. Bisherige Abgaben und Rückmeldungen bleiben gespeichert.</small></p>')
     if mit_kursen:
         teile.append('<h2 id="lernstand">H5P-Lernstände</h2><p>Stand der letzten Übernahme aus dem Kursraum. '
                      'Die Administration richtet den automatischen Abgleich pro Import ein.</p>')
@@ -408,8 +415,13 @@ def registrieren(app):
         if form is None:
             body = _detail(db, app.state.settings, owner, gid, row[0], getattr(app.state, "h5p_jobs", {}))
         else:
-            cards = "".join(f'<article>{escape(row[0])} · <strong>{escape(alias)}</strong><br>Persönlicher Code · /classroom/mein '
-                            f'<code>{code[:6]}-{code[6:]}</code></article>' for alias, code in codes)
+            start = app.state.settings.base_url.rstrip("/")
+            cards = "".join(
+                f'<article>{escape(row[0])} · <strong>{escape(alias)}</strong>'
+                f'<div role="img" aria-label="QR-Code für {escape(alias)}">'
+                f'{qr_svg(start + "/classroom.html#code=" + code)}</div>'
+                f'Scannen oder eingeben auf<br><strong>{escape(start)}/classroom.html</strong>'
+                f'<code>{code[:6]}-{code[6:]}</code></article>' for alias, code in codes)
             body = (f'<h1>Persönliche Codes · {escape(row[0])}</h1><p>Nur jetzt sichtbar. Einzeln und vertraulich verteilen. '
                     f'Diese Seite kann gedruckt werden.</p><div class="codekarten">{cards}</div>'
                     f'<a href="{BASIS}/{gid}">Zur Gruppe</a>')

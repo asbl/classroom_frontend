@@ -131,7 +131,7 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
 
 
 def _praesentation(request, app, auftrag, code, *, neu=False):
-    from classroom_core.totp import qr_svg
+    from .qr import qr_svg
 
     titel = "Auftrag angelegt" if neu else "Neuer Beitrittscode"
     clear = f" data-geleert='{request.state.lehrer_id}'" if neu else ""
@@ -145,7 +145,7 @@ def _praesentation(request, app, auftrag, code, *, neu=False):
         zugang = f"""<div class="qr-code" role="img" aria-label="QR-Code zum Beitritt">{qr}</div>
             <p>QR-Code scannen oder Code auf <strong>{html.escape(url)}</strong> eingeben</p>"""
     if gruppe:
-        zugang += "<p>Wähle „Persönlicher Code“ und gib zusätzlich deinen eigenen Code ein.</p>"
+        zugang += "<p>Danach erscheint das Feld „Persönlicher Code“ für deinen eigenen Code.</p>"
     moodle = (f"<p>Für Moodle eintragen <code>classroom={html.escape(code)}</code></p>"
               if auftrag["modus"] != "code" else "")
     body = f"""
