@@ -59,7 +59,7 @@ def test_upload(gruppe, scanner):
     assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 
-def test_datei_mit_text_und_portalwiderruf(gruppe, scanner):
+def test_datei_mit_text(gruppe, scanner):
     c, codes = gruppe
     assert c.post("/classroom/auftraege", data=FORM | {"datei":"ja"}).is_success
     assert "datei&quot;: true" in c.get("/classroom?kopie=1").text
@@ -68,10 +68,6 @@ def test_datei_mit_text_und_portalwiderruf(gruppe, scanner):
     res = c.post(P + "/abgabe/1", data={"text": "Meine Antwort"}, files={"datei": ("antwort.pdf", daten)})
     assert "Meine Antwort" in res.text and "antwort.pdf" in res.text
     assert c.get(P + "/datei/1").content == daten
-    import re
-    stand = re.search(r'name="stand" value="([^"]+)"', c.get(B).text)[1]
-    c.post(B, data=dict(aktion="zurueck", id=1, stand=stand))
-    assert c.get(P + "/datei/1").status_code == 404
     assert c.get(B + "/datei/1/1").content == daten
 
 

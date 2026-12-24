@@ -97,20 +97,20 @@ oder Erneuern. Die Sitzung läuft höchstens acht Stunden. Auf geteilten Geräte
 Portal abmelden. „Auftrag verlassen“ beendet nur die einzelne Übungsansicht.
 Das Abmelden entwertet auch die aus dieser Portalsitzung gestarteten Aufträge.
 
-Die Lehrkraft kann einen Gruppenauftrag beim Anlegen oder später in der Gruppe für
-die Schülerstartseite freigeben. Erst dann genügt der persönliche Code für diesen
-Auftrag. Bestehende Aufträge bleiben beim Update ohne Freigabe. Das Zurückziehen
-beendet laufende Sitzungen des Auftrags. Der Zugang über beide Codes bleibt möglich.
+Jeder Gruppenauftrag erscheint dort für alle zugewiesenen Mitglieder, auch ohne
+Auftragscode. Eine gesonderte Freigabe gibt es nicht. Wer einen Auftrag nicht mehr
+sehen soll, wird über die Teilgruppe ausgenommen oder der Auftrag wird gelöscht.
+Ältere, nicht freigegebene Gruppenaufträge gibt der Start der Anwendung frei.
 
 ### Text und Dateien abgeben
 
-Im Katalog oder in der Material- bzw. Kursansicht die Lerngruppe wählen, die
-Schülerstartseite aktivieren und den Abgabeauftrag eintragen. Mit „Datei als
+Im Katalog oder in der Material- bzw. Kursansicht die Lerngruppe wählen und
+den Abgabeauftrag eintragen. Mit „Datei als
 Antwort erlauben“ können die zugewiesenen Mitglieder Text, eine Datei oder beides
 zusammen verbindlich abgeben. Bestehende Textaufgaben bleiben reine Textaufgaben.
 Unter „Abgaben & Feedback“ kann die Lehrkraft die Anlage herunterladen und
 individuell antworten. Die persönliche Schülerseite bietet den Download der
-eigenen Abgabe, solange der Auftrag freigegeben und gültig ist.
+eigenen Abgabe, solange der Auftrag gültig ist.
 
 - Maximal **5 MiB** pro Abgabe, eine Datei, zusätzlich bis zu 6000 Zeichen Text.
 - Zulässig sind PDF, PNG, JPG/JPEG sowie UTF-8-Dateien mit den Endungen TXT, MD,

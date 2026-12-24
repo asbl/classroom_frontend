@@ -65,3 +65,23 @@ def test_tafelcode_im_portal_fuehrt_zum_auftrag(classroom):
         antwort = client.post("/classroom/mein/login", data={"code": "abc 123"}, follow_redirects=False)
         assert antwort.status_code == 303
         assert antwort.headers["location"] == "/classroom.html#code=ABC123"
+
+
+def test_gruppenauftraege_ohne_freigabe_werden_nachgeholt(classroom):
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        db = client.app.state.db
+        client.post("/classroom/gruppen", data={"name": "6a"})
+        karte = re.findall(r"<code>([A-Z0-9-]+)</code>", client.post(
+            "/classroom/gruppen/1", data={"aktion": "hinzufuegen", "kuerzel": "Fuchs"}).text)[0]
+        assert client.post("/classroom/auftraege", data={
+            "titel": "Plus", "modus": "code", "tage": "7", "lerngruppe": "1",
+            "pos": "app|addition.html|bis20|1"}).status_code == 200
+        client.post("/classroom/mein/login", data={"code": karte})
+        assert "Plus" in client.get("/classroom/mein").text
+        with db:
+            db.execute("UPDATE classroom_ausgaben SET portal=0")
+        assert "Plus" not in client.get("/classroom/mein").text
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        client.post("/classroom/mein/login", data={"code": karte})
+        assert "Plus" in client.get("/classroom/mein").text
