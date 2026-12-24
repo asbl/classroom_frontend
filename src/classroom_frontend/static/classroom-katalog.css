@@ -1,6 +1,8 @@
 /* classroom-katalog.css — öffentlicher Card-Katalog + Classroom-Lehrkraftbereich (serverseitige
    Seiten unter /classroom/...; CSP default-src 'self' erlaubt kein Inline-CSS). */
-:root { color-scheme: light; --linie: #e5e7eb; --muted: #6b7280; --panel: #f4f5f7; }
+/* Eine Breite für alle Seiten und kein Versatz durch die Scrollleiste: die Navigation bleibt stehen. */
+html { scrollbar-gutter: stable; }
+:root { color-scheme: light; --breite: 80rem; --linie: #e5e7eb; --muted: #6b7280; --panel: #f4f5f7; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; font: 16px/1.5 system-ui, sans-serif; color: #17191d; background: #fff; }
 .top { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; padding: 0.7rem 1.2rem;
@@ -29,17 +31,18 @@ nav a:hover { color: #17191d; }
   white-space: nowrap; }
 .menu .submenu .logout-form button:hover { background: var(--panel); color: #17191d; }
 .wrap { max-width: 60rem; margin: 0 auto; padding: 1.2rem; }
+.top { padding-inline: max(1.2rem, calc(50% - var(--breite) / 2 + 1.2rem)); }
+.top + .wrap { max-width: var(--breite); }
 h1 { margin: 0.4rem 0 0.8rem; }
 h2 { margin: 1.4rem 0 0.4rem; }
 h3 { margin: 1rem 0 0.4rem; font-size: 1rem; color: #374151; }
 .klasse { margin-bottom: 1.5rem; }
-.wrap:has(.katalog-layout) { max-width: 88rem; }
 .seitenwechsel { display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; margin: 0 0 0.8rem; }
 .seitenwechsel a { color: var(--muted); text-decoration: none; padding: 0.15rem 0; font-size: 0.95rem; }
 .seitenwechsel a:hover { color: #17191d; }
 
 .seitenwechsel a[aria-current='page'] {
-  border-bottom: 2px solid #164b69; color: #164b69; font-weight: 650; }
+  border-bottom: 2px solid #164b69; color: #164b69; }
 .view-form { display: grid; gap: .5rem; max-width: 32rem; margin: .6rem 0 1rem; }
 .view-releases { list-style: none; padding: 0; display: grid; gap: .4rem; }
 .view-releases li { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
@@ -124,7 +127,7 @@ details.gruppe summary { cursor: pointer; font-weight: 700; }
 .qr-code svg { display: block; width: min(18rem, 70vw); height: auto; }
 
 /* Materialauswahl und Zeitstrahl */
-.wrap:has(.view-editor) { max-width: 90rem; overflow-wrap: anywhere; }
+.wrap:has(.view-editor) { overflow-wrap: anywhere; }
 .view-editor { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 2rem; }
 .view-editor h2 { font-size: 1.15rem; margin: .75rem 0; }
 .view-editor section { position: sticky; top: .6rem; align-self: start; }
@@ -168,14 +171,13 @@ details.gruppe summary { cursor: pointer; font-weight: 700; }
 .unterricht:not(:has(~ #verwaltung:target, ~ #auswertung:target)) a[href='#live'],
 .unterricht:has(~ #verwaltung:target) a[href='#verwaltung'],
 .unterricht:has(~ #auswertung:target) a[href='#auswertung'] {
-  color: #164b99; font-weight: 650; border-bottom: 3px solid currentColor;
+  color: #164b99; border-bottom: 2px solid currentColor;
 }
 :root { --muted: #50627a; --linie: #dce5ef; --panel: #f3f7fc }
 :focus-visible { outline: 3px solid #ae5400; outline-offset: 3px }
 .top { background: #f3f7fc; flex-wrap: wrap }
 .top nav { flex-wrap: wrap }
 .brand, .wrap a:not(.knopf,.korb-link,.karten-link) { color: #174e97 }
-.wrap:has(#live) { max-width: 84rem }
 .wrap h1, .wrap h2 { overflow-wrap: anywhere; color: #142e50 }
 .wrap h1 { font-size: clamp(1.6rem, 4vw, 2rem) }
 .seitenwechsel { border-bottom: 1px solid var(--linie); margin-bottom: 1.3rem }
@@ -252,7 +254,6 @@ button:disabled { opacity: .55; cursor: default }
 @media (max-width: 24rem) { #beamer code { font-size: 7vw } }
 
 /* Unterrichtsplanung und Materialauswahl */
-.wrap:has(.plan, .plankarten) { max-width: 76rem }
 .startkarten, .plankarten { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr)); margin: 1.25rem 0 }
 .startkarten > section, .plan-karte, .einheit, .teilen { min-width: 0; border: 1px solid var(--linie); border-radius: .9rem; padding: 1rem; overflow-wrap: anywhere }
 .startkarten > section, .plan-karte { background: var(--panel) }
@@ -363,7 +364,6 @@ button:disabled { opacity: .55; cursor: default }
 .portal input::file-selector-button { padding:.45rem; color:#154e99; background:#e8f2ff; border:0; border-radius:.4rem }
 
 /* Materialplanung – dieselbe Gliederung wie der Online-Material-Zeitstrahl */
-.wrap:has(.ansicht-kopf) { max-width: 62rem }
 .ansicht-kopf, .plan-suche, .plan-auswahl {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem;
 }

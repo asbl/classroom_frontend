@@ -16,6 +16,7 @@ from classroom_core.config import Settings
 from classroom_core.classroom_basis import (
     LOG,
     asset_version,
+    list_auftraege,
 )
 from . import bereichskonten
 from .erweiterungspunkte import menueziel
@@ -189,7 +190,9 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
             route = request.url.path
             aktiv = next((key for path, key in [("auftraege", "auftraege"), ("spiele", "spiele"),
                           ("ansichten", "material"), ("kurs", "course"), ("gruppen", "gruppen")] if route.startswith("/classroom/" + path)), "")
-            body = seitenwechsel(aktiv, views=app.state.settings.product == "classroom") + body
+            konto = _lehrer(app.state.db, user)
+            body = seitenwechsel(aktiv, len(list_auftraege(app.state.db, konto["id"])) if konto else None,
+                                 views=app.state.settings.product == "classroom") + body
         from .rueckmeldungen import melde_link
         # Zahnrad: Verwaltung (Lehrer-Zugänge nur für Admins, Schüler-Zugänge = Aufträge/Beitrittscodes)
         zugaenge = "<a href='/classroom/plugins'>Plugins</a><a href='/classroom#auftraege'>Schüler-Zugänge</a>"
