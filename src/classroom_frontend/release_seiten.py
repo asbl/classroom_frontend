@@ -35,6 +35,7 @@ from .classroom_konten import _cr_require
 GUELTIG = 12 * 60 * 60
 GUELTIG_LERNEN = 4 * 60 * 60
 _BETRACHTER = "viewer/excalideck/"
+KOPIE_DECK = "kopie.excalidraw"
 # Quelltexte gehören nicht dazu: Keine Seite verweist darauf.
 _ROLLEN = ("url", "deck", "script", "pdf", "html", "thumb")
 _TYPEN = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
@@ -109,7 +110,7 @@ def _ziel(settings, scope: str, seite: str):
     return None
 
 
-def _datei(settings, daten: dict, pfad: str) -> bytes | None:
+def _datei(settings, db, daten: dict, pfad: str) -> bytes | None:
     if pfad.startswith(_BETRACHTER):
         if not daten.get("v"):
             return None
@@ -118,6 +119,12 @@ def _datei(settings, daten: dict, pfad: str) -> bytes | None:
         if not datei.is_relative_to(wurzel / _BETRACHTER) or not datei.is_file():
             return None
         return datei.read_bytes()
+    if "m" in daten:   # eigene Kopie: außer dem Betrachter nur das eigene Deck
+        if pfad != KOPIE_DECK:
+            return None
+        zeile = db.execute("SELECT inhalt FROM classroom_materialkopien WHERE id=? AND lehrer=?",
+                           (daten["m"], daten["u"])).fetchone()
+        return zeile[0] if zeile else None
     _, directory, _, selected, _, _, envelope = _selection(
         settings.release_root, daten["s"], "material", daten["r"], True)
     href = f"{daten['s']}/{pfad}"
@@ -196,7 +203,7 @@ async def inhalt(app, request: Request, prefix: str, ticket: str, pfad: str, set
     if daten is None or ".." in PurePosixPath(pfad).parts or not _berechtigt(app.state.db, daten):
         return _fehlt()
     try:
-        data = await run_in_threadpool(_datei, settings, daten, pfad)
+        data = await run_in_threadpool(_datei, settings, app.state.db, daten, pfad)
     except (OSError, ValueError, ReleaseError):
         return _fehlt()
     if data is None:
