@@ -145,7 +145,7 @@ def _praesentation(request, app, auftrag, code, *, neu=False):
         zugang = f"""<div class="qr-code" role="img" aria-label="QR-Code zum Beitritt">{qr}</div>
             <p>QR-Code scannen oder Code auf <strong>{html.escape(url)}</strong> eingeben</p>"""
     if gruppe:
-        zugang += "<p>Danach erscheint das Feld „Persönlicher Code“ für deinen eigenen Code.</p>"
+        zugang += "<p>Danach gibst du den Code von deiner Karte ein.</p>"
     moodle = (f"<p>Für Moodle eintragen <code>classroom={html.escape(code)}</code></p>"
               if auftrag["modus"] != "code" else "")
     body = f"""

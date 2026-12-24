@@ -18,20 +18,22 @@
     <section id="beitritt" hidden>
       <h1>Starte deine Übungen</h1>
       <form id="beitritt-form" method="post" action="/classroom/mein/login">
-        <label for="code-input">Dein Code</label>
+        <label id="code-label" for="code-input">Dein Code</label>
         <input id="code-input" name="code" placeholder="ABC123" autocomplete="off"
                autocapitalize="characters" spellcheck="false" maxlength="20" required>
-        <small>Auftragscode von der Tafel oder dein persönlicher Code von der Karte.</small>
+        <small id="code-hinweis">Von deiner Karte oder von der Tafel.</small>
         <span id="code-fehler" role="alert"></span>
-        <label id="teilnehmer-label" for="teilnehmercode" hidden>Persönlicher Code</label>
+        <label id="teilnehmer-label" for="teilnehmercode" hidden>Dein Code</label>
         <input id="teilnehmercode" type="password" placeholder="XXXXXX-XXXXXX"
                autocomplete="off" maxlength="16" hidden disabled>
+        <small id="teilnehmer-hinweis" hidden>Dieser Auftrag ist für deine Lerngruppe. Gib den Code von deiner Karte ein.</small>
         <label id="kuerzel-label" for="pseudonym-input">Dein Kürzel</label>
         <input id="pseudonym-input" name="pseudonym" placeholder="z. B. Tisch 3" autocomplete="off"
                spellcheck="false" maxlength="32" aria-describedby="hinweis">
         <span id="pseudonym-fehler" role="alert"></span>
         <small id="hinweis">Bitte keinen echten Namen verwenden. Deine Lehrkraft sieht dein Kürzel, deine Ergebnisse und freiwillige Kommentare.</small>
         <button id="starten" class="primaer">Auftrag starten →</button>
+        <button type="button" id="anderer-code" hidden>Anderen Code eingeben</button>
       </form>
     </section>
     <section id="auftrag" hidden>
