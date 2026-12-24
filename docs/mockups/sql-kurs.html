@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL-Kurs in Classroom</title>
+<style>
+/* Aufbau: Umschalter für vier Ansichten, darunter je eine Ansicht. Farben: Petrol aus classroom-katalog.css. */
+:root{color-scheme:light dark;
+ --ink:var(--foreground,light-dark(#17191d,#e8edf1));--paper:var(--card,light-dark(#fff,#182129));
+ --line:var(--border,light-dark(#dde3e7,#36424c));--mut:color-mix(in srgb,var(--ink) 68%,transparent);
+ --akz:light-dark(#164b69,#8cc6e6);--akzbg:color-mix(in srgb,var(--akz) 11%,var(--paper));
+ --gut:light-dark(#1b7350,#6fd0a4);--gutbg:color-mix(in srgb,var(--gut) 15%,var(--paper));
+ --warn:light-dark(#a34a09,#f3ab6a);--warnbg:color-mix(in srgb,var(--warn) 14%,var(--paper));
+ --leer:color-mix(in srgb,var(--ink) 9%,var(--paper));
+ --r:var(--radius,10px);--mono:var(--font-mono,ui-monospace,"Cascadia Code",Consolas,monospace)}
+*{box-sizing:border-box}
+html{padding-inline:8px}
+body{margin:0;color:var(--ink);font:14px/1.5 var(--font-sans,system-ui,sans-serif)}
+main{max-width:1180px;margin:auto;padding-block:8px}
+h1,h2,h3,p,ul,ol{margin:0}ul,ol{padding:0;list-style:none}
+h1{font-size:23px;line-height:1.25;text-wrap:balance}h2{font-size:17px;line-height:1.3}h3{font-size:14px}
+small,.mut{color:var(--mut);font-size:12.5px}
+code,pre,textarea.sql{font-family:var(--mono);font-size:13px}
+code{background:var(--leer);border-radius:4px;padding:1px 5px}
+pre{margin:0;padding:10px 12px;background:var(--leer);border-radius:8px;overflow-x:auto;white-space:pre-wrap}
+button,select,textarea{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button{cursor:pointer;font-weight:600}button:hover{border-color:var(--akz)}
+:focus-visible{outline:2px solid var(--akz);outline-offset:2px}
+.haupt{background:var(--akz);color:light-dark(#fff,#0c1c26);border-color:transparent}
+.text{border:0;background:none;padding:4px 0;color:var(--akz)}
+textarea{width:100%;display:block;resize:vertical}
+.reihe{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.weit{justify-content:space-between}
+.stapel{display:grid;gap:16px;min-width:0;align-content:start}.eng{gap:8px}
+.feld{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
+[hidden]{display:none!important}
+/* Umschalter */
+.schalter{display:flex;flex-wrap:wrap;gap:8px 22px;margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.schalter div{display:flex;gap:4px;align-items:center}.schalter span{font-size:12.5px;color:var(--mut);margin-right:4px}
+.schalter button{border-color:transparent;background:none}
+.schalter [aria-pressed=true]{background:var(--akzbg);color:var(--akz)}
+/* Schritte: Kreis = ausprobieren, Quadrat = prüfen */
+.s{font-style:normal;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;background:var(--leer);font-size:12px;font-weight:700;line-height:1;flex:none;color:var(--ink)}
+.s.a{border-radius:50%}
+.s.g{background:var(--gut);color:light-dark(#fff,#0c2219)}.s.b{background:var(--akzbg);box-shadow:inset 0 0 0 2px var(--akz)}
+.s.h{background:var(--warnbg);color:var(--warn);box-shadow:inset 0 0 0 2px var(--warn)}
+.punkte{display:flex;gap:5px;flex-wrap:wrap}
+.legende{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--mut)}.legende span{display:flex;gap:6px;align-items:center}
+.balken{display:flex;height:8px;border-radius:8px;background:var(--leer);overflow:hidden}.balken i{background:var(--gut)}.balken i.h{background:var(--warn)}.balken i.b{background:var(--akz)}
+/* Kurs */
+.ruhig{max-width:640px;margin-inline:auto;gap:26px}
+.kapitel{padding-bottom:8px}.kapitel.zu{padding:0;color:var(--mut)}.kapitel.zu h2{font-weight:500}
+.lektion{display:flex;gap:14px;align-items:center;min-height:50px;padding:8px 14px;border-radius:var(--r);font-size:15px}
+.lektion>span{flex:1;min-width:0}.lektion small{display:block}
+.lektion.jetzt{background:var(--akzbg);padding-block:14px;margin-block:4px}.lektion.jetzt b{font-size:17px}
+.marke{font-size:12px;font-weight:600;border-radius:20px;padding:2px 9px;background:var(--leer);white-space:nowrap}
+.marke.g{background:var(--gutbg);color:var(--gut)}.marke.h{background:var(--warnbg);color:var(--warn)}.marke.b{background:var(--akzbg);color:var(--akz)}
+.antwort{background:var(--akzbg);border-radius:var(--r);padding:14px;margin:2px 0 8px;display:grid;gap:8px;justify-items:start}
+.neu{border:0;background:var(--akz);color:light-dark(#fff,#0c1c26);border-radius:20px;padding:5px 12px;font-size:12.5px}
+.erfolge{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:18px 22px}
+.erfolge li{display:flex;gap:13px;align-items:center}.erfolge small{display:block}
+.abz{flex:none;width:46px;height:50px;display:grid;place-items:center;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:var(--leer);color:var(--mut);font:700 17px/1 var(--mono)}
+.abz.da{background:var(--akz);color:light-dark(#fff,#0c1c26)}
+.ohne-xp .spiel,.ohne-xp [data-a=l-erfolge]{display:none}
+mark{background:var(--warn);color:light-dark(#fff,#2a1504);border-radius:3px;padding:1px 3px}
+.tipps{display:grid;gap:10px}.tipps li{border-top:1px solid color-mix(in srgb,var(--warn) 30%,transparent);padding-top:9px;display:grid;gap:6px}
+.tipps pre{background:var(--paper)}
+[data-urteil][aria-pressed=true]{background:var(--akzbg);border-color:var(--akz);color:var(--akz)}
+.stimmen{width:100%}.stimmen th,.stimmen td{padding:7px 8px;border-top:1px solid var(--line);text-align:right!important}.stimmen th:first-child{text-align:left!important}.stimmen td.viel{color:var(--warn);font-weight:700}
+/* Aufgabe */
+.spieler{display:grid;grid-template-columns:172px minmax(0,1fr);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--paper)}
+.spieler nav{background:var(--leer);padding:14px 10px;font-size:13px}
+.spieler nav li button{border:0;background:none;width:100%;text-align:left;padding:6px 7px;font-weight:500;display:flex;gap:7px;justify-content:space-between;align-items:center;line-height:1.3}
+.spieler nav li button[aria-current]{background:var(--paper);font-weight:650;color:var(--akz)}
+.spieler nav h3{padding:0 7px;margin:4px 0 6px;font-size:13px}
+.leiste{display:flex;gap:16px;flex-wrap:wrap;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line)}
+.leiste .gruppe{display:flex;gap:5px;align-items:center}.leiste .gruppe+.gruppe::before{content:"";width:1px;height:16px;background:var(--line);margin-right:11px}
+.leiste small{margin-left:auto}
+.inhalt{padding:20px 18px;display:grid;gap:16px;min-width:0}
+.sql{line-height:1.55}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+.erg td,.erg th{border:1px solid var(--line);padding:5px 12px;text-align:left}.erg th{background:var(--leer);font-family:var(--mono);font-size:12.5px}.erg td:last-child{text-align:right}
+.meldung{border-radius:8px;padding:13px 15px;background:var(--warnbg)}.meldung.g{background:var(--gutbg)}
+.unten{border-top:1px solid var(--line);padding-top:16px}
+/* Lehrkraft */
+.kopfzahlen{display:flex;flex-wrap:wrap;gap:4px 20px}.kopfzahlen b{font-size:18px;font-variant-numeric:tabular-nums}
+.anliegen{display:grid;gap:9px;padding:14px 0;border-top:1px solid var(--line)}.anliegen:first-child{border:0;padding-top:0}
+.matrix{overflow-x:auto}.matrix table{width:100%}.matrix th{font-size:12px;font-weight:500;padding:4px;text-align:center;vertical-align:bottom;line-height:1.25}
+.matrix th:first-child{text-align:left;white-space:nowrap}.matrix tbody th{vertical-align:middle}.matrix td{text-align:center;padding:2px}
+.matrix td button{border:0;background:none;padding:4px;line-height:0}.matrix tr[data-dim] {opacity:.35}
+.matrix tfoot th,.matrix tfoot td{padding-top:8px;font-size:12px;color:var(--mut)}
+.lz{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(90px,1fr) 78px 62px;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.lz.kopfz{border:0;padding-bottom:4px;font-size:12px;color:var(--mut)}.lz>:nth-child(n+3){text-align:right}
+.ideen{margin-top:24px;padding-top:14px;border-top:1px dashed var(--line);color:var(--mut);font-size:13px;display:grid;gap:7px}.ideen b{color:var(--ink)}
+@media(max-width:620px){.spieler{grid-template-columns:minmax(0,1fr)}.spieler nav{display:none} .lz{grid-template-columns:minmax(0,1fr) 72px;gap:6px 12px}.lz.kopfz{display:none}.lz>:nth-child(4){display:none}.lz .balken{grid-column:1/-1;grid-row:2}.leiste small{margin-left:0}}
+</style>
+</head>
+<body>
+<main>
+<div class="schalter" id="schalter">
+ <div><span>Lernende</span><button data-a="l-kurs">Kurs</button><button data-a="l-aufgabe">Aufgabe</button><button data-a="l-erfolge">Erfolge</button></div>
+ <div><span>Lehrkraft</span><button data-a="t-live">Stunde live</button><button data-a="t-kurs">Kurs steuern</button><button data-a="t-rueck">Rückmeldungen</button></div>
+</div>
+
+<!-- ================= Lernende: Kurs ================= -->
+<section id="l-kurs" class="stapel ruhig">
+ <div class="reihe weit"><h1>SQL-Kurs</h1><button class="text spiel" data-a="l-erfolge" id="xpkopf"></button></div>
+ <div><div class="reihe weit kapitel"><h2>1 SQL Grundlagen</h2><small id="stand"></small></div><ol id="kap1"></ol></div>
+ <div class="reihe weit kapitel zu"><h2>2 Mit SELECT Daten auswerten</h2><small>ab 11. Januar</small></div>
+ <div class="reihe weit kapitel zu"><h2>3 Training: world</h2><small>ab 25. Januar</small></div>
+ <div class="ideen"><p><b>Ein nächster Schritt.</b> Nur die aktuelle Lektion ist hervorgehoben und hat einen Knopf.</p><p><b>Nur das aktuelle Kapitel ist offen.</b> Bei Stepik stehen alle Lektionen aller Kapitel untereinander.</p><p><b>Neue Antwort.</b> Der Hinweis steht an der betroffenen Lektion und verschwindet, sobald die Antwort geöffnet wurde.</p><p><b>XP nur als eine Zeile.</b> Level und Erfolge haben eine eigene Seite.</p></div>
+</section>
+
+<!-- ================= Lernende: Aufgabe ================= -->
+<section id="l-aufgabe" hidden>
+ <div class="spieler">
+  <nav aria-label="Kursinhalt"><button class="text" data-a="l-kurs">← SQL-Kurs</button><h3>1 SQL Grundlagen</h3><ul id="navi"></ul></nav>
+  <div>
+   <div class="leiste" id="leiste"></div>
+   <div class="inhalt">
+    <div class="stapel eng"><h1>Test: IN</h1><p>Gib <b>Name</b> und <b>Bevölkerung</b> für Norwegen, Schweden und Dänemark aus.</p>
+     <details><summary class="mut">Tabelle <code>world</code> ansehen</summary><p style="margin-top:8px"><code>name</code> <code>continent</code> <code>area</code> <code>population</code> <code>gdp</code> <code>capital</code> <code>tld</code></p></details></div>
+    <div class="stapel eng"><textarea class="sql" id="sql" rows="4" spellcheck="false" aria-label="Deine Abfrage">SELECT name, population
+FROM world
+WHERE name = 'Norwegen' OR 'Schweden' OR 'Dänemark'</textarea>
+     <div class="reihe"><button class="haupt" id="pruefen">Prüfen</button><button id="ausfuehren">Nur ausführen</button><small>Gespeichert</small></div></div>
+    <div id="ergebnis" class="stapel eng" aria-live="polite"></div>
+    <div class="unten stapel eng" id="hilfe"></div>
+    <div class="unten stapel eng"><div class="reihe weit"><h3>Fragen eurer Gruppe (1)</h3><small>nur für Inf Q2 sichtbar</small></div>
+     <p><b>Birke 07</b> <span class="mut">vor 5 Minuten</span><br>Müssen die Ländernamen auf Deutsch sein?</p><p style="padding-left:18px"><b>Lehrkraft</b><br>Ja, diese Datenbank verwendet deutsche Namen.</p>
+     <div id="loesungen" class="mut">Lösungen der anderen siehst du, sobald du die Aufgabe selbst gelöst hast.</div></div>
+   </div>
+  </div>
+ </div>
+ <div class="ideen"><p><b>Zum Ausprobieren:</b> Ersetze die letzte Zeile durch <code>WHERE name IN ('Norwegen', 'Schweden', 'Dänemark')</code> und klicke auf „Prüfen“. <button class="text" id="einsetzen">Einsetzen</button></p><p><b>Drei Tippstufen.</b> Erst eine Frage, dann die Stelle in der eigenen Abfrage, dann ein ähnliches Beispiel. Die Lösung erscheint nicht.</p><p><b>Ein Klick nach dem Lösen.</b> Die Bewertung lässt sich ändern und erscheint für die Lehrkraft nur als Summe.</p><p><b>Hilfe statt offener Kommentare.</b> Die Frage geht mit Abfrage und Ergebnis an die Lehrkraft. Fremde Beiträge und Werbung sind ausgeschlossen.</p><p><b>Schritte mit Bedeutung.</b> Kreis heißt ausprobieren, Quadrat heißt prüfen. Die Leiste zeigt das ganze Kapitel.</p></div>
+</section>
+
+<!-- ================= Lernende: Erfolge ================= -->
+<section id="l-erfolge" class="stapel ruhig" hidden>
+ <div class="stapel eng"><div class="reihe weit"><h1 id="level"></h1><b id="xp"></b></div><div class="balken" style="height:12px"><i class="b" id="xpbalken"></i></div><small id="xprest"></small></div>
+ <div class="stapel eng"><div class="reihe weit"><h2>Erfolge</h2><small id="ezahl"></small></div><ul class="erfolge" id="erfolge"></ul></div>
+ <div class="stapel eng"><h2>Gemeinsames Ziel</h2><p id="gziel"></p><div class="balken"><i id="gbalken"></i></div><small>Bei 1 000 XP öffnet sich der Gruppenfall. Niemand sieht, wer wie viel beigetragen hat.</small></div>
+ <details><summary><b>Wofür gibt es XP?</b></summary><table class="erg" style="margin-top:10px"><tbody><tr><td>Aufgabe ausprobiert</td><td>5 XP</td></tr><tr><td>Prüfaufgabe gelöst</td><td>20 XP</td></tr><tr><td>Knobelaufgabe gelöst</td><td>40 XP</td></tr><tr><td>Zweiten Lösungsweg gefunden</td><td>10 XP</td></tr><tr><td>Fall gelöst</td><td>50 XP</td></tr></tbody></table><p class="mut" style="margin-top:8px">Tipps und Fehlversuche kosten nichts. Jede Aufgabe zählt einmal.</p></details>
+ <div class="ideen"><p><b>Ausdauer zählt.</b> Erfolge gibt es auch fürs Dranbleiben und Nachfragen, nicht nur für schnelle Lösungen.</p><p><b>Keine Rangliste.</b> XP und Erfolge sieht nur, wem sie gehören. In der Gruppe erscheint die Summe.</p><p><b>Schwer zu erschleichen.</b> XP für Prüfaufgaben gibt es erst, wenn der Server die Abfrage bestätigt hat.</p></div>
+</section>
+
+<!-- ================= Lehrkraft: Rückmeldungen ================= -->
+<section id="t-rueck" class="stapel" hidden>
+ <div><small>SQL-Kurs · Inf Q2</small><h1>Rückmeldungen</h1></div>
+ <div id="auffaellig" class="stapel"></div>
+ <details><summary><b>Alle bewerteten Aufgaben</b></summary><div class="matrix" style="margin-top:10px"><table class="stimmen" id="stimmen"></table></div></details>
+ <div class="ideen"><p><b>Meldung ab drei Stimmen.</b> Eine Aufgabe erscheint hier, wenn mindestens drei Lernende abgestimmt haben und mindestens ein Drittel „zu schwer“ oder „unklar formuliert“ gewählt hat. Diese Grenzen verwendet Classroom schon heute.</p><p><b>Nur Summen.</b> Du siehst nicht, wer wie abgestimmt hat. „Zu leicht“ steht in der Tabelle, löst aber keine Meldung aus.</p></div>
+</section>
+
+<!-- ================= Lehrkraft: live ================= -->
+<section id="t-live" class="stapel" hidden>
+ <div class="reihe weit"><div><small>Inf Q2 · SQL-Kurs</small><h1>1 SQL Grundlagen</h1></div><button id="beamer" aria-pressed="false">Beameransicht</button></div>
+ <div class="kopfzahlen" id="zahlen"></div>
+ <div class="feld" id="anliegen"><div class="anliegen" id="frage">
+   <div class="reihe weit"><h2>Linde 31 braucht Hilfe</h2><span class="marke b">seit 2 Minuten</span></div>
+   <p>Test: AS · „Was bedeutet no such column?“</p>
+   <pre>SELECT name AS Land, gdp, Bruttoinlandsprodukt FROM world</pre>
+   <textarea rows="2" id="antwort" aria-label="Antwort an Linde 31" placeholder="Antwort schreiben"></textarea><div class="reihe"><button class="haupt" data-senden="frage">Antworten</button></div></div>
+  <div class="anliegen" id="c1"></div><div class="anliegen" id="c2"></div></div>
+ <div class="stapel eng" id="matrixbereich"><div class="reihe weit"><h2>Alle auf einen Blick</h2><small>aktualisiert vor 4 Sekunden</small></div>
+  <div class="matrix"><table id="matrix"></table></div>
+  <p id="zelle" class="mut" aria-live="polite">Klicke auf ein Feld, um Versuche und Fehlerart zu sehen.</p>
+  <div class="legende"><span><i class="s h">!</i>hängt (3 Fehlversuche)</span><span><i class="s b"></i>arbeitet daran</span><span><i class="s g">✓</i>geschafft</span><span><i class="s"></i>offen</span></div></div>
+ <div class="ideen"><p><b>Nach Fehler gruppiert.</b> Ein Tipp erreicht alle, die am selben Problem hängen. Stepik und Moodle zeigen vor allem einzelne Ergebnisse.</p><p><b>Abfragen nur auf Anfrage.</b> Den genauen Text siehst du, wenn jemand um Hilfe bittet. Sonst siehst du Fehlerart und Versuche.</p><p><b>Beameransicht.</b> Kürzel und Einzelstände verschwinden, übrig bleibt der gemeinsame Fortschritt.</p></div>
+</section>
+
+<!-- ================= Lehrkraft: Kurs ================= -->
+<section id="t-kurs" class="stapel" hidden>
+ <div class="reihe weit"><div><small>Läuft für</small><h1>SQL-Kurs · Inf Q2</h1></div><div class="reihe"><button data-a="l-kurs">Als Lernende ansehen</button><button class="haupt" data-a="t-live">Stunde starten</button></div></div>
+ <div class="feld"><div class="reihe weit"><h2>1 SQL Grundlagen</h2><span class="marke g">offen</span></div>
+  <div class="lz kopfz" style="margin-top:8px"><span>Lektion</span><span>Stand der Gruppe</span><span>1. Versuch</span><span>Zeit</span></div><div id="steuer"></div>
+  <p style="padding-top:12px;border-top:1px solid var(--line)"><b>IN fällt schwerer als erwartet.</b> 4 von 14 schreiben <code>OR 'Schweden'</code> ohne eigenen Vergleich. <button class="text" id="einstieg">Als Einstieg für die nächste Stunde vormerken</button></p><p style="padding-top:8px"><b>Test: Between</b> ist für mehrere unklar formuliert. <button class="text" data-a="t-rueck">Rückmeldungen ansehen</button></p></div>
+ <div class="feld stapel"><div class="reihe weit"><div><h2>2 Mit SELECT Daten auswerten</h2><small>4 Lektionen · 13 Aufgaben</small></div><label class="reihe"><small>Öffnet</small><select id="oeff2"><option>am 11. Januar</option><option>jetzt</option><option>wenn Kapitel 1 geschafft ist</option></select></label></div>
+  <label class="reihe" style="flex-wrap:nowrap"><input type="checkbox" id="knobel" checked><span>Knobelaufgaben als freiwillig kennzeichnen <small>(3 schwierige Aufgaben)</small></span></label></div>
+ <div class="feld reihe weit"><div><h2>3 Training: world</h2><small>5 Lektionen · 16 Aufgaben</small></div><label class="reihe"><small>Öffnet</small><select id="oeff3"><option>am 25. Januar</option><option>jetzt</option><option>wenn Kapitel 2 geschafft ist</option></select></label></div>
+ <details class="feld"><summary><b>Für diese Lerngruppe einstellen</b></summary><div class="stapel eng" style="margin-top:12px"><label><input type="checkbox" id="e1" checked> XP, Level und Erfolge</label><label><input type="checkbox" id="e4" checked> Fälle und gemeinsames Ziel</label><label><input type="checkbox" id="e2" checked> Lösungen nach dem Lösen vergleichen</label><label><input type="checkbox" id="e3" checked> Fragen in der Gruppe</label></div></details>
+ <div class="ideen"><p><b>Zahlen, die beim Planen helfen.</b> Quote beim ersten Versuch und mittlere Zeit ersetzen Aufrufe und Teilnehmerzahl.</p><p><b>Freigabe direkt am Kapitel.</b> Nach Datum, sofort oder nach Fortschritt, je Lerngruppe getrennt.</p><p><b>Bearbeiten tritt zurück.</b> Bei Stepik steht an jeder Zeile ein Stift. Hier steht das Unterrichten vorn, Inhalte ändert man in der Kursquelle.</p></div>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const T=["SQL Grundlagen","Test: Selektion und Projektion","Das Schlüsselwort IN","Test: IN","BETWEEN","Test: Between","Spalten umbenennen","Test: AS"];
+const L=[["Spalten und Zeilen wählen",6],["Listen mit IN",8],["Bereiche mit BETWEEN",7],["Spalten umbenennen",6]];
+const ART={g:"geschafft",b:"begonnen",h:"hängt",".":"offen"},Z={g:"✓",h:"!"};
+let ich="gggb....",antwort="neu",versuche=2,tipps=0,urteil="",gefragt=false;
+const geloest=()=>ich[3]==="g",xp=()=>[...ich].reduce((n,z,i)=>n+(z==="g"?(i%2?20:5):0),0);
+const LEVEL=[[0,"Neugierig"],[50,"Spurensuche"],[150,"Ermittlung"],[300,"Beweisführung"],[500,"Meisterstück"]];
+const level=()=>LEVEL.filter(l=>l[0]<=xp()).length;
+const ERF=()=>[["*","Erste Abfrage","Die erste eigene Abfrage ausgeführt",1,1],["1","Punktlandung","Eine Prüfaufgabe beim ersten Versuch gelöst",1,1],["↻","Drangeblieben","Nach drei Fehlversuchen doch gelöst",geloest()&&versuche>2?1:0,1],["?","Nachgefragt","Eine Frage zur eigenen Abfrage gestellt",gefragt||antwort?1:0,1],["2","Zwei Wege","Dieselbe Aufgabe auf zwei Arten gelöst",0,1],["§","Fall gelöst","Den Fall am Kapitelende gelöst",0,1],["%","Musterprofi","Alle Aufgaben zu LIKE gelöst",0,3],["∞","Aufgefrischt","Drei alte Themen nach zwei Wochen wiederholt",0,3]];
+const URT=["zu leicht","passend","zu schwer","unklar formuliert"];
+const ST=[["Test: Selektion und Projektion",[4,7,1,0]],["Test: IN",[1,5,1,0]],["Test: Between",[0,2,0,3]]];
+function spiel(){
+ const n=level(),a=LEVEL[n-1],z=LEVEL[n];
+ $("#xpkopf").textContent=`Level ${n} · ${xp()} XP`;$("#level").textContent=`Level ${n}: ${a[1]}`;$("#xp").textContent=xp()+" XP";
+ $("#xpbalken").style.width=(xp()-a[0])/(z[0]-a[0])*100+"%";$("#xprest").textContent=`Noch ${z[0]-xp()} XP bis Level ${n+1}: ${z[1]}`;
+ const e=ERF();$("#ezahl").textContent=`${e.filter(x=>x[3]>=x[4]).length} von ${e.length}`;
+ $("#erfolge").innerHTML=e.map(([g,t,b,h,m])=>`<li><span class="abz ${h>=m?"da":""}" aria-hidden="true">${g}</span><span><b>${t}</b><small>${b}</small><small>${h>=m?"Geschafft":m>1?h+" von "+m:"Noch offen"}</small></span></li>`).join("");
+ const g=P.reduce((s,p)=>s+[...p[1]].reduce((n,z,i)=>n+(z==="g"?(i%2?20:5):0),0),0)+(geloest()?20:0);
+ $("#gziel").innerHTML=`Eure Gruppe hat zusammen <b>${g} XP</b>.`;$("#gbalken").style.width=g/10+"%";
+}
+function rueck(){
+ const l=ST.map(([t,s])=>{s=[...s];if(t==="Test: IN"&&urteil)s[URT.indexOf(urteil)]++;return[t,s,s.reduce((a,b)=>a+b)]}),auf=([,s,n])=>n>2&&(s[2]+s[3])/n>=1/3;
+ $("#auffaellig").innerHTML=l.filter(auf).map(([t,s,n])=>`<div class="feld stapel eng"><div class="reihe weit"><h2>${t}</h2><label class="reihe"><small>Status</small><select id="status"><option>Neu</option><option>Geplant</option><option>Behoben</option><option>Bewusst nicht</option></select></label></div><p><b>${s[3]>=s[2]?s[3]+" von "+n+" finden die Aufgabe unklar formuliert.":s[2]+" von "+n+" finden die Aufgabe zu schwer."}</b></p><p class="mut">Dazu passt: 2 Lernende haben die Grenzen aus dem Beispiel nicht angepasst.</p><pre>Modifiziere die Abfrage so, dass alle Länder mit einer Fläche (area) zwischen 200.000 und 250.000 (km²) angezeigt werden.</pre></div>`).join("");
+ $("#stimmen").innerHTML=`<thead><tr><th>Aufgabe</th>${URT.map(u=>`<th>${u}</th>`).join("")}</tr></thead><tbody>${l.map(([t,s,n])=>`<tr><th>${t}</th>${s.map((x,i)=>`<td class="${i>1&&n>2&&x/n>=1/3?"viel":""}">${x}</td>`).join("")}</tr>`).join("")}</tbody>`;
+}
+const esc=x=>x.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+function zeigTipps(){
+ const q=$("#sql").value,lose=/or\s+'[^']+'/i.test(q);
+ const l=[`<b>Zum Nachdenken</b><span>${lose?"Womit wird <code>'Schweden'</code> in deiner Abfrage verglichen?":"Welche Zeilen und Spalten verlangt die Aufgabe, und welche liefert deine Abfrage?"}</span>`,
+  `<b>Schau auf diese Stelle</b><pre>${lose?esc(q).replace(/(or\s+'[^']+')/i,"<mark>$1</mark>"):esc(q).replace(/(where[\s\S]*)/i,"<mark>$1</mark>")}</pre>`,
+  `<b>Ein ähnliches Beispiel</b><span>So findest du die Länder mit den Hauptstädten Rom und Wien:</span><pre>SELECT name, capital\nFROM world\nWHERE capital IN ('Rom', 'Wien')</pre>`];
+ $("#tipp").innerHTML=`<ol class="tipps">${l.slice(0,tipps).map(x=>`<li>${x}</li>`).join("")}</ol>`+(tipps<3?`<button id="tippb" style="margin-top:${tipps?10:0}px">${tipps?"Nächster Tipp":"Tipp zeigen"} (${tipps+1} von 3)</button>`:'<p style="margin-top:10px">Noch unklar? Unten kannst du deine Lehrkraft fragen.</p>');
+}
+function bewerten(){$("#hilfe").innerHTML=`<h3>Wie war die Aufgabe?</h3><div class="reihe">${URT.map(u=>`<button data-urteil="${u}" aria-pressed="${u===urteil}">${u}</button>`).join("")}</div>${urteil?"<small>Danke. Du kannst deine Auswahl noch ändern.</small>":""}`}
+const s=(z,i)=>`<i class="s ${i%2?"":"a"} ${z==="."?"":z}" role="img" aria-label="${T[i]}: ${ART[z]}" title="${T[i]}: ${ART[z]}">${Z[z]||""}</i>`;
+function kurs(){
+ const fertig=i=>ich.slice(2*i,2*i+2)==="gg",jetzt=L.findIndex((_,i)=>!fertig(i));
+ $("#stand").textContent=`${L.filter((_,i)=>fertig(i)).length} von 4 Lektionen`;
+ $("#kap1").innerHTML=L.map(([t],i)=>i===jetzt?`<li class="lektion jetzt"><i class="s a b"></i><span><b>${t}</b><small>${ich[2*i]==="g"?"Noch 1 Aufgabe":"2 Aufgaben"}</small></span><button class="haupt" data-a="l-aufgabe">${ich[2*i]==="g"?"Weitermachen":"Anfangen"}</button></li>`
+  :`<li class="lektion"><i class="s a ${fertig(i)?"g":""}" role="img" aria-label="${fertig(i)?"geschafft":"offen"}">${fertig(i)?"✓":""}</i><span>${t}</span>${i===0&&antwort==="neu"?'<button class="neu" id="neu">Neue Antwort</button>':""}</li>${i===0&&antwort==="offen"?`<li class="antwort"><small>Du hast zu „Test: Selektion und Projektion“ gefragt:</small><p>Warum bekomme ich alle Länder statt nur Deutschland?</p><b>Antwort deiner Lehrkraft</b><p>Dir fehlt noch eine Bedingung. Mit welchem Schlüsselwort wählst du Zeilen aus?</p><button id="zu">Schließen</button></li>`:""}`).join("")
+  +'<li class="lektion mut"><i class="s a"></i><span>Fall 1: Das vertauschte Land</span></li>';
+ spiel();
+ $("#navi").innerHTML=L.map(([t],i)=>`<li><button ${i===1?'aria-current="true"':""}><span>${t}</span>${ich.slice(2*i,2*i+2)==="gg"?"<span aria-label='geschafft'>✓</span>":""}</button></li>`).join("");
+ $("#leiste").innerHTML=L.map((_,i)=>`<span class="gruppe">${s(ich[2*i],2*i)}${s(ich[2*i+1],2*i+1)}</span>`).join("")+`<small>Aufgabe 4 von 8</small>`;
+}
+// Nachgestellte Auswertung für genau diese Aufgabe. Werte stammen aus der Kursdatenbank world23.
+const W={Dänemark:5827463,Norwegen:5504329,Schweden:10548336};
+function pruefe(werten){
+ const q=$("#sql").value,liste=q.match(/name\s+in\s*\(([^)]*)\)/i);
+ const namen=new Set(liste?[...liste[1].matchAll(/'([^']+)'/g)].map(m=>m[1]):[...q.matchAll(/name\s*=\s*'([^']+)'/gi)].map(m=>m[1]));
+ const z=Object.keys(W).filter(n=>namen.has(n)),ok=z.length===3&&namen.size===3&&/select\s+name\s*,\s*population\s+from\s+world/i.test(q);
+ const tab=z.length?`<table class="erg"><thead><tr><th>name</th><th>population</th></tr></thead><tbody>${z.map(n=>`<tr><td>${n}</td><td>${W[n]}</td></tr>`).join("")}</tbody></table>`:"<p>Keine Zeilen.</p>";
+ let m="";
+ if(werten&&!ok&&!geloest())versuche++;
+ if(werten&&ok){const vor=level(),neu=!geloest();ich="gggg....";m=`<div class="meldung g stapel eng"><h2>Richtig, alle drei Länder sind da.</h2>${neu?`<p class="spiel"><b>+20 XP</b>${level()>vor?` · Du bist jetzt Level ${level()}: ${LEVEL[level()-1][1]}`:""}${versuche>2?'<br>Neuer Erfolg: <b>Drangeblieben</b>':""}</p>`:""}<div class="reihe"><button class="haupt" data-a="l-kurs">Weiter zu BETWEEN</button><button class="text" data-a="l-erfolge">Erfolge ansehen</button></div></div>`;
+  $("#loesungen").innerHTML="<h3>Zwei Wege aus eurer Gruppe</h3><pre>WHERE name IN ('Norwegen', 'Schweden', 'Dänemark')</pre><p style='margin:6px 0'>7-mal gewählt</p><pre>WHERE name = 'Norwegen' OR name = 'Schweden' OR name = 'Dänemark'</pre><p style='margin-top:6px'>2-mal gewählt</p>";
+  bewerten();kurs()}
+ else if(werten)m=`<div class="meldung stapel eng"><h2>${z.length} von 3 Zeilen gefunden</h2><p>${3-z.length>0?`${["","Ein Land fehlt","Zwei Länder fehlen","Drei Länder fehlen"][3-z.length]} noch in deinem Ergebnis.`:"Vergleiche deine Spalten und Zeilen mit der Aufgabe."}</p><div id="tipp"></div></div>`;
+ $("#ergebnis").innerHTML=m+`<h3>Dein Ergebnis</h3><div style="overflow-x:auto">${tab}</div>`;if($("#tipp"))zeigTipps();
+}
+const hilfe0='<div class="reihe weit"><div><h3>Kommst du nicht weiter?</h3><small>Deine Lehrkraft sieht deine Abfrage und das Ergebnis.</small></div><button id="fragen">Um Hilfe bitten</button></div>';
+// Lehrkraft
+const P=[["Ahorn 12","gggb...."],["Birke 07","gggggg.b"],["Buche 23","gggh...."],["Distel 04","ggggggg."],["Eiche 18","gggh...."],["Erle 09","gggggh.."],["Farn 26","gggggggg"],["Fichte 02","gggh...."],["Ginster 15","gggggb.."],["Hasel 11","gggggggg"],["Kiefer 20","gggh...."],["Linde 31","gggggggb"],["Mohn 05","gggggh.."],["Weide 14","ggggb..."]];
+const C={c1:[3,"Nur das erste Land kommt zurück","Nach OR fehlt der Vergleich mit der Spalte.","Nach OR braucht jeder Wert einen eigenen Vergleich. Kürzer geht es mit IN."],c2:[5,"Falscher Flächenbereich","Die Grenzen aus dem Beispiel wurden nicht angepasst.","Lies die beiden Zahlen in der Aufgabe noch einmal genau."]};
+const wer=t=>P.filter(p=>p[1][t]==="h").map(p=>p[0]);
+function live(){
+ for(const[k,[t,h,g,tipp]]of Object.entries(C)){const w=wer(t);$("#"+k).innerHTML=`<div class="reihe weit"><h2>${h}</h2><span class="marke h">${w.length} hängen</span></div><p>${T[t]} · ${g}</p><small class="namen">${w.join(", ")}</small><div class="reihe"><button data-tipp="${k}">Tipp an ${w.length} senden</button><button class="text" data-zeig="${k}">In der Übersicht zeigen</button></div><div class="stapel eng" id="${k}t" hidden><textarea rows="2" aria-label="Tipp">${tipp}</textarea><div class="reihe"><button class="haupt" data-senden="${k}">Jetzt senden</button></div></div>`}
+ const n=P.map(p=>p[1]).join(""),h=P.filter(p=>p[1].includes("h")).length,f=P.filter(p=>p[1]==="gggggggg").length;
+ $("#zahlen").innerHTML=`<span><b>${P.length}</b> dabei</span><span><b>${h}</b> hängen</span><span><b>1</b> Hilfeanfrage</span><span><b>${f}</b> fertig</span><span><b>${[...n].filter(x=>x==="g").length}</b> von ${n.length} Aufgaben geschafft</span>`;
+ $("#matrix").innerHTML=`<thead><tr><th></th>${["Grund-lagen","Test","IN","Test","BE-TWEEN","Test","AS","Test"].map((x,i)=>`<th title="${T[i]}">${x.replace("-","&shy;")}</th>`).join("")}</tr></thead><tbody>${P.map(([a,z],r)=>`<tr data-r="${a}"><th>${a}</th>${[...z].map((x,i)=>`<td><button data-z="${r},${i}" aria-label="${a}, ${T[i]}: ${ART[x]}">${s(x,i)}</button></td>`).join("")}</tr>`).join("")}</tbody><tfoot><tr><th>geschafft</th>${T.map((_,i)=>`<td>${P.filter(p=>p[1][i]==="g").length}</td>`).join("")}</tr></tfoot>`;
+ $("#steuer").innerHTML=L.map(([t],i)=>{const q=P.map(p=>p[1].slice(2*i,2*i+2)),g=q.filter(x=>x==="gg").length,hh=q.filter(x=>x.includes("h")).length,b=q.filter(x=>x!=="gg"&&!x.includes("h")&&x!=="..").length,pr=x=>x/P.length*100+"%";
+  return`<div class="lz"><span><b>${t}</b><br><small>${g} geschafft${hh?`, ${hh} hängen`:""}</small></span><span class="balken"><i style="width:${pr(g)}"></i><i class="h" style="width:${pr(hh)}"></i><i class="b" style="width:${pr(b)}"></i></span><span>${["86 %","43 %","58 %","75 %"][i]}</span><span>${["5","12","8","6"][i]} min</span></div>`}).join("");
+}
+function zeige(a){$$("main>section").forEach(x=>x.hidden=x.id!==a);$$("#schalter button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.a===a))}
+document.addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;const d=b.dataset;
+ if(d.a)zeige(d.a);
+ if(b.id==="pruefen")pruefe(true);if(b.id==="ausfuehren")pruefe(false);
+ if(b.id==="einsetzen"){$("#sql").value="SELECT name, population\nFROM world\nWHERE name IN ('Norwegen', 'Schweden', 'Dänemark')";$("#sql").focus()}
+ if(b.id==="tippb"){tipps++;zeigTipps()}
+ if(b.id==="neu"){antwort="offen";kurs();$("#zu").focus()}
+ if(b.id==="zu"){antwort="gelesen";kurs()}
+ if(b.id==="fragen")$("#hilfe").innerHTML='<h3>Was ist unklar?</h3><textarea id="ftext" rows="2" aria-label="Deine Frage" placeholder="Ein Satz reicht. Du kannst das Feld auch leer lassen."></textarea><div class="reihe"><button class="haupt" id="fsend">Frage senden</button><small>Abfrage und Ergebnis werden mitgeschickt.</small></div>';
+ if(b.id==="fsend"){gefragt=true;spiel()}
+ if(b.id==="fsend")$("#hilfe").innerHTML='<h3>Frage gesendet</h3><p>Die Antwort erscheint hier. Du kannst inzwischen mit BETWEEN weitermachen.</p>';
+ if(d.urteil){urteil=d.urteil;bewerten();rueck();$(`[data-urteil="${urteil}"]`).focus()}
+ if(d.tipp){const x=$("#"+d.tipp+"t");x.hidden=!x.hidden}
+ if(d.senden){const k=d.senden,w=k==="frage"?"Linde 31":wer(C[k][0]).join(", ");if(k==="frage"&&!$("#antwort").value.trim()){$("#antwort").focus();return}
+  $("#"+k).innerHTML=`<div class="reihe weit"><h3>${k==="frage"?"Antwort":"Tipp"} gesendet</h3><span class="marke g">erledigt</span></div><small class="namen">an ${w}</small>`}
+ if(d.zeig){const w=wer(C[d.zeig][0]);$$("#matrix tbody tr").forEach(r=>r.toggleAttribute("data-dim",!w.includes(r.dataset.r)));$("#matrix").scrollIntoView({block:"center"})}
+ if(d.z){const[r,i]=d.z.split(",").map(Number),z=P[r][1][i],c=Object.values(C).find(c=>c[0]===i);$$("#matrix tr").forEach(r=>r.removeAttribute("data-dim"));$("#zelle").innerHTML=`<b>${P[r][0]}</b>, ${T[i]}: ${ART[z]}${z==="h"?`, ${3+r%3} Versuche. ${c[2]}`:""}`}
+ if(b.id==="beamer"){const an=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",an);b.textContent=an?"Beameransicht beenden":"Beameransicht";$("#anliegen").hidden=$("#matrixbereich").hidden=an;
+  $("#zahlen").innerHTML="";if(an){const n=P.map(p=>p[1]).join(""),g=[...n].filter(x=>x==="g").length;$("#zahlen").innerHTML=`<div class="feld stapel" style="width:100%"><h2>Gemeinsam geschafft: ${g} von ${n.length} Aufgaben</h2><div class="balken" style="height:20px"><i style="width:${g/n.length*100}%"></i></div></div>`}else live()}
+ if(b.id==="einstieg")b.replaceWith("Vorgemerkt.");
+});
+$("#e1").addEventListener("change",ev=>document.body.classList.toggle("ohne-xp",!ev.target.checked));
+kurs();live();rueck();$("#hilfe").innerHTML=hilfe0;pruefe(true);
+zeige(["l-kurs","l-aufgabe","l-erfolge","t-live","t-kurs","t-rueck"].includes(location.hash.slice(1))?location.hash.slice(1):"l-kurs");
+</script>
+</body>
+</html>
