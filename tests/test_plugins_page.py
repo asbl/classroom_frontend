@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 from classroom_core import instances
 from classroom_core.config import Settings
 from classroom_core import plugins as core
+from dungeonmaster_classroom.adapter import Kartenuebersicht
 
 from classroom_frontend.admin import create_owner
 from classroom_frontend.classroom_konten import _hash_pass
@@ -228,7 +229,7 @@ def test_kartenansicht_aktualisierung_und_fehler(umgebung, netz, monkeypatch):
 
     def abruf(api_base, token, **kwargs):
         assert api_base == _manifest().api_base and token == TOKEN
-        return core.Kartenuebersicht(protocol=core.PROTOCOL, cards=karten)
+        return Kartenuebersicht(protocol=core.PROTOCOL, cards=karten)
 
     monkeypatch.setattr(core, "uebersicht_laden", abruf)
     with _admin_client(umgebung) as client:

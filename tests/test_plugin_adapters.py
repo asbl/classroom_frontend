@@ -2,8 +2,7 @@
 
 import pytest
 
-from classroom_core.plugin_adapters.dungeonmaster import Kartenstand
-from classroom_frontend.plugin_adapters.dungeonmaster import karten_tabelle, kennzahlen
+from dungeonmaster_classroom.adapter import Kartenstand, karten_tabelle, kennzahlen
 
 
 def test_karten_tabelle_zaehlt_und_escaped():
@@ -37,13 +36,6 @@ def test_dungeonmaster_statuszaehlung_bleibt_im_adapter():
     assert anteile == (5 / 32, 8 / 32)
     with pytest.raises(ValueError):
         kennzahlen(status({"total": -1, "started": 13, "finished": 5}))
-
-
-def test_live_spiele_alias_teilt_adapterzustand():
-    import classroom_frontend.classroom_spiele as legacy
-    from classroom_frontend.plugin_adapters import live_spiele
-
-    assert legacy is live_spiele
 
 
 def test_lti_alimporte_und_produktivimporte_zeigen_auf_adapter():

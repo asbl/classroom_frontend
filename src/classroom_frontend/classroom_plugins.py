@@ -28,10 +28,7 @@ from classroom_core import plugins as core
 from classroom_core.plugins import PluginFehler
 
 from .classroom_konten import _cr_page, _cr_require, _cr_user, _lehrer
-from .plugin_adapters import dungeonmaster
 
-# Fachliche Darstellung je Plugin-Kennung; alle anderen Plugins werden generisch angezeigt.
-ADAPTER = {"dungeonmaster": dungeonmaster}
 FAEHIGKEITEN = {"status": "Status", "overview": "Kartenübersicht", "launch": "Start aus dem Classroom"}
 
 
@@ -70,11 +67,16 @@ def _zusatzwerte(status) -> str:
     return _liste(paare) if paare else ""
 
 
+def _karten_adapter(plugin_id: str):
+    fachadapter = core.adapter(plugin_id)
+    return fachadapter if hasattr(fachadapter, "karten_tabelle") else None
+
+
 def _kennzahlen(plugin_id: str, status) -> str:
-    adapter = ADAPTER.get(plugin_id)
-    if not adapter:
+    fachadapter = core.adapter(plugin_id)
+    if not hasattr(fachadapter, "kennzahlen"):
         return _zusatzwerte(status)
-    daten = adapter.kennzahlen(status)
+    daten = fachadapter.kennzahlen(status)
     if not daten:
         return ""
     werte, anteile = daten
@@ -127,7 +129,7 @@ def _dienst(eintrag: dict, abruf, ist_admin: bool) -> str:
     if "launch" in eintrag["capabilities"]:
         aktionen += (f"<form method='post' class='inline' action='/classroom/plugins/{quote(pid)}/start'>"
                      "<button type='submit'>Starten</button></form>")
-    if "overview" in eintrag["capabilities"] and pid in ADAPTER:
+    if "overview" in eintrag["capabilities"] and _karten_adapter(pid):
         aktionen += f"<a href='/classroom/plugins/{quote(pid)}/overview'>Kartenübersicht</a>"
     return (f"<article class='pl-karte'><header><h3>{_a(eintrag['name'])}</h3>{pille}</header>"
             f"{meldung}{kennzahlen}"
@@ -136,16 +138,17 @@ def _dienst(eintrag: dict, abruf, ist_admin: bool) -> str:
 
 
 def _funktion(p, ist_admin: bool) -> str:
-    pille = ("<span class='pl-pille an'>aktiv</span>" if p.aktiv
-             else "<span class='pl-pille'>abgeschaltet</span>")
+    pille = ("<span class='pl-pille'>nicht installiert</span>" if not p.installiert else
+             "<span class='pl-pille an'>aktiv</span>" if p.aktiv else
+             "<span class='pl-pille'>abgeschaltet</span>")
     paare = [("Zu finden unter", _a(p.ort))] if p.ort else []
     paare.append(("Repository", _repository(p.repository)))
     paket = f"Paket {p.herkunft} {p.version}".strip() if p.herkunft else ""
     if paket:
-        paare.append(("Herkunft", _a(f"mitgeliefert, {paket}" if p.mitgeliefert else paket)))
+        paare.append(("Herkunft", _a(paket)))
     fuss = f"<a class='knopf' href='{_a(p.ziel)}'>Öffnen</a>" if p.aktiv and p.ziel else ""
-    if ist_admin:
-        schalter = f"-{p.name}" if p.mitgeliefert and p.aktiv else "" if p.mitgeliefert or p.aktiv else p.name
+    if ist_admin and p.installiert:
+        schalter = (f"-{p.name}" if p.aktiv else p.name) if p.standard else "" if p.aktiv else p.name
         if schalter:
             fuss += (f"<span class='kmeta'>{'Ausschalten' if p.aktiv else 'Einschalten'}: "
                      f"<code>OM_PLUGINS={_a(schalter)}</code></span>")
@@ -253,9 +256,10 @@ async def karten_page(request: Request, app, plugin_id: str) -> HTMLResponse:
     if verweis is not None:
         return verweis
     eintrag = await asyncio.to_thread(core.eintrag, app.state.db, plugin_id)
+    fachadapter = _karten_adapter(plugin_id)
     inhalt = "<p><a href='/classroom/plugins'>Zurück zu den Plugins</a></p>"
     status = 200
-    if not eintrag or "overview" not in eintrag["capabilities"] or plugin_id not in ADAPTER:
+    if not eintrag or "overview" not in eintrag["capabilities"] or fachadapter is None:
         status = 404
         inhalt += "<h1>Keine Kartenübersicht verfügbar</h1>"
     else:
@@ -265,8 +269,8 @@ async def karten_page(request: Request, app, plugin_id: str) -> HTMLResponse:
         try:
             token = await asyncio.to_thread(core.token_fuer, app.state.db, settings, plugin_id)
             daten = await asyncio.to_thread(core.uebersicht_laden, eintrag["api_base"], token,
-                                            allow_private=settings.plugin_allow_private)
-            inhalt += ADAPTER[plugin_id].karten_tabelle(daten.cards)
+                                            plugin_id=plugin_id, allow_private=settings.plugin_allow_private)
+            inhalt += fachadapter.karten_tabelle(daten.cards)
         except (PluginFehler, ValueError):
             status = 502
             inhalt += ("<p class='fehler'>Die Karten konnten nicht geladen werden. "

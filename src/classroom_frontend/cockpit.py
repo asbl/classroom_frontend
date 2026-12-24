@@ -9,7 +9,7 @@ from classroom_core.gruppen import ZUGEWIESEN
 from classroom_core.view_store import get_view, permitted, public_view
 
 from .erweiterungspunkte import arten, menueziel
-from .h5p_import import aktivitaeten
+from .h5p_aktivitaeten import aktivitaeten
 from .dateiabgabe import anzeige
 
 
