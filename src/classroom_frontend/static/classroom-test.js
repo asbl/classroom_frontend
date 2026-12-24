@@ -482,7 +482,8 @@
   // ---------------------------------------------------------------- Eigenständige Seite und Aufträge
 
   const erweiterungen = [];
-  g.ClassroomTest = {starte, ext: {register(erweiterung) { erweiterungen.push(erweiterung); }}};
+  // `darstellung` nutzt auch das Klassenspiel in spiele-fernsteuerung (unveränderte Kopie dieser Datei).
+  g.ClassroomTest = {starte, darstellung: {el, markup, grafiken, typen}, ext: {register(erweiterung) { erweiterungen.push(erweiterung); }}};
 
   /** Ergebnis im Format der Lernapps an den umgebenden Auftrag geben. */
   function melden(summe, ergebnisse) {
