@@ -15,7 +15,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Geprüften Core und Frontend installieren
         run: |
-          python -m pip install "https://github.com/asbl/classroom_core/archive/dc2073144c3d7affec10048d0dc4dfd7088bf27d.tar.gz" '.[test]'
+          python -m pip install "https://github.com/asbl/classroom_core/archive/2ea0ba967560841c82e7aecaaa7fbf6ed5334e07.tar.gz" '.[test]'
           python -m pip check
       - run: python -m pytest -q
       - uses: actions/setup-node@v4

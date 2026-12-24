@@ -12,7 +12,7 @@ Entfernte Dienste (Protokoll ``classroom.plugin/1``) bindet dagegen der Marketpl
 import os
 from dataclasses import dataclass
 from importlib import import_module
-from importlib.metadata import entry_points
+from importlib.metadata import PackageNotFoundError, entry_points, version
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
@@ -21,13 +21,17 @@ from . import erweiterungspunkte as punkte
 from .classroom_konten import _cr_page, _cr_require
 
 GRUPPE = "classroom.plugins"
-# Name -> (Modul, Titel, Beschreibung)
+REPOSITORY = "https://github.com/asbl/classroom_frontend"
+# Name -> (Modul, Titel, Beschreibung, wo zu finden, Zielseite)
 MITGELIEFERT = {
     "kursplanung": ("kursplanung", "Kursplanung",
-                    "Kursansichten aus dem Katalog, Kursdashboard und Abgleich mit dem Kursraum"),
+                    "Kursansichten aus dem Katalog, Kursdashboard und Abgleich mit dem Kursraum",
+                    "Meine Kurse", "/classroom/kurse"),
     "lernstand": ("lernstand", "Lernstand 5 Mathematik",
-                  "Erhebungen, Fördergruppen und Förderberichte je Lerngruppe"),
-    "live-spiele": ("live_spiele", "Live-Spiele", "Beitritt und Raumstart für Spiele am Beamer"),
+                  "Erhebungen, Fördergruppen und Förderberichte je Lerngruppe",
+                  "Lerngruppe → Lernstand 5 Mathematik", "/classroom/gruppen"),
+    "live-spiele": ("live_spiele", "Live-Spiele", "Beitritt und Raumstart für Spiele am Beamer",
+                    "Menü → Live-Spiele", "/classroom/spiele"),
 }
 
 
@@ -37,6 +41,28 @@ class Plugin:
     titel: str
     beschreibung: str
     aktiv: bool
+    mitgeliefert: bool = False
+    herkunft: str = ""    # Paketname
+    version: str = ""
+    repository: str = ""
+    ort: str = ""
+    ziel: str = ""
+
+
+def _repository(paket) -> str:
+    """HTTPS-Adresse aus den Paket-Metadaten (Project-URL „Repository“)."""
+    metadaten = getattr(paket, "metadata", None)
+    for zeile in (metadaten.get_all("Project-URL") or []) if metadaten else []:
+        name, _, url = (teil.strip() for teil in zeile.partition(","))
+        if name.lower() in ("repository", "source") and url.startswith("https://"):
+            return url
+    return ""
+
+
+def _extern(eintrag, aktiv: bool) -> Plugin:
+    paket = eintrag.dist
+    return Plugin(eintrag.name, eintrag.name, "", aktiv, herkunft=getattr(paket, "name", ""),
+                  version=getattr(paket, "version", ""), repository=_repository(paket))
 
 
 class Erweiterung:
@@ -86,13 +112,20 @@ def laden(app) -> Erweiterung:
     extern = {ep.name: ep for ep in entry_points(group=GRUPPE) if ep.name not in MITGELIEFERT}
     if fehlend := (an - extern.keys() - MITGELIEFERT.keys()) | (aus - MITGELIEFERT.keys()):
         raise RuntimeError("Unbekannte Plugins in OM_PLUGINS: " + ", ".join(sorted(fehlend)))
-    for name, (modul, titel, beschreibung) in MITGELIEFERT.items():
+    try:
+        eigene_version = version("classroom-frontend")
+    except PackageNotFoundError:
+        eigene_version = ""
+    for name, (modul, titel, beschreibung, ort, ziel) in MITGELIEFERT.items():
         if name not in aus:
             import_module(f".plugins.{modul}", __package__).register(app, erweiterung)
-        erweiterung.plugins.append(Plugin(name, titel, beschreibung, name not in aus))
+        erweiterung.plugins.append(Plugin(
+            name, titel, beschreibung, name not in aus, True, "classroom-frontend", eigene_version,
+            REPOSITORY, ort, ziel))
     # Externe zuletzt: Sie dürfen Menüziele der mitgelieferten Plugins ersetzen.
     for name in sorted(an - MITGELIEFERT.keys()):
         extern[name].load()(app, erweiterung)
-        paket = extern[name].dist
-        erweiterung.plugins.append(Plugin(name, name, f"Paket {paket.name} {paket.version}" if paket else "", True))
+        erweiterung.plugins.append(_extern(extern[name], True))
+    # Installiert, aber nicht eingeschaltet: nur Metadaten lesen, nichts importieren.
+    erweiterung.plugins.extend(_extern(extern[name], False) for name in sorted(extern.keys() - an))
     return erweiterung

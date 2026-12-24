@@ -572,3 +572,26 @@ details#auswahl[open] .korb-knopf::before { content: 'Weiter auswählen' }
 #auftrag-form .auftrag-submit, .filter-aktionen button, .auswahlleiste button { background: #1857ae; min-height: 44px; border-radius: .55rem }
 #auftrag-form input, #auftrag-form select { min-height: 44px }
 #korb button { width: 44px; height: 44px }
+
+/* Plugin-Seite */
+.pl-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .8rem; align-items: start }
+.pl-karte { display: flex; flex-direction: column; border: 1px solid var(--linie); border-radius: .85rem; padding: 1rem; min-width: 0 }
+.pl-karte header { display: flex; justify-content: space-between; align-items: start; gap: .5rem }
+.pl-karte h3 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere }
+.pl-karte p { margin: .5rem 0 }
+.pl-pille { font-size: .75rem; font-weight: 650; border-radius: 99px; padding: .15rem .6rem; white-space: nowrap; background: var(--panel); color: var(--muted) }
+.pl-pille.an { background: #dcfce7; color: #14532d }
+.pl-pille.stoerung { background: #fee2e2; color: #991b1b }
+.pl-warnung { background: #fef3c7; color: #713f12; border-radius: .55rem; padding: .5rem .75rem; font-size: .88rem }
+.pl-zahlen { display: flex; flex-wrap: wrap; gap: 1.6rem; margin: .7rem 0 .5rem }
+.pl-zahlen b { display: block; font-size: 1.5rem; line-height: 1.2 }
+.pl-balken { display: block; width: 100%; height: .5rem; border-radius: 99px; background: #e5ebf3; margin-bottom: .7rem }
+.pl-balken .fertig { fill: #15803d }
+.pl-balken .laufend { fill: #f59e0b }
+.pl-daten { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .2rem .8rem; margin: .7rem 0; font-size: .88rem }
+.pl-daten dt { color: var(--muted) }
+.pl-daten dd { margin: 0; overflow-wrap: anywhere }
+.pl-karte details { margin: .3rem 0 .8rem }
+.pl-aktionen { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; margin-top: auto }
+.pl-formular { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end }
+.pl-formular label { flex: 1 1 15rem; margin: 0 }

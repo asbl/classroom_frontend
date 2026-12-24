@@ -5,21 +5,22 @@ import html
 from classroom_core.plugin_adapters.dungeonmaster import KartenZaehlung, Kartenstand
 
 
-def karten_status(status) -> str:
-    """Formatiert und validiert nur die Dungeonmaster-eigene Status-Zählung."""
+def kennzahlen(status):
+    """Validierte Karten-Zählung als (Werte, Anteile) oder None ohne Zählung."""
     roh = getattr(status, "cards", None)
     if roh is None and getattr(status, "model_extra", None):
         roh = status.model_extra.get("cards")
     if roh is None:
-        return ""
+        return None
     if hasattr(roh, "model_dump"):
         roh = roh.model_dump()
     try:
-        zaehlung = KartenZaehlung.model_validate(roh)
+        z = KartenZaehlung.model_validate(roh)
     except ValueError:
         raise ValueError("Ungültige Dungeonmaster-Karten-Zählung.") from None
-    return (f"Karten: {zaehlung.started} gestartet, {zaehlung.finished} fertig "
-            f"von {zaehlung.total}")
+    gesamt = max(z.total, z.started, z.finished, 1)
+    werte = (("Karten", z.total), ("gestartet", z.started), ("fertig", z.finished))
+    return werte, (z.finished / gesamt, max(z.started - z.finished, 0) / gesamt)
 
 
 def karten_tabelle(karten: list[Kartenstand]) -> str:
@@ -36,7 +37,7 @@ def karten_tabelle(karten: list[Kartenstand]) -> str:
                       f"<td>{html.escape(karte.stand)}</td><td>{hp}</td></tr>")
     return (f"<p><strong>{len(karten)} Karten</strong> · {offen} noch nicht gestartet · "
             f"{aktiv} im Spiel · {fertig} fertig</p>"
-            "<table><caption>Karten in Druckreihenfolge</caption>"
+            "<table class='liste'><caption>Karten in Druckreihenfolge</caption>"
             "<thead><tr><th scope='col'>Karte</th><th scope='col'>Gruppe</th>"
             "<th scope='col'>Fortschritt</th><th scope='col'>Trefferpunkte</th></tr></thead>"
             "<tbody>" + "".join(zeilen) + "</tbody></table>")
