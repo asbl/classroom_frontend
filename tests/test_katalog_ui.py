@@ -174,7 +174,7 @@ def test_katalog_im_browser(classroom, monkeypatch):
         browser.close()
 
 
-def test_katalog_ist_startseite_und_uebersicht_in_der_titelleiste(classroom):
+def test_katalog_ist_startseite_und_uebersicht_in_der_navigation(classroom):
     with TestClient(create_app(), base_url="https://classroom.example.org") as client:
         assert "<h1>Katalog</h1>" in client.get("/classroom").text
         assert "Übersicht" not in client.get("/classroom").text
@@ -183,7 +183,8 @@ def test_katalog_ist_startseite_und_uebersicht_in_der_titelleiste(classroom):
             page = client.get(url).text
             assert f"data-start='{start}'" in page and "Übungskatalog" not in page
             kopf, rest = page.split("</header>")
-            assert ("aria-current='page'>Übersicht</a>" in kopf) == (start == "auftraege")
-            assert "href='/classroom?ansicht=uebersicht'" in kopf
+            assert "Übersicht" not in kopf
             menue = rest.split("aria-label='Ansicht'>")[1].split("</nav>")[0]
-            assert "Übersicht" not in menue and menue.startswith("<a href='/classroom#katalog'>Katalog</a>")
+            aktiv = " aria-current='page'" if start == "auftraege" else ""
+            assert menue.startswith(f"<a href='/classroom?ansicht=uebersicht'{aktiv}>Übersicht</a>"
+                                    "<a href='/classroom#katalog'>Katalog</a>")

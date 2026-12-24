@@ -176,15 +176,18 @@ def _body(db, settings, lehrer, admin, von, fehler=""):
               if admin else "")
     seitenhinweis = (f'<input type="hidden" name="bezug" value="{e(von)}"><small>Bezug: {e(von)}</small>'
                      if von else "")
-    teile.append(f"""<h2 id="melden">Problem oder Wunsch melden</h2>
+    melden_offen = " open" if von or fehler or not admin else ""
+    eltern_offen = " open" if fehler or rm.links(db, lehrer) else ""
+    teile.append(f"""<details class="profil" id="melden"{melden_offen}><summary>Problem oder Wunsch melden</summary>
       <form method="post" class="view-form">{quelle}<label>Worum geht es?<select name="art">
       {_optionen({k: rm.ARTEN[k] for k in _MELDEARTEN})}</select></label>
       <label>Kurz gesagt<input name="titel" required maxlength="{rm.MAX_TITEL}"></label>
       <label>Beschreibung (optional)<textarea name="text" maxlength="{rm.MAX_TEXT}" rows="4"
       placeholder="Was wolltest du tun? Was ist passiert?"></textarea></label>
       <small>Bitte keine Namen von Schülern nennen.</small>{seitenhinweis}
-      <button name="aktion" value="melden">Melden</button></form>
-      <h2 id="eltern">Eltern fragen</h2>{_elternlinks(db, lehrer, settings.base_url)}""")
+      <button name="aktion" value="melden">Melden</button></form></details>
+      <details class="profil" id="eltern"{eltern_offen}><summary>Eltern fragen</summary>
+      {_elternlinks(db, lehrer, settings.base_url)}</details>""")
     return "".join(teile)
 
 

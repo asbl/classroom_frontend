@@ -17,21 +17,21 @@
   <main>
     <section id="beitritt" hidden>
       <h1>Starte deine Übungen</h1>
-      <p><a class="portal-start" href="/classroom/mein">Mein Unterricht · persönlicher Code</a></p>
-      <form id="beitritt-form">
-        <label for="code-input">Auftragscode</label>
+      <form id="beitritt-form" method="post" action="/classroom/mein/login">
+        <label for="code-input">Dein Code</label>
         <input id="code-input" name="code" placeholder="ABC123" autocomplete="off"
-               autocapitalize="characters" spellcheck="false" maxlength="8" required>
+               autocapitalize="characters" spellcheck="false" maxlength="20" required>
+        <small>Auftragscode von der Tafel oder dein persönlicher Code von der Karte.</small>
         <span id="code-fehler" role="alert"></span>
-        <label><input id="persoenlich" type="checkbox"> Persönlicher Code für eine Lerngruppe</label>
-        <input id="teilnehmercode" aria-label="Persönlicher Code" type="password" placeholder="XXXXXX-XXXXXX"
+        <label id="teilnehmer-label" for="teilnehmercode" hidden>Persönlicher Code</label>
+        <input id="teilnehmercode" type="password" placeholder="XXXXXX-XXXXXX"
                autocomplete="off" maxlength="16" hidden disabled>
         <label id="kuerzel-label" for="pseudonym-input">Dein Kürzel</label>
         <input id="pseudonym-input" name="pseudonym" placeholder="z. B. Tisch 3" autocomplete="off"
-               spellcheck="false" maxlength="32" aria-describedby="hinweis" required>
+               spellcheck="false" maxlength="32" aria-describedby="hinweis">
         <span id="pseudonym-fehler" role="alert"></span>
         <small id="hinweis">Bitte keinen echten Namen verwenden. Deine Lehrkraft sieht dein Kürzel, deine Ergebnisse und freiwillige Kommentare.</small>
-        <button class="primaer">Auftrag starten →</button>
+        <button id="starten" class="primaer">Auftrag starten →</button>
       </form>
     </section>
     <section id="auftrag" hidden>

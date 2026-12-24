@@ -92,7 +92,7 @@ h3 { margin: 1rem 0 0.4rem; font-size: 1rem; color: #374151; }
 .login label span { display: block; font-size: 0.9rem; font-weight: 600; margin-bottom: 0.2rem; }
 .login input { width: 100%; padding: 0.5rem; font: inherit; border: 1px solid #cbd2d9; border-radius: 6px; }
 .login button, .inline button, form button { border: 0; border-radius: 6px; padding: 0.5rem 1rem;
-  background: #17191d; color: #fff; font: inherit; cursor: pointer; }
+  background: #1857ae; color: #fff; font: inherit; cursor: pointer; }
 .fehler { color: #b91c1c; font-weight: 600; }
 .hinweis { color: var(--muted); font-size: 0.85rem; }
 .code-anzeige { font-size: 1.4rem; background: var(--panel); border: 1px solid var(--linie);
@@ -112,7 +112,7 @@ table.liste th, table.liste td { text-align: left; padding: 0.35rem 0.5rem; bord
 form.inline { display: inline-block; margin-right: 1rem; }
 form.inline button { background: #e5e7eb; color: #17191d; }
 .knopf { display: inline-block; margin-right: 0.6rem; padding: 0.45rem 0.9rem; border-radius: 6px;
-  background: #17191d; color: #fff; text-decoration: none; }
+  background: #1857ae; color: #fff; text-decoration: none; }
 p.aktion { margin: 0.8rem 0; }
 section#auftraege { margin-bottom: 1.2rem; }
 #matrix-stand { color: var(--muted); font-size: 0.85rem; }
@@ -183,6 +183,7 @@ details.gruppe summary { cursor: pointer; font-weight: 700; }
 .werkzeuge { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .8rem 0 }
 .werkzeuge > *, #beamer button, .favorit { max-width: 100%; font: inherit; color: #173d6c; background: white; border-radius: .55rem; border: 1px solid #bdcbdf; padding: .5rem .75rem; min-height: 44px }
 .werkzeuge small { font-size: .85rem; border: none }
+.werkzeuge > .knopf { color: white; border-color: #1857ae }
 button, summary { cursor: pointer }
 .knopf, #auftrag-form .auftrag-submit, #verwaltung button, .login button, .filter button { background: #1857ae; min-height: 44px; border-radius: .55rem; padding: .65rem 1rem }
 button:disabled { opacity: .55; cursor: default }
@@ -315,6 +316,7 @@ button:disabled { opacity: .55; cursor: default }
 .mitglied summary, .zuordnung summary { cursor:pointer }
 .codekarten { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:1rem; margin:1rem 0 }
 .codekarten article { border:1px dashed currentColor; padding:1rem; break-inside:avoid; overflow-wrap:anywhere }
+.codekarten svg { display:block; width:min(9rem,100%); height:auto; margin:.6rem 0 }
 .codekarten code { display:block; font-size:1.35rem; letter-spacing:.06em }
 .view-form textarea { font:inherit; width:100%; box-sizing:border-box }
 @media print {
@@ -594,3 +596,17 @@ details#auswahl[open] .korb-knopf::before { content: 'Weiter auswählen' }
 .pl-aktionen { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; margin-top: auto }
 .pl-formular { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end }
 .pl-formular label { flex: 1 1 15rem; margin: 0 }
+
+/* Nach einem Wechsel zu Katalog oder Aufträgen gilt „Übersicht“ nicht mehr als aktuell. */
+.wrap:has(:is(#katalog, #auftraege, #auswahl):target) .katalogwechsel a[href$='=uebersicht'] {
+  color: var(--muted); font-weight: 400; border-bottom: 0 }
+
+/* Schmale Bildschirme: Kopfzeile und Navigation bleiben je eine Zeile. */
+@media (max-width: 38rem) {
+  .top { flex-wrap: nowrap; align-items: center; gap: .5rem }
+  .top nav { flex-wrap: nowrap; min-width: 0 }
+  .top .iconbtn .kmeta { display: none }
+  .seitenwechsel { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin }
+  .seitenwechsel a { flex: none; white-space: nowrap; scroll-initial-target: nearest }
+  .seitenwechsel a:not([aria-current=page]) { scroll-initial-target: none }
+}

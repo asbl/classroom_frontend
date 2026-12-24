@@ -192,23 +192,29 @@ def cockpit(db, settings, gid, owner, personen):
                          WHERE b.gruppe=? ORDER BY a.created DESC,a.id DESC LIMIT 3""", (gid,)))
     from classroom_core.classroom_basis import asset_version
     spiel = f'<a href="{e(ziel)}">Live-Spiel</a>' if (ziel := menueziel("spiele")) else ""
-    return f"""<script src="/classroom-ansichten.js?v={asset_version()}" defer></script>
-      <section class="cockpit"><nav class="werkzeuge">
-      <a class="knopf" href="{basis}/stunden/0">Stunde planen</a>
-      <a href="/classroom?neu=1&amp;lerngruppe={gid}#katalog">Auftrag erstellen</a>
-      {spiel}<a href="/classroom/mein">Schülerstart</a></nav>
-      <div class="zahlen"><a href="#stand"><strong>{offen}</strong>Offene Zuweisungen</a>
+    neu = f"/classroom?neu=1&amp;lerngruppe={gid}#katalog"
+    zahlen = f"""<div class="zahlen"><a href="#stand"><strong>{offen}</strong>Offene Zuweisungen</a>
       <a href="#abgaben"><strong>{len(abgaben)}</strong>Abgaben</a>
-      <a href="#inhalte"><strong>{len(views)}</strong>Material &amp; Kurse</a></div>
-      {uebersicht(db, gid, owner)}
-      {("<h3>Zuletzt vergeben</h3>" + letzte) if letzte else ""}
-      <details class="profil" id="stand" open><summary>Gemeinsamer Lernstand</summary>
+      <a href="#inhalte"><strong>{len(views)}</strong>Material &amp; Kurse</a></div>"""
+    aktuell = ('<h2>Zuletzt vergeben</h2>' + letzte) if letzte else ""
+    eingang = f"""<details class="profil" id="abgaben"><summary>Abgaben &amp; Feedback ({len(abgaben)})</summary>
+      {''.join(abgaben) or '<p>Noch keine Abgaben.</p>'}</details>"""
+    stand = f"""<details class="profil" id="stand" open><summary>Gemeinsamer Lernstand</summary>
       <p>Erledigte Aufträge inklusive Abgaben · gelöste H5P-Aktivitäten unter den importierten Ständen.
       Übungsstatus kann selbst gesetzt werden.</p>
       <div class="tablewrap"><table class="liste"><thead><tr><th>Kürzel</th><th>Aufträge</th>
       <th>H5P</th><th>Abgaben</th><th>Schülersicht</th></tr></thead><tbody>{''.join(zeilen)}</tbody></table></div>
-      {''.join(profile)}</details><details class="profil" id="abgaben"><summary>Abgaben &amp; Feedback ({len(abgaben)})</summary>
-      {''.join(abgaben) or '<p>Noch keine Abgaben.</p>'}</details></section>"""
+      {''.join(profile)}</details>"""
+    if not personen:
+        zahlen = eingang = stand = ""
+    return f"""<script src="/classroom-ansichten.js?v={asset_version()}" defer></script>
+      <section class="cockpit"><nav class="werkzeuge">
+      <a class="knopf" href="{neu}">Neuer Gruppenauftrag</a>
+      <a href="{basis}/stunden/0">Stunde planen</a>
+      {spiel}<a href="/classroom/mein">Schülerstart</a></nav>
+      {zahlen}{aktuell}{eingang}
+      {uebersicht(db, gid, owner)}
+      {stand}</section>"""
 
 
 def suche(db, owner, begriff, views):

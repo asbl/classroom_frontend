@@ -42,4 +42,5 @@ fieldset input { width: min(100%, 16rem); min-width: 0 }
 #uebung iframe { width: 100%; flex: 1 0 12rem; border: 0 }
 #uebung::backdrop { background: #10233dc9 }
 @media(max-width: 32rem) { .start { width: 100%; text-align: center } #beitritt { margin: 1rem auto } }
-.portal-start { display:block; text-align:center; color:#154e99; font-weight:600; padding:.6rem; border:1px solid #bfcee1; border-radius:.65rem; background:#eff6ff }
+#code-input[type=password] { font-size: 1.25rem }
+#beitritt-form [hidden] { display: none }

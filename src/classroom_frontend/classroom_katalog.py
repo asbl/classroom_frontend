@@ -662,7 +662,7 @@ def katalog_page(request: Request, app) -> HTMLResponse:
         start = "auftraege" if request.query_params.get("ansicht") == "uebersicht" else "katalog"
         # kompakte Umschaltung statt dominanter Tab-Leiste; Aufträge siehe Anker #auftraege
         # Filter nur in der Seitenleiste rechts, dazu das eingeklappte Neu-Auftrag-Panel
-        body = (seitenwechsel(auftrag_count=len(auftraege), katalog=True,
+        body = (seitenwechsel("start" if start == "auftraege" else "", len(auftraege), katalog=True,
                              views=app.state.settings.product == "classroom")
                 + _meine_auftraege_html(auftraege, app.state.db, account["id"],
                     globale_suche + startkarten(app.state.db, account["id"]) if app.state.settings.product == "classroom" else "")
