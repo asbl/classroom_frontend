@@ -198,6 +198,8 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
         nav += f"<a href='{html.escape(melde_link(request.url.path))}'>Problem melden</a>"
         # Zahnrad: Verwaltung (Lehrer-Zugänge nur für Admins, Schüler-Zugänge = Aufträge/Beitrittscodes)
         zugaenge = "<a href='/classroom/plugins'>Plugins</a><a href='/classroom#auftraege'>Schüler-Zugänge</a>"
+        if app.state.settings.product == "classroom":
+            zugaenge = "<a href='/classroom/kopien'>Meine Folien</a>" + zugaenge
         db = app.state.db
         if _lehrer(db, user) and _lehrer(db, user)["rolle"] == "admin":
             zugaenge = "<a href='/classroom/lehrer'>Lehrer-Zugänge</a>" + zugaenge
