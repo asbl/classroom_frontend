@@ -18,6 +18,7 @@ from classroom_core.classroom_basis import (
     asset_version,
 )
 from . import bereichskonten
+from .erweiterungspunkte import menueziel
 
 
 # ---------------------------------------------------------------- Lehrkraft-Bereich
@@ -170,10 +171,15 @@ ICON_KONTO = ("<svg viewBox='0 0 16 16' aria-hidden='true'><g fill='none' stroke
 def _cr_page(title: str, body: str, request: Request, app) -> str:
     # Kein Inline-<style>/<script> (nginx-CSP default-src 'self'); Styles in /classroom-katalog.css.
     user = _cr_user(request, app)
-    nav = "<a href='/classroom#katalog'>Katalog</a><a href='/classroom/spiele'>Live-Spiele</a><a href='/classroom/plugins'>Plugins</a>"
+    spiele = f"<a href='{html.escape(ziel)}'>Live-Spiele</a>" if (ziel := menueziel("spiele")) else ""
+    nav = f"<a href='/classroom#katalog'>Katalog</a>{spiele}<a href='/classroom/plugins'>Plugins</a>"
     if user:
-        from .classroom_ansichten import seitenwechsel
+        from .classroom_ansichten import UEBERSICHT, seitenwechsel
         nav = ""
+        if app.state.settings.product == "classroom":
+            hier = request.url.path == "/classroom" and request.query_params.get("ansicht") == "uebersicht"
+            nav = (f"<a href='{html.escape(menueziel('start', UEBERSICHT))}'"
+                   f"{' aria-current=\'page\'' if hier else ''}>Übersicht</a>")
         if "aria-label='Ansicht'" not in body and 'id="beamer"' not in body:
             route = request.url.path
             aktiv = next((key for path, key in [("auftraege", "auftraege"), ("spiele", "spiele"),
@@ -451,7 +457,8 @@ def _lehrer_abmelden(request: Request, app, resp) -> None:
     with app.state.db:
         app.state.db.execute("DELETE FROM classroom_sessions WHERE token_hash = ?", (_token_hash(token),))
     resp.delete_cookie(CR_SESSION_COOKIE, path="/")
-    resp.delete_cookie("fern_admin", path="/spiele", secure=True, httponly=True, samesite="lax")
+    for abmelden in app.state.erweiterung.abmelden:
+        abmelden(resp)
 
 
 # ---------------------------------------------------------------- Konto / Einladungen

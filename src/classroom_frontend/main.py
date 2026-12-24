@@ -2,7 +2,7 @@
 
 import os
 import re
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -15,8 +15,7 @@ from classroom_core.config import Settings
 from classroom_core.lti import register_lti
 from classroom_core.routes import register_learning_routes
 from classroom_core.runtime import learning_lifespan
-from . import classroom, erweiterungen
-from .h5p_sync import synchronisation
+from . import classroom
 from .material_domain import register_domain
 
 PACKAGE = Path(__file__).parent
@@ -53,7 +52,9 @@ async def lifespan(app):
             raise RuntimeError('Zuerst lokal ein Administratorkonto einrichten')
         for starten in app.state.erweiterung.start:
             starten(app.state.db)
-        async with synchronisation(app):
+        async with AsyncExitStack() as dienste:
+            for dienst in app.state.erweiterung.lebensdauer:
+                await dienste.enter_async_context(dienst(app))
             yield
 
 
@@ -81,7 +82,6 @@ def create_app():
     async def statistik(request: Request):
         return teacher.api_statistik(request, app, fuer_classroom=True)
 
-    erweiterungen.laden(app)  # vor dem Einhängen der statischen Wurzel
     material_classes = register_domain(app)
     root = Path(settings.webroot).resolve(strict=True)
     database_dir = settings.data_dir.resolve()

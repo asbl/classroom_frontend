@@ -255,8 +255,7 @@ button:disabled { opacity: .55; cursor: default }
 .wrap:has(.plan, .plankarten) { max-width: 76rem }
 .startkarten, .plankarten { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr)); margin: 1.25rem 0 }
 .startkarten > section, .plan-karte, .einheit, .teilen { min-width: 0; border: 1px solid var(--linie); border-radius: .9rem; padding: 1rem; overflow-wrap: anywhere }
-.startkarten > section, .plan-karte { background: var(--panel); border-top: 3px solid #286bc1 }
-.startkarten > section + section { border-top-color: #16835d }
+.startkarten > section, .plan-karte { background: var(--panel) }
 .startkarten h2, .plan-karte h2 { font-size: 1.18rem; margin: 0 0 .65rem }
 .plan-karte h2 { margin-top: .35rem }
 .startkarten a, .plan-karte h2 a { text-decoration: none }
@@ -308,7 +307,7 @@ button:disabled { opacity: .55; cursor: default }
 .zuordnung button { background: white; border: 1px solid #bbcce0 }
 .startkarten > section { max-height: 19rem; overflow: auto }
 #auftraege:target .startkarten { display: none }
-.wrap:has(#katalog[data-start=auftraege]):not(:has(:target)) .katalogwechsel a[href='/classroom'] { border-bottom: 3px solid currentColor; font-weight: 650 }
+.top nav a[aria-current=page] { color: #164b99; font-weight: 650; border-bottom: 3px solid currentColor }
 .wrap:has(#katalog[data-start=auftraege]):not(:has(:target)) .katalogwechsel a[href$='#auftraege'] { border: none; font-weight: 400 }
 
 .mitglied, .mitglied > div:last-child { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center }
@@ -331,7 +330,7 @@ button:disabled { opacity: .55; cursor: default }
 }
 .profil .profil { background: white }
 .profil summary { font-size: 1.05rem; font-weight: 650; cursor: pointer }
-.profil:target, .druckplan { border-left: .35rem solid #2164af }
+.profil:target { border-color: #2164af }
 .profil blockquote { white-space: pre-wrap; padding: .8rem; margin: .5rem 0; background: #fff; border-left: .25rem solid #4d86c7 }
 .cockpit .zahlen a { padding: .85rem; text-decoration: none; background: #e8f2ff; border-radius: .7rem }
 .cockpit .zahlen a strong { display: block; font-size: 1.7rem }
@@ -459,7 +458,7 @@ button:disabled { opacity: .55; cursor: default }
 .view-form label.rm-wahl { display: flex; align-items: center; gap: .6rem; min-height: 2.5rem; margin: 0; font-weight: 400; }
 .view-form .rm-wahl input { flex: none; width: 1.2rem; height: 1.2rem; margin: 0; }
 
-/* Übungskatalog: Kopfzeile, Themenleiste, eine Karte je App, Auftrag als Leiste am unteren Rand */
+/* Katalog: Kopfzeile, Themenleiste, eine Karte je App, Auftrag als Leiste am unteren Rand */
 .katalog-layout { display: grid; grid-template-columns: 13rem minmax(0,1fr); gap: 1rem 1.5rem; align-items: start }
 .katalog-layout[aria-busy=true] .karten-spalte { opacity: .6 }
 form.filter { display: contents }

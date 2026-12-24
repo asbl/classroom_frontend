@@ -12,7 +12,8 @@ Bei Gruppenaufträgen weist der persönliche Code das Kürzel zu. Moodle bleibt 
 Ungesendete Ergebnisse bleiben bei verfügbarem Sitzungsspeicher im aktuellen Tab.
 Bei Verbindungsproblemen den Tab offen lassen und die Übertragung erneut versuchen.
 
-Angemeldete Lehrkräfte finden auf `/classroom` ihre Aufträge. Ein optionales Klassenkürzel
+`/classroom` öffnet den Katalog. Seine Suche findet auch Folien, Dokumente und eigene Kurse.
+Die „Übersicht“ mit den eigenen Aufträgen steht für angemeldete Lehrkräfte in der Titelleiste. Ein optionales Klassenkürzel
 steht als sichtbarer Zusatz im Titel, etwa `[6a] Brüche`. Damit kann die Lehrkraft ihre
 Aufträge filtern. Der Titelzusatz allein beschränkt den Zugang nicht.
 Favoriten werden je Lehrkraft serverseitig gespeichert. Ältere Browserfavoriten bleiben
@@ -303,11 +304,25 @@ Frontend-Paket ohne Verbindung zur Material-Domain.
 
 ## Plugins
 
-Optionale Funktionen kommen als installierte Pakete mit Entry-Point `classroom.plugins`
-und werden nur geladen, wenn `OM_PLUGINS` sie nennt (kommagetrennt). Ohne die Variable
-entstehen keine Routen, Tabellen oder Menüänderungen. Schnittstelle:
-`src/classroom_frontend/erweiterungen.py`. Das Kurse-Plugin liegt in `h5p-courses`
-(`OM_PLUGINS=kurse`).
+Mitgelieferte und externe Plugins nutzen dieselbe Schnittstelle:
+`src/classroom_frontend/erweiterungen.py`. Aktive Plugins zeigt die Marketplace-Seite
+`/classroom/plugins`.
+
+| Plugin | Herkunft | Inhalt |
+| --- | --- | --- |
+| `kursplanung` | mitgeliefert | Kursansichten, Kursdashboard, Abgleich mit dem Kursraum |
+| `lernstand` | mitgeliefert | Erhebungen, Fördergruppen, Förderberichte, Lernstand-Build |
+| `live-spiele` | mitgeliefert | Beitrittsseite und Raumstart, Spiele-Dienst über den Marketplace |
+| `kurse` | Paket `h5p-courses` | H5P-Aufgaben im Classroom, erscheint mit unter „Meine Kurse“ |
+
+Mitgelieferte Plugins sind ohne weitere Angabe aktiv. `OM_PLUGINS` ist kommagetrennt, nennt
+externe Pakete (Entry-Point `classroom.plugins`) und schaltet mitgelieferte mit einem
+Minus ab: `OM_PLUGINS=kurse,-live-spiele`. Unbekannte Namen verhindern den Start.
+Ein abgeschaltetes Plugin hat keine Routen, Menüpunkte und Hintergrunddienste. Seine Daten
+bleiben gespeichert und die Löschfristen im Core gelten weiter.
+
+Der Kern importiert keine Plugin-Module, sondern liest nur `erweiterungspunkte.py`;
+`tests/test_erweiterungen.py` prüft diese Grenze.
 
 ## Lokaler Start mit zwei benachbarten Checkouts
 
@@ -635,7 +650,7 @@ Die Zuordnungen in `src/classroom_frontend/foerderplaene.py` verwenden die
 App-Datei, den Modus und die Stufe aus `klasse-katalog/katalog.json`.
 Fehlende Kombinationen und fehlende Dateien werden ausgelassen. Der kleine
 Demo-Katalog enthält keine der benötigten Apps. Für die Arbeitsblätter wird
-`catalog.json` aus `OM_LERNSTAND_DIR` verwendet. Nur Material mit passendem
+der Katalog des Materialordners (`OM_LERNSTAND_MATERIAL`) verwendet. Nur Material mit passendem
 Bereich und exakt passender Stufe wird angeboten. Die Testskala enthält keine
 Stufe 1c. Das Gesamtarchiv mit Lösungen wird nicht als Arbeitsblatt angeboten.
 

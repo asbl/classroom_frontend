@@ -421,6 +421,10 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
     reset_url = filter_action + ("#katalog" if checkbox and filter_action == "/classroom" else "")
     zuruecksetzen = (f"<a class='filter-reset' href='{html.escape(reset_url)}'>Zurücksetzen</a>"
                      if filter_aktiv else "")
+    # Im Classroom findet dieselbe Suche auch eigene Kurse, Material und Aufträge (cockpit.suche).
+    platzhalter = ("Übungen, Folien, Kurse, Stunden suchen …"
+                   if checkbox and filter_action == "/classroom" and getattr(app.state.settings, "product", "") == "classroom"
+                   else "App, Modus oder Stufe suchen …")
     mengenlabel = "Übung" if n == 1 else "Übungen"
     klassenwahl = wahl("klasse", "", "Alle", klasse_f) + "".join(
         wahl("klasse", kl, kl.removeprefix("klasse-").lstrip("0"), klasse_f) for kl in klassen)
@@ -431,7 +435,7 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
         + ("<input type='hidden' name='neu' value='1'>" if checkbox and filter_action == "/classroom" else "")
         + extra_hidden
         + f"<input type='search' id='katalog-suche' name='q' aria-label='Übungen suchen' value='{html.escape(suche_raw)}'"
-        " placeholder='App, Modus oder Stufe suchen …'>"
+        f" placeholder='{platzhalter}'>"
         "<div class='filter-aktionen'><button type='submit'>Filtern</button>" + zuruecksetzen
         + f"<span class='kmeta filter-anzahl' role='status'>{n} {mengenlabel}</span></div>"
         f"<fieldset class='klassenwahl'><legend>Klasse</legend>{klassenwahl}</fieldset>"
@@ -654,14 +658,15 @@ def katalog_page(request: Request, app) -> HTMLResponse:
             gruppe, titel = _gruppe(kopie["titel"])
             daten["kopie"] = {"lerngruppe": str(bindung[0]) if bindung else "", "gruppe": gruppe, "titel": ("Kopie – " + titel)[:MAX_TITEL - (len(gruppe) + 3 if gruppe else 0)], "modus": kopie["modus"],
                               "liste": [{"wert": _wert(p), "titel": p["titel"]} for p in kopie["positionen"]]}
-        start = "katalog" if request.query_params else "auftraege"
+        # Startseite ist der Katalog; die Übersicht öffnet über die Titelleiste
+        start = "auftraege" if request.query_params.get("ansicht") == "uebersicht" else "katalog"
         # kompakte Umschaltung statt dominanter Tab-Leiste; Aufträge siehe Anker #auftraege
         # Filter nur in der Seitenleiste rechts, dazu das eingeklappte Neu-Auftrag-Panel
         body = (seitenwechsel(auftrag_count=len(auftraege), katalog=True,
                              views=app.state.settings.product == "classroom")
                 + _meine_auftraege_html(auftraege, app.state.db, account["id"],
                     globale_suche + startkarten(app.state.db, account["id"]) if app.state.settings.product == "classroom" else "")
-                + f"<section id='katalog' data-start='{start}' data-katalog='{html.escape(json.dumps(daten))}'><h1>Übungskatalog</h1>"
+                + f"<section id='katalog' data-start='{start}' data-katalog='{html.escape(json.dumps(daten))}'><h1>Katalog</h1>"
                 + """<div class="werkzeuge"><select id="sammlung" aria-label="Übungsauswahl">
                   <option value="">Alle Übungen</option><option value="favoriten">Meine Favoriten</option>
                   <option value="zuletzt">Zuletzt verwendet</option></select>
@@ -674,7 +679,7 @@ def katalog_page(request: Request, app) -> HTMLResponse:
                 + _neu_auftrag_form(account['id'], gruppenfeld(liste, vorauswahl, app.state.db))
                 + f"</section><script src='/classroom-katalog.js?v={_v}' defer></script>")
     else:
-        body = ('<h1>Übungskatalog</h1>'
+        body = ('<h1>Katalog</h1>'
                 f"<div class='katalog-layout'>{filter_html}<div class='karten-spalte'>{karten}</div></div>")
     body += f"<script src='/classroom-filter.js?v={_v}' defer></script>"
     return HTMLResponse(_cr_page("Katalog", body, request, app), headers={"Cache-Control": "private, no-store" if eingeloggt else "no-cache"})
