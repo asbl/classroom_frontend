@@ -15,6 +15,7 @@ from classroom_core.config import Settings
 from classroom_core.lti import register_lti
 from classroom_core.routes import register_learning_routes
 from classroom_core.runtime import learning_lifespan
+from .lerngruppen import alle_freigeben
 from . import classroom
 from .material_domain import register_domain
 
@@ -50,6 +51,7 @@ async def lifespan(app):
     async with learning_lifespan(app):
         if not app.state.db.execute("SELECT 1 FROM classroom_lehrer WHERE aktiv=1 AND rolle='admin'").fetchone():
             raise RuntimeError('Zuerst lokal ein Administratorkonto einrichten')
+        alle_freigeben(app.state.db)
         for starten in app.state.erweiterung.start:
             starten(app.state.db)
         async with AsyncExitStack() as dienste:

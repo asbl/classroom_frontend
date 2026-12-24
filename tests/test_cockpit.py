@@ -12,7 +12,7 @@ B = "/classroom/gruppen/1"
 P = "/classroom/mein"
 HEUTE = date.today().isoformat()
 FORM = {"titel": "Plus", "lerngruppe": "1", "pos": "app|addition.html|bis20|1",
-        "portal": "ja", "faellig": HEUTE, "aufgabe": "Erkläre die Rechnung", "ziel": "1"}
+        "faellig": HEUTE, "aufgabe": "Erkläre die Rechnung", "ziel": "1"}
 
 
 @pytest.fixture
@@ -31,7 +31,7 @@ def test_portal(gruppe):
     c, codes = gruppe
     def login(n):
         return c.post(P + "/login", data={"code": codes[n]})
-    for change in ({"ziel": "99"}, {"portal": ""}, {"faellig": "2000-01-01"}):
+    for change in ({"ziel": "99"}, {"faellig": "2000-01-01"}):
         assert c.post("/classroom/auftraege", data=FORM | change).status_code == 400
     res = c.post("/classroom/auftraege", data=FORM)
     code = re.search(r"<code>([A-Z0-9]+)</code>", res.text)[1]
@@ -110,21 +110,13 @@ def test_stunden(gruppe, classroom):
     assert not c.app.state.db.execute("PRAGMA foreign_key_check").fetchall()
 
 
-def test_freigabe_und_wochenplan(gruppe):
+def test_niveau_und_wochenplan(gruppe):
     c, codes = gruppe
     form = FORM | {"niveau": "Basis"}
     assert c.post("/classroom/auftraege", data=form).is_success
     assert "Basis" in c.get("/classroom/auftraege/1").text
     page = c.post(P + "/login", data={"code":codes[0]})
     assert "Basis" not in page.text
-    token = c.post(P + "/start/1", follow_redirects=False).headers["location"].split("#cr=")[1]
-    def wechseln(aktion):
-        stand = re.search(r'name="stand" value="([^"]+)"', c.get(B).text)[1]
-        return c.post(B, data=dict(aktion=aktion, id=1, stand=stand))
-    assert wechseln("zurueck").is_success
-    assert "Erkläre" not in c.get(P).text
-    assert wechseln("freigabe").is_success
-    assert c.get("/api/classroom/auftrag", headers={"Authorization":"Bearer "+token}).status_code == 401
     assert "Erkläre" in c.get(P).text
     for i in range(2):
         data = dict(aktion="speichern", revision="0", titel=f"Lesestunde {i}", tag=HEUTE,

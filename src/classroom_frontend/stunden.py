@@ -82,10 +82,10 @@ def _quellen(db, gid, views):
     for vid, v in views.items():
         art = "Kurs" if v.kind == "course" else "Material"
         auswahl[f"Ansicht-{vid}"] = f"{art} · {v.name}" + ("" if oeffentlich(db, v) else " (privat)")
-    for aid, titel, portal in db.execute("""SELECT a.id,a.titel,x.portal FROM classroom_gruppenauftraege g
-            JOIN classroom_auftraege a ON a.id=g.auftrag LEFT JOIN classroom_ausgaben x ON x.auftrag=g.auftrag
+    for aid, titel in db.execute("""SELECT a.id,a.titel FROM classroom_gruppenauftraege g
+            JOIN classroom_auftraege a ON a.id=g.auftrag
             WHERE g.gruppe=? AND a.expires>=? ORDER BY a.id DESC""", (gid, date.today().isoformat())):
-        auswahl[f"Auftrag-{aid}"] = "Auftrag · " + titel + ("" if portal else " (nur mit Code)")
+        auswahl[f"Auftrag-{aid}"] = "Auftrag · " + titel
     return auswahl
 
 

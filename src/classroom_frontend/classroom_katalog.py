@@ -647,12 +647,12 @@ def katalog_page(request: Request, app) -> HTMLResponse:
             bindung = app.state.db.execute("SELECT gruppe FROM classroom_gruppenauftraege WHERE auftrag=?",
                                            (kopie["id"],)).fetchone()
             if bindung:
-                quelle = app.state.db.execute("SELECT teilgruppe,portal,aufgabe,niveau FROM classroom_ausgaben WHERE auftrag=?",
+                quelle = app.state.db.execute("SELECT teilgruppe,aufgabe,niveau FROM classroom_ausgaben WHERE auftrag=?",
                                               (kopie["id"],)).fetchone()
                 if quelle:
                     datei = app.state.db.execute("SELECT 1 FROM classroom_dateiaufgaben WHERE auftrag=?",
                                                  (kopie["id"],)).fetchone()
-                    daten["vorlage"] = {"datei": bool(datei), "niveau": quelle[3], "portal": quelle[1], "aufgabe": quelle[2], "teilgruppe": quelle[0],
+                    daten["vorlage"] = {"datei": bool(datei), "niveau": quelle[2], "aufgabe": quelle[1], "teilgruppe": quelle[0],
                         "ziel": [str(r[0]) for r in app.state.db.execute(
                             "SELECT mitglied FROM classroom_zielgruppe WHERE auftrag=?", (kopie["id"],))]}
             gruppe, titel = _gruppe(kopie["titel"])

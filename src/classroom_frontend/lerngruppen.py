@@ -58,7 +58,7 @@ def gruppenfeld(liste, vorauswahl="", db=None):
     options = "".join(f'<option value="{gid}"{" selected" if str(gid) == vorauswahl else ""}>{escape(name)}</option>'
                       for gid, name in liste)
     return (f'<label>Lerngruppe<select name="lerngruppe"><option value="">Offen für Auftragscode oder Moodle</option>'
-            f'{options}</select><small>In einer Lerngruppe brauchen alle zusätzlich ihren persönlichen Code.</small></label>'
+            f'{options}</select><small>Gruppenaufträge erscheinen für alle Zugewiesenen unter „Mein Unterricht“.</small></label>'
             + (zuweisung(db, liste) if db is not None else ""))
 
 
@@ -70,15 +70,13 @@ def zuweisung(db, liste):
             checks = "".join(f'<label><input type="checkbox" name="ziel" value="{mid}"> {escape(alias)}</label>'
                              for mid, alias in personen)
             felder.append(f'<fieldset data-gruppe-id="{gid}" disabled hidden><legend>{escape(name)} · Zuweisung</legend>'
-                          '<label><input type="checkbox" name="portal" value="ja"> Auf der Schülerstartseite zeigen</label>'
-                          '<small>Mit persönlichem Code ohne weiteren Auftragscode erreichbar.</small>'
                           '<label>Niveau (nur für dich)<select name="niveau"><option value="">Ohne Einstufung</option>'
                           '<option>Basis</option><option>Standard</option><option>Erweiterung</option></select></label>'
                           '<label>Fällig am (optional)<input type="date" name="faellig"></label>'
                           '<label>Abgabeauftrag (optional)<textarea name="aufgabe" maxlength="2000" '
                           'placeholder="Welche Frage sollen die Schüler beantworten?"></textarea></label>'
                           '<label><input type="checkbox" name="datei" value="ja"> Datei als Antwort erlauben</label>'
-                          f'<small>{HINWEIS}. Abgabeauftrag und Schülerstartseite erforderlich.</small>'
+                          f'<small>{HINWEIS}. Abgabeauftrag erforderlich.</small>'
                           '<details><summary>Teilgruppe auswählen</summary><p>Ohne Auswahl gilt der Auftrag für alle. '
                           'Für jedes Niveau einen eigenen Auftrag erstellen.</p>' + checks + '</details></fieldset>')
     return "".join(felder)
@@ -141,8 +139,8 @@ def _ergebnisse(db, settings, gid, view, jobs):
 def _detail(db, settings, owner, gid, name, jobs):
     mitglieder = db.execute("""SELECT id,kuerzel,code_hash IS NOT NULL,gesperrt FROM classroom_mitglieder
         WHERE gruppe=? ORDER BY kuerzel""", (gid,)).fetchall()
-    auftraege = db.execute("""SELECT a.id,a.titel,g.sitzung,x.portal FROM classroom_gruppenauftraege g
-        JOIN classroom_auftraege a ON a.id=g.auftrag LEFT JOIN classroom_ausgaben x ON x.auftrag=g.auftrag WHERE g.gruppe=? AND a.lehrer_id=? ORDER BY a.id DESC""",
+    auftraege = db.execute("""SELECT a.id,a.titel FROM classroom_gruppenauftraege g
+        JOIN classroom_auftraege a ON a.id=g.auftrag WHERE g.gruppe=? AND a.lehrer_id=? ORDER BY a.id DESC""",
                            (gid, owner)).fetchall()
     ansichten = {row[0] for row in db.execute("SELECT ansicht FROM classroom_gruppenansichten WHERE gruppe=?", (gid,))}
     if db.execute("SELECT 1 FROM classroom_archiv WHERE gruppe=?", (gid,)).fetchone():
@@ -208,16 +206,11 @@ def _detail(db, settings, owner, gid, name, jobs):
     teile.append('<h2 id="aufgaben">Aufträge</h2>')
     if not auftraege:
         teile.append('<p>Noch keine Aufträge.</p>')
-    for aid, titel, nonce, portal in auftraege:
+    for aid, titel in auftraege:
         teile.append(f'<p><a href="/classroom/auftraege/{aid}">{escape(titel)}</a> · '
                      f'<a href="/classroom/auftraege/{aid}#auswertung">Auswertung</a></p>')
-        label = "Von der Schülerstartseite nehmen" if portal else "Auf Schülerstartseite freigeben"
-        teile.append(f'<form method="post" class="inline"><input type="hidden" name="id" value="{aid}">'
-                     f'<input type="hidden" name="stand" value="{nonce}">'
-                     f'<button name="aktion" value="{"zurueck" if portal else "freigabe"}">{label}</button></form>')
     if auftraege:
-        teile.append('<p><small>Mit Freigabe genügt der persönliche Code. Beim Zurückziehen enden laufende Sitzungen '
-                     'dieses Auftrags. Bisherige Abgaben und Rückmeldungen bleiben gespeichert.</small></p>')
+        teile.append('<p><small>Die zugewiesenen Teilnehmer finden diese Aufträge mit ihrer Codekarte unter „Mein Unterricht“.</small></p>')
     if mit_kursen:
         teile.append('<h2 id="lernstand">H5P-Lernstände</h2><p>Stand der letzten Übernahme aus dem Kursraum. '
                      'Die Administration richtet den automatischen Abgleich pro Import ein.</p>')
@@ -310,19 +303,6 @@ def _aendern(db, settings, owner, gid, form):
             db.execute("UPDATE classroom_mitglieder SET code_hash=NULL,ticket=NULL,gesperrt=1 WHERE id=?", (ident,))
         else:
             db.execute("DELETE FROM classroom_mitglieder WHERE id=?", (ident,))
-    elif aktion in ("freigabe", "zurueck"):
-        portal = aktion == "freigabe"
-        if not db.execute("""SELECT 1 FROM classroom_gruppenauftraege g
-                LEFT JOIN classroom_ausgaben x ON x.auftrag=g.auftrag
-                WHERE g.auftrag=? AND g.gruppe=? AND g.sitzung=? AND coalesce(x.portal,0)!=?""",
-                (ident, gid, str(form.get("stand")), portal)).fetchone():
-            raise ValueError
-        db.execute("""INSERT INTO classroom_ausgaben(auftrag,teilgruppe,portal,faellig,aufgabe)
-                      VALUES(?,0,?,'','') ON CONFLICT(auftrag) DO UPDATE SET portal=excluded.portal""",
-                   (ident, portal))
-        if not portal:
-            db.execute("UPDATE classroom_gruppenauftraege SET sitzung=? WHERE auftrag=?",
-                       (secrets.token_hex(16), ident))
     elif aktion == "sammeln":
         ids = {str(v.id): v.id for v in _sichtbar(db, owner)}
         auswahl = set(form.getlist("ansicht"))
@@ -347,6 +327,14 @@ def _aendern(db, settings, owner, gid, form):
     else:
         raise ValueError
     return codes
+
+
+def alle_freigeben(db):
+    """Jeder Gruppenauftrag steht unter „Mein Unterricht“. Holt ältere, nicht freigegebene nach."""
+    with db:
+        db.execute("""INSERT OR IGNORE INTO classroom_ausgaben(auftrag,teilgruppe,portal,faellig,aufgabe)
+                      SELECT auftrag,0,1,'','' FROM classroom_gruppenauftraege""")
+        db.execute("UPDATE classroom_ausgaben SET portal=1 WHERE portal!=1")
 
 
 def registrieren(app):
