@@ -2,6 +2,7 @@ import json
 from types import SimpleNamespace
 
 from classroom_frontend import classroom_katalog as catalog
+from classroom_frontend.katalog_material import material_abschnitt
 
 
 def test_material_nur_fuer_angemeldete_lehrkraft(tmp_path, monkeypatch):
@@ -33,6 +34,18 @@ def test_klassenquelle_fuer_karten_material_und_auftraege(tmp_path):
     reader = SimpleNamespace(scopes=lambda: ["klasse-05"], manifest_v1=lambda scope: dict(stunden=[stunde]))
     assert catalog.katalog(tmp_path) == []
     assert catalog.katalog(tmp_path, reader=reader)[0]["stunden"][0]["uebungen"][0]["titel"] == "Mal"
-    assert "start.html" in catalog._material_links(tmp_path, {}, reader=reader)
+    settings = SimpleNamespace(webroot=tmp_path)
+    assert "start.html" in material_abschnitt(settings, {}, reader=reader)[0]
     position = catalog.positionen_aus_text(tmp_path, "klasse-05|2026-12-01|eins", reader=reader)
     assert position[0]["stunde"] == "std-1"
+
+
+def test_arbeitsblaetter_als_karten(tmp_path):
+    material = [dict(name="ab.qmd", kind="worksheet", titel="Blatt", pdf="material/x/ab.pdf",
+                     thumb="material/x/ab.jpg"),
+                dict(name="l.qmd", kind="loesung", titel="Lösung", pdf="material/x/l.pdf")]
+    reader = SimpleNamespace(scopes=lambda: ["klasse-05"], manifest_v1=lambda s: dict(stunden=[dict(material=material)]))
+    seite, anzahl = material_abschnitt(SimpleNamespace(webroot=tmp_path), {}, reader=reader)
+    assert anzahl == 1 and "Arbeitsblatt" in seite and "Lösung" not in seite
+    assert "/classroom/katalog-datei/klasse-05/material/x/ab.pdf" in seite
+    assert "/classroom/katalog-datei/klasse-05/material/x/ab.jpg" in seite
