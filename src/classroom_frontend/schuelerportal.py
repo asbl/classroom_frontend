@@ -30,10 +30,10 @@ def seite(body, status=200):
 def _login(fehler="", status=200):
     return seite(f"""<h1>Mein Unterricht</h1><p>Deine Aufgaben, Materialien und Rückmeldungen.</p>
         <form class="view-form" method="post" action="{URL}/login">
-        <label>Persönlicher Code<input name="code" type="password" maxlength="20" required autocomplete="off"></label>
+        <label>Dein Code<input name="code" type="password" maxlength="20" required autocomplete="off"></label>
         <small>Auf gemeinsam genutzten Geräten nach der Stunde abmelden.</small>
         <p role="alert">{fehler}</p><button>Anmelden</button></form>
-        <a href="/classroom.html">Mit Auftragscode starten</a>""", status)
+        <a href="/classroom.html">Ohne Karte starten</a>""", status)
 
 
 def _session(db, request):
@@ -113,6 +113,9 @@ def registrieren(app):
         if bremse.wartezeit(key):
             return _login("Zu viele Versuche. Bitte später erneut versuchen.", 429)
         code = str((await request.form()).get("code", ""))
+        tafel = "".join(code.split()).replace("-", "").upper()
+        if len(tafel) == 6 and tafel.isascii() and tafel.isalnum():
+            return RedirectResponse("/classroom.html#code=" + tafel, 303, headers=HEADERS)
         token = secrets.token_urlsafe(32)
         with db:
             row = db.execute("""SELECT m.id FROM classroom_mitglieder m JOIN classroom_gruppen g ON m.gruppe=g.id

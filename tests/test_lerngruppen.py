@@ -30,7 +30,7 @@ def test_gruppenauftrag(classroom):
         for change in ({"modus": "beide"}, {"lerngruppe": "2"}):
             assert client.post("/classroom/auftraege", data={**form, **change}).status_code == 400
         beamer = client.post("/classroom/auftraege", data=form)
-        assert "Persönlicher Code" in beamer.text and personal[0] not in beamer.text
+        assert "Code von deiner Karte" in beamer.text and personal[0] not in beamer.text
         code = re.search(r"<code>([A-Z0-9]+)</code>", beamer.text)[1]
         url = "/classroom/auftraege/1/matrix.json"
         assert "Igel" in client.get(url).text and client.get(url + "?anzahl=1").json()["anzahl"] == 0
@@ -58,3 +58,10 @@ def test_gruppenauftrag(classroom):
                 assert not db.execute("SELECT code_hash FROM classroom_mitglieder WHERE id=1").fetchone()[0]
         assert "Fuchs" not in client.get(url).text
         assert not db.execute("SELECT * FROM classroom_fortschritt").fetchall()
+
+
+def test_tafelcode_im_portal_fuehrt_zum_auftrag(classroom):
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        antwort = client.post("/classroom/mein/login", data={"code": "abc 123"}, follow_redirects=False)
+        assert antwort.status_code == 303
+        assert antwort.headers["location"] == "/classroom.html#code=ABC123"

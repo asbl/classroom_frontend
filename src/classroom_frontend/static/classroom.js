@@ -329,12 +329,12 @@
     }
   }
 
-  // Auftragscodes haben 6, persönliche Codes 12 Zeichen.
+  // Codes von der Tafel haben 6, Codes von der Karte 12 Zeichen.
   function codeLaenge() { return $('code-input').value.replace(/[\s-]/g, '').length; }
 
   async function beitritt(ev) {
     const laenge = codeLaenge();
-    // Ein persönlicher Code geht als normales Formular an „Mein Unterricht“.
+    // Ein Code von der Karte geht als normales Formular an „Mein Unterricht“.
     if (laenge === 12) return;
     ev.preventDefault();
     if (laenge > 6) {
@@ -361,8 +361,11 @@
           zugangsart();
         }
         const feld = data.gruppe || res.status === 400 ? 'pseudonym' : 'code';
-        $(feld + '-fehler').textContent = data.gruppe && !$('teilnehmercode').value
-          ? 'Dieser Auftrag ist für eine Lerngruppe. Gib zusätzlich deinen persönlichen Code ein.'
+        // Ist der Auftrag nicht mehr gültig, muss das erste Feld wieder erreichbar sein.
+        if (res.status === 404) { gruppe = false; zugangsart(); }
+        $(feld + '-fehler').textContent = data.gruppe
+          // Ohne Eingabe genügt der Hinweis unter dem Feld.
+          ? ($('teilnehmercode').value ? 'Dieser Code passt nicht zu diesem Auftrag.' : '')
           : (data.detail || 'Beitritt fehlgeschlagen.').replace('Pseudonym', 'Kürzel');
         (data.gruppe ? $('teilnehmercode') : $(feld + '-input')).focus();
         status('');
@@ -377,13 +380,16 @@
     } finally { start.disabled = false; }
   }
 
-  let gruppe = false; // Der Auftrag gehört zu einer Lerngruppe und braucht zusätzlich den persönlichen Code.
+  let gruppe = false; // Der Auftrag gehört zu einer Lerngruppe: Jetzt wird der Code von der Karte gebraucht.
   function zugangsart() {
     const selbst = codeLaenge() > 6;
     if (selbst) gruppe = false;
     $('code-input').type = selbst ? 'password' : 'text';
     $('kuerzel-label').hidden = $('pseudonym-input').hidden = $('pseudonym-input').disabled = selbst || gruppe;
     $('teilnehmer-label').hidden = $('teilnehmercode').hidden = $('teilnehmercode').disabled = !gruppe;
+    $('teilnehmer-hinweis').hidden = $('anderer-code').hidden = !gruppe;
+    // Immer nur ein Feld „Dein Code“ zeigen.
+    $('code-label').hidden = $('code-input').hidden = $('code-hinweis').hidden = gruppe;
     $('teilnehmercode').required = gruppe;
     if (!gruppe) $('teilnehmercode').value = '';
     $('starten').textContent = selbst ? 'Mein Unterricht öffnen →' : 'Auftrag starten →';
@@ -397,6 +403,12 @@
     });
     zugangsart();
     $('beitritt-form').addEventListener('submit', beitritt);
+    $('anderer-code').addEventListener('click', () => {
+      gruppe = false;
+      $('code-input').value = $('code-fehler').textContent = $('pseudonym-fehler').textContent = '';
+      zugangsart();
+      $('code-input').focus();
+    });
     $('vergessen').addEventListener('click', function () {
       if (sitzung.offen.length && !g.confirm('Deine Ergebnisse sind noch nicht übertragen. Wirklich verwerfen und den Auftrag verlassen?')) return;
       tokenSpeichern('');
