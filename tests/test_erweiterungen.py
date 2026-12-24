@@ -14,7 +14,7 @@ from test_ansichten import _catalog, _create, _login, _publish, _publish_view, c
 
 PAKET = Path(classroom_frontend.__file__).parent
 # Module, die allein den Plugins gehören. Der Kern kennt nur erweiterungspunkte.py.
-PLUGIN_MODULE = {"plugins", "live_spiele", "classroom_spiele", "lernstand", "lernstand_ui", "erhebungen",
+PLUGIN_MODULE = {"plugins", "lernstand_material", "live_spiele", "classroom_spiele", "lernstand", "lernstand_ui", "erhebungen",
                  "foerderung", "foerderbericht", "foerderplaene", "foerdervergleich",
                  "kursuebersicht", "kursdashboard", "h5p_sync"}
 
@@ -54,7 +54,7 @@ def test_plugin_laesst_sich_einzeln_abschalten(classroom, monkeypatch, name, pfa
     build.mkdir()
     (build / "index.html").write_text("<body></body>")
     (build / "catalog.json").write_text("{}")
-    monkeypatch.setenv("OM_LERNSTAND_DIR", str(build))
+    monkeypatch.setenv("OM_LERNSTAND_APP", str(build))
     _publish(classroom, Settings.from_env(), _catalog("kurs-test", "Kapitel", kind="course"))
     gid, vid = 1, None
     for schalter in ("", "-" + name):

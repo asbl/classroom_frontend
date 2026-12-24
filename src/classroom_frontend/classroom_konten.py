@@ -17,6 +17,7 @@ from classroom_core.classroom_basis import (
     LOG,
     asset_version,
 )
+from . import bereichskonten
 from .erweiterungspunkte import menueziel
 
 
@@ -282,7 +283,10 @@ async def cr_login(request: Request, app):
     if warten:
         return JSONResponse({"detail": "Zu viele Fehlversuche. Bitte warten."}, status_code=429,
                             headers={"Retry-After": str(warten)})
+    ziel = bereichskonten.BEREICHE.get(str(body.get("ziel") or ""), (None, "/classroom"))[1]
     lehrer = _lehrer(db, username)
+    if not lehrer and (bereich := bereichskonten.zugangsdaten(db, username)):
+        return await _bereich_login(request, app, username, password, bereich, json_mode)
     ok = bool(lehrer and lehrer["aktiv"]) and await asyncio.to_thread(_check_pass, password,
                                                                      lehrer["passwort_hash"] if lehrer else "")
     if not ok or _lehrer(db, username) != lehrer:
@@ -296,7 +300,7 @@ async def cr_login(request: Request, app):
         if not hasattr(app.state, "cr_pending"):
             app.state.cr_pending = {}
         app.state.cr_pending[token] = {"user": username, "exp": datetime.now(timezone.utc) + timedelta(minutes=CR_PENDING_MINUTES),
-                                       "versuche": CR_PENDING_VERSUCHE}
+                                       "versuche": CR_PENDING_VERSUCHE, "ziel": ziel}
         resp = JSONResponse({"pending": "2fa"}) if json_mode else RedirectResponse("/classroom/2fa", status_code=303)
         resp.set_cookie(CR_PENDING_COOKIE, token, httponly=True, samesite="lax", secure=True,
                         max_age=CR_PENDING_MINUTES * 60)
@@ -305,13 +309,36 @@ async def cr_login(request: Request, app):
         _cr_bremse(app).fehlschlag(_ip(request))
         return JSONResponse({"detail": "Falscher Code."}, status_code=401)
     _cr_bremse(app).erfolg(_ip(request))
-    resp = JSONResponse({"ok": True, "user": username}) if json_mode else RedirectResponse("/classroom", status_code=303)
+    resp = JSONResponse({"ok": True, "user": username}) if json_mode else RedirectResponse(ziel, status_code=303)
+    bereichskonten.abmelden(request, resp, db)
     _cr_set_session(resp, app, username)
     return resp
 
 
+async def _bereich_login(request: Request, app, username, password, bereich, json_mode):
+    db = app.state.db
+    ident, passwort_hash = bereich
+    if (not await asyncio.to_thread(_check_pass, password, passwort_hash)
+            or bereichskonten.zugangsdaten(db, username) != bereich):
+        _cr_bremse(app).fehlschlag(_ip(request))
+        LOG.warning("classroom login fehlgeschlagen: user=%s",
+                    re.sub(r"[\x00-\x1f\x7f]", "?", username))
+        return JSONResponse({"detail": "Falscher Benutzername oder Passwort."}, status_code=401)
+    _cr_bremse(app).erfolg(_ip(request))
+    ziel = bereichskonten.startseite(db, ident) or "/classroom"
+    resp = JSONResponse({"ok": True, "user": username}) if json_mode else RedirectResponse(ziel, status_code=303)
+    # Ein Bereichskonto ersetzt eine auf dem Gerät offene Lehrkraft-Anmeldung.
+    _lehrer_abmelden(request, app, resp)
+    bereichskonten.sitzung_setzen(resp, db, ident)
+    return resp
+
+
 def cr_login_page(request: Request, app) -> HTMLResponse:
-    return HTMLResponse(_cr_page("Anmelden", CR_LOGIN_FORM, request, app))
+    formular = CR_LOGIN_FORM
+    ziel = request.query_params.get("ziel")
+    if ziel in bereichskonten.BEREICHE:
+        formular = formular.replace("<p><button", f'<input type="hidden" name="ziel" value="{ziel}"><p><button')
+    return HTMLResponse(_cr_page("Anmelden", formular, request, app))
 
 
 def _cr_pending(request: Request, app) -> tuple[str, dict] | None:
@@ -345,7 +372,8 @@ async def cr_2fa(request: Request, app):
         p["versuche"] -= 1
         return HTMLResponse(_cr_page("Zwei-Faktor", "<p class='fehler'>Falscher Code.</p>", request, app), status_code=401)
     app.state.cr_pending.pop(token, None)
-    resp = RedirectResponse("/classroom", status_code=303)
+    resp = RedirectResponse(p.get("ziel", "/classroom"), status_code=303)
+    bereichskonten.abmelden(request, resp, app.state.db)
     resp.delete_cookie(CR_PENDING_COOKIE)
     _cr_set_session(resp, app, p["user"])
     return resp
@@ -417,15 +445,20 @@ async def cr_einrichten(request: Request, app) -> HTMLResponse:
 
 
 def cr_logout(request: Request, app) -> HTMLResponse:
+    resp = RedirectResponse("/classroom", status_code=303)
+    bereichskonten.abmelden(request, resp, app.state.db)
+    _lehrer_abmelden(request, app, resp)
+    return resp
+
+
+def _lehrer_abmelden(request: Request, app, resp) -> None:
     token = request.cookies.get(CR_SESSION_COOKIE) or ""
     _cr_sessions(app).pop(token, None)
     with app.state.db:
         app.state.db.execute("DELETE FROM classroom_sessions WHERE token_hash = ?", (_token_hash(token),))
-    resp = RedirectResponse("/classroom", status_code=303)
     resp.delete_cookie(CR_SESSION_COOKIE, path="/")
     for abmelden in app.state.erweiterung.abmelden:
         abmelden(resp)
-    return resp
 
 
 # ---------------------------------------------------------------- Konto / Einladungen
@@ -504,6 +537,7 @@ def cr_lehrer_page(request: Request, app) -> HTMLResponse:
         <p><button type='submit'>Einladung erzeugen</button></p>
       </form>
       <p class='hinweis'>Die Einladung ist ein Einmal-Link (24 h gültig); die Lehrkraft setzt darüber ihr Passwort.</p>"""
+    body += bereichskonten.verwaltung(app.state.db)
     return HTMLResponse(_cr_page("Lehrkräfte", body, request, app))
 
 
@@ -522,7 +556,8 @@ async def cr_einladen(request: Request, app) -> HTMLResponse:
     rolle = str(form.get("rolle") or "lehrer")
     if rolle not in ("admin", "lehrer"):
         rolle = "lehrer"
-    if not USERNAME_RE.fullmatch(username) or _lehrer(db, username):
+    if (not USERNAME_RE.fullmatch(username) or _lehrer(db, username)
+            or bereichskonten.zugangsdaten(db, username)):
         return HTMLResponse(_cr_page("Lehrer", "<p class='fehler'>Benutzername ungültig oder schon vergeben.</p>",
                                      request, app), status_code=400)
     token = secrets.token_urlsafe(24)
@@ -582,7 +617,7 @@ async def cr_einladung_post(request: Request, app, token: str) -> HTMLResponse:
                                      + f"<p class='fehler'>Passwort: mindestens {MIN_PASSWORT} Zeichen, höchstens 72 UTF-8-Bytes und identisch wiederholen.</p>",
                                      request, app), status_code=400)
     passwort_hash = await asyncio.to_thread(_hash_pass, password)
-    if _lehrer(db, ein["username"]) or not _einladung(db, app.state.settings, token):
+    if (_lehrer(db, ein["username"]) or bereichskonten.zugangsdaten(db, ein["username"])) or not _einladung(db, app.state.settings, token):
         return HTMLResponse(_cr_page("Einladung", "<p class='fehler'>Konto existiert bereits.</p>",
                                      request, app), status_code=409)
     with db:

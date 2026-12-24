@@ -76,7 +76,7 @@ from .plugin_adapters.lti.deeplink import deep_link_page  # Core-LTI-Adapter ruf
 from .classroom_zugang import zugang_lehrkraft
 from .classroom_ansichten import register_ansichten
 from .release_seiten import register_seiten
-from . import erweiterungen, kompetenztests
+from . import bereichskonten, erweiterungen, kompetenztests
 
 
 def register_classroom(app) -> None:
@@ -229,6 +229,7 @@ def register_classroom(app) -> None:
         return await auftrag_rotate(request, app, auftrag_id)
 
     kompetenztests.registrieren(app)
+    bereichskonten.registrieren(app)
     register_ansichten(app, "material")
     register_seiten(app)
     from .lerngruppen import registrieren

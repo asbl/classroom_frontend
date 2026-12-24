@@ -15,7 +15,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Geprüften Core und Frontend installieren
         run: |
-          python -m pip install "https://github.com/asbl/classroom_core/archive/d11c926922b037ffc991672e9915cccb66c02130.tar.gz" '.[test]'
+          python -m pip install "https://github.com/asbl/classroom_core/archive/2ea0ba967560841c82e7aecaaa7fbf6ed5334e07.tar.gz" '.[test]'
           python -m pip check
       - run: python -m pytest -q
       - uses: actions/setup-node@v4
@@ -24,3 +24,17 @@ jobs:
       - run: node tests/classroom_lernen.test.js
       - run: node tests/kompetenztest.test.js
       - run: node --test tests/erhebungen.test.js
+
+  foerderhefte:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lernstand-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --allow-remote=root
+      - run: npm run build
+      - run: npm test

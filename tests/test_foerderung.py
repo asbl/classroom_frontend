@@ -8,6 +8,8 @@ from classroom_core.cleanup import cleanup_expired
 from classroom_frontend.foerderung import PLAENE
 from classroom_frontend.main import create_app
 from test_ansichten import classroom, _login
+from material_beispiel import blatt
+from classroom_frontend import lernstand_material
 from test_erhebungen import _werte
 
 GRUPPE = "/classroom/gruppen/1"
@@ -39,25 +41,23 @@ def _katalog(root):
     return katalog
 
 
-def _material(root):
-    (root / "materials").mkdir(parents=True)
-    (root / "index.html").write_text("<body></body>")
-    url = "materials/material-" + "a" * 24 + ".pdf"
-    (root / url).write_bytes(b"PDF")
-    item = dict(area="division", level="Lücken", name="Teilen & Malnehmen", url=url)
-    (root / "catalog.json").write_text(json.dumps({"materials": [
-        item, dict(item, level="ok", name="Vertiefung Division"),
-        dict(item, url="foerdermaterial-komplett.zip", name="Archiv"),
-        dict(item, url="materials/../beispielbrief.pdf", name="Pfad")]}))
-    return "/classroom/lernstand/" + url
+def _material(root, monkeypatch):
+    """Gebaute App und Materialordner; gibt die Adresse des Lücken-Blatts zur Division zurück."""
+    (root / "app").mkdir(parents=True)
+    (root / "app" / "index.html").write_text("<body></body>")
+    for ordner, name, breite in (("Stufe1", "Teilen & Malnehmen", 200), ("Stufe2", "Vertiefung Division", 300)):
+        blatt(root / "material" / "division" / ordner / f"{name}.pdf", breite)
+    monkeypatch.setenv("OM_LERNSTAND_APP", str(root / "app"))
+    monkeypatch.setenv("OM_LERNSTAND_MATERIAL", str(root / "material"))
+    ident = lernstand_material.laden(root / "material").katalog["materials"]
+    return "/classroom/lernstand/" + next(m["url"] for m in ident if m["level"] == "Lücken")
 
 
 def test_persoenliche_foerderung(classroom, monkeypatch):
     root, build = classroom / "web", classroom / "lernstand"
     katalog = _katalog(root)
-    pdf = _material(build)
+    pdf = _material(build, monkeypatch)
     monkeypatch.setenv("OM_WEBROOT", str(root))
-    monkeypatch.setenv("OM_LERNSTAND_DIR", str(build))
     with TestClient(create_app(), base_url="https://classroom.example.org") as client:
         assert client.get(URL, follow_redirects=False).status_code == 303
         assert client.get(pdf, follow_redirects=False).status_code == 303
@@ -73,7 +73,7 @@ def test_persoenliche_foerderung(classroom, monkeypatch):
         assert "Förderung für Igel" in page.text and "Fuchs" not in page.text
         assert "Teilen &amp; Malnehmen" in page.text and pdf in page.text
         assert "Vertiefung Division" not in page.text and "foerdermaterial-komplett" not in page.text
-        assert "beispielbrief" not in page.text and client.get(pdf).content == b"PDF"
+        assert "beispielbrief" not in page.text and client.get(pdf).content.startswith(b"%PDF")
         assert "Keine passende Lernapp" in page.text
         keys = re.findall(r'name="pos" value="([a-f0-9]+)"', page.text)
         assert len(keys) == 2 and f'value="{keys[0]}" checked' in page.text
@@ -142,9 +142,8 @@ def test_alle_stufen_abgedeckt():
 def test_foerdergruppen(classroom, monkeypatch):
     root, build = classroom / "web", classroom / "lernstand"
     katalog = _katalog(root)
-    pdf = _material(build)
+    pdf = _material(build, monkeypatch)
     monkeypatch.setenv("OM_WEBROOT", str(root))
-    monkeypatch.setenv("OM_LERNSTAND_DIR", str(build))
     url = BASIS + "/foerdergruppen"
     with TestClient(create_app(), base_url="https://classroom.example.org") as client:
         assert client.get(url, follow_redirects=False).status_code == 303

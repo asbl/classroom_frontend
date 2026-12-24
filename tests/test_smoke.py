@@ -150,10 +150,9 @@ def test_lernstand_nur_fuer_angemeldete_lehrkraefte(classroom, monkeypatch):
     root = classroom / "lernstand"
     root.mkdir()
     (root / "index.html").write_text('<body><div id="app"></div></body>')
-    files = ("catalog.json", "assets/index-Test.js", "assets/index-Test.css",
+    files = ("assets/index-Test.js", "assets/index-Test.css",
              "assets/worker-Test.js", "assets/DejaVuSans-test.ttf",
-             "materials/material-123b6713afeba703b763cff1.pdf",
-             "beispielbrief.pdf", "foerdermaterial-komplett.zip", "favicon.svg")
+             "beispielbrief.pdf", "favicon.svg")
     for name in files + ("temp/klasse.xlsx", "assets/index.js.map", "secret.pdf"):
         path = root / name
         path.parent.mkdir(exist_ok=True)
@@ -163,12 +162,12 @@ def test_lernstand_nur_fuer_angemeldete_lehrkraefte(classroom, monkeypatch):
     url = "/classroom/lernstand/"
     with TestClient(create_app(), base_url="https://testserver", follow_redirects=False) as client:
         assert client.get(url).status_code == 404
-        monkeypatch.setenv("OM_LERNSTAND_DIR", str(root))
+        monkeypatch.setenv("OM_LERNSTAND_APP", str(root))
         assert url not in client.get("/classroom").text
         for name in ("", *files):
             response = client.get(url + name)
             assert response.status_code == 303
-            assert response.headers["location"] == "/classroom/login"
+            assert response.headers["location"] == "/classroom/login?ziel=lernstand"
         client.post("/classroom/login", data={"username": "admin", "password": ADMIN_PASSWORT})
         assert url in client.get("/classroom").text
         page = client.get(url)
@@ -184,6 +183,6 @@ def test_lernstand_nur_fuer_angemeldete_lehrkraefte(classroom, monkeypatch):
                      "secret.pdf", "assets/missing.js", "%2e%2e/secret.pdf"):
             assert client.get(url + name).status_code == 404
         client.app.state.db.execute("UPDATE classroom_lehrer SET aktiv=0")
-        assert client.get(url + "foerdermaterial-komplett.zip").status_code == 303
-        (root / "catalog.json").unlink()
+        assert client.get(url + "catalog.json").status_code == 303
+        (root / "index.html").unlink()
         assert client.get(url).status_code == 404

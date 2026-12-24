@@ -11,7 +11,9 @@ from zipfile import ZipFile
 import pytest
 from fastapi.testclient import TestClient
 
+from classroom_frontend.lernstand_material import BEREICHE
 from classroom_frontend.main import create_app
+from material_beispiel import blatt
 from test_ansichten import classroom, _login
 
 
@@ -61,9 +63,17 @@ def test_lernstand_build(classroom, monkeypatch):
     from playwright.sync_api import sync_playwright
 
     root = Path(build).resolve(strict=True)
-    monkeypatch.setenv("OM_LERNSTAND_DIR", str(root))
+    monkeypatch.setenv("OM_LERNSTAND_APP", str(root))
+    material = classroom / "material"
+    breite = 200
+    for bereich, stufen in BEREICHE.items():
+        for ordner in stufen.values():
+            breite += 1
+            blatt(material / bereich / ordner / "blatt.pdf", breite)
+    monkeypatch.setenv("OM_LERNSTAND_MATERIAL", str(material))
     origin = "https://classroom.example.org"
     basis = "/classroom/lernstand/"
+    daten = "/classroom/gruppen/1/erhebungen/daten.json"
     with TestClient(create_app(), base_url=origin, follow_redirects=False) as client, sync_playwright() as pw:
         assert client.get(basis + "foerdermaterial-komplett.zip").status_code == 303
         _login(client)
@@ -73,6 +83,11 @@ def test_lernstand_build(classroom, monkeypatch):
         assert katalog
         for eintrag in katalog:
             assert client.get(basis + eintrag["url"]).content.startswith(b"%PDF-")
+        client.post("/classroom/gruppen", data={"name": "5a"}, headers={"origin": origin})
+        client.post("/classroom/gruppen/1", data={"aktion": "hinzufuegen", "kuerzel": "Igel"},
+                    headers={"origin": origin})
+        client.post("/classroom/gruppen/1/erhebungen", headers={"origin": origin}, data={
+            "datum": "2025-01-01", **{f"p1_{i}": w for i, w in enumerate((1, 2, 3, 4, 5))}})
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         page = browser.new_page()
         fehler = []
@@ -80,8 +95,9 @@ def test_lernstand_build(classroom, monkeypatch):
 
         def dispatch(route):
             req = route.request
-            if (req.method != "GET" or not req.url.startswith(origin + basis)
-                    or "?" in req.url or req.post_data_buffer is not None):
+            if (req.method != "GET" or not req.url.startswith((origin + basis, origin + daten))
+                    or ("?" in req.url and not req.url.endswith("?gruppe=1"))
+                    or req.post_data_buffer is not None):
                 fehler.append("Unerwartete Anfrage beim lokalen Export")
                 return route.abort()
             response = client.get(req.url)
@@ -110,5 +126,33 @@ def test_lernstand_build(classroom, monkeypatch):
         page.locator("#reset").click()
         page.locator("#export").wait_for(state="detached")
         assert "Testigel" not in page.locator("body").inner_text()
+        # Stand einer Lerngruppe; der freiwillige Name bleibt im Browser.
+        page.goto(origin + basis + "?gruppe=1")
+        page.get_by_label("Name für Igel").fill("Testdachs")
+        page.get_by_label("Name für Igel").blur()
+        with page.expect_download(timeout=60000) as download:
+            page.locator("#export").click()
+        ziel = classroom / "gruppe.zip"
+        download.value.save_as(ziel)
+        with ZipFile(ziel) as archiv:
+            assert archiv.namelist() == ["testdachs.pdf"]
         assert not fehler
+
+        # Bereichskonto: die Seite selbst muss das Abmelden zulassen (Richtlinien der App eingeschlossen).
+        client.post("/classroom/lehrer/bereichskonten", headers={"origin": origin},
+                    data={"username": "lernstand", "password": "gemeinsam-123", "recht": "lernstand"})
+        client.cookies.clear()
+        client.post("/classroom/login", headers={"origin": origin},
+                    data={"username": "lernstand", "password": "gemeinsam-123"})
+        abgemeldet = []
+
+        def abmelden(route):
+            abgemeldet.append(route.request.headers.get("origin"))
+            route.fulfill(status=200, body="abgemeldet")
+
+        page.context.route("**/classroom/logout", abmelden)
+        page.goto(origin + basis)
+        page.get_by_role("button", name="Abmelden").click()
+        page.get_by_text("abgemeldet").wait_for()
+        assert abgemeldet == [origin]
         browser.close()

@@ -18,7 +18,7 @@ from classroom_core.lernstand5 import BEREICHE, VERLAUF_TAGE, stufen
 from .classroom_katalog import _app_position, _appkatalog, _gelesen
 from .classroom_konten import _cr_require
 from .lernstand_ui import BEDARF, aktuelle, seite
-from .lernstand import build_datei, build_verzeichnis
+from .lernstand import build_verzeichnis, material
 from .foerderplaene import PLAENE
 from .foerdervergleich import abgedeckt, abgeschlossen, auftragsstand, foerderstand
 
@@ -36,17 +36,9 @@ def _position(webroot, karten, referenz):
 
 
 def _blaetter():
-    root = build_verzeichnis()
-    if not root:
-        return {}
-    katalog = _gelesen(root / "catalog.json")
     result = {}
-    if not isinstance(katalog, dict) or not isinstance(katalog.get("materials"), list):
-        return result
-    for item in katalog["materials"]:
-        if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("area", "level", "url", "name")):
-            continue
-        if item["url"].startswith("materials/") and build_datei(root, item["url"]):
+    if build_verzeichnis():
+        for item in material().katalog["materials"]:
             result.setdefault((item["area"], item["level"]), []).append(item)
     return result
 
