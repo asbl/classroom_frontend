@@ -6,7 +6,7 @@ import re
 import sqlite3
 
 from fastapi import Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from classroom_core.classroom_basis import asset_version
 from classroom_core import lernstand5
@@ -14,7 +14,7 @@ from classroom_core.lernstand5 import BEREICHE, stufen
 
 from .classroom_konten import _cr_require
 from .foerdervergleich import nachtest_zuordnen
-from .lernstand_ui import einzel, personenauswahl, seite, ueberblick
+from .lernstand_ui import aktuelle, einzel, personenauswahl, seite, ueberblick
 from .lernstand import build_verzeichnis
 from . import foerderbericht, foerderung
 
@@ -115,6 +115,23 @@ def registrieren(app):
     foerderung.registrieren(app)
     foerderbericht.registrieren(app)
 
+    @app.get("/classroom/gruppen/{gid}/erhebungen/daten.json")
+    async def daten(request: Request, gid: int):
+        """Aktueller Stand je Kürzel für die Förderhefte-App; nur für die eigene Gruppe."""
+        if app.state.settings.product != "classroom" or not 0 < gid < 2**63:
+            return JSONResponse({"detail": "Nicht gefunden."}, 404)
+        if denied := _cr_require(request, app):
+            return denied
+        db = app.state.db
+        gruppe = db.execute("""SELECT name FROM classroom_gruppen WHERE id=? AND lehrer_id=?
+            AND id NOT IN (SELECT gruppe FROM classroom_archiv)""", (gid, request.state.lehrer_id)).fetchone()
+        if not gruppe:
+            return JSONResponse({"detail": "Nicht gefunden."}, 404)
+        personen = [{"id": mid, "kuerzel": kuerzel, "datum": datum, "punkte": punkte}
+                    for mid, kuerzel, _, ident, datum, *punkte in aktuelle(db, gid) if ident]
+        return JSONResponse({"gruppe": gruppe[0], "personen": personen},
+                            headers={"Cache-Control": "private, no-store"})
+
     @app.get("/classroom/gruppen/{gid}/erhebungen")
     @app.post("/classroom/gruppen/{gid}/erhebungen")
     async def erhebungen(request: Request, gid: int):
@@ -179,4 +196,7 @@ def registrieren(app):
             body += '<section class="ls-card">' + _eingabe(eingabe, form or {}) + '</section>'
         else:
             body += ueberblick(db, gid)
+            if build_verzeichnis() and personen:
+                body += (f'<p><a href="/classroom/lernstand/?gruppe={gid}" target="_blank" rel="noopener">'
+                         'Förderhefte und Elternbriefe erstellen ↗</a></p>')
         return seite(request, app, gid, gruppe[0], aktiv, body, status)

@@ -24,3 +24,17 @@ jobs:
       - run: node tests/classroom_lernen.test.js
       - run: node tests/kompetenztest.test.js
       - run: node --test tests/erhebungen.test.js
+
+  foerderhefte:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lernstand-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --allow-remote=root
+      - run: npm run build
+      - run: npm test

@@ -386,17 +386,27 @@ geprüfte Classroom-Instanz mit ihren bisherigen Schlüsseln einbinden.
 
 ## Diagnose & Förderung
 
-Mit `OM_LERNSTAND_DIR` auf dem absoluten Pfad zum fertigen Lernstand-Build
-(Vite mit relativer Basis `./`) erscheint der Menüpunkt im Lehrkraftbereich.
-Ohne Konfiguration oder bei fehlender Startseite bzw. fehlendem Katalog bleibt
-der Eintrag verborgen. Der Einstieg ist `/classroom/lernstand/`.
+Die Förderhefte-App liegt in [`lernstand-app/`](lernstand-app/README.md) und erscheint unter
+`/classroom/lernstand/`, sobald unter `OM_LERNSTAND_APP` (Vorgabe `/app/lernstand`) ihr Build liegt.
+`OM_LERNSTAND_MATERIAL` zeigt auf den Ordner mit dem Fördermaterial, schreibgeschützt und außerhalb
+des öffentlichen Webroots. Classroom berechnet daraus Katalog und Gesamtdownload; geänderte Blätter
+gelten ohne Neubau. Alle aktiven Lehrkräfte und Bereichskonten mit `lernstand` sehen diesen Bestand
+einschließlich Lösungen.
 
-Nur einen geprüften Build schreibgeschützt außerhalb des öffentlichen Webroots
-einbinden. Sein JavaScript läuft unter der Classroom-Domain mit Lehrkraftrechten.
-Niemals das Projektverzeichnis, Uploads oder einen von Benutzern beschreibbaren
-Ordner einbinden. Jede Datei einschließlich des Komplettarchivs mit Lösungen
-erfordert eine aktive Lehrkraftsitzung. Damit erhalten **alle aktiven Lehrkräfte**
-Zugriff auf diesen Materialbestand.
+Excel-Auswertung, Briefe und Förderhefte entstehen im Browser. Namen sind freiwillig und werden
+weder übertragen noch gespeichert. Aus einer Lerngruppe führt **Förderhefte und Elternbriefe
+erstellen** mit den gespeicherten Ergebnissen in die App.
+
+### Bereichskonten
+
+Admins legen unter **Lehrer-Zugänge → Bereichskonten** ein Konto an, das nur
+die angekreuzten Bereiche öffnet (derzeit `lernstand`), etwa als gemeinsamen
+Zugang eines Kollegiums. Es hat keine Lehrkraftrechte, keine Lerngruppen und
+kann sein Passwort nicht selbst ändern; erneutes Speichern durch Admins setzt
+ein neues Passwort und beendet offene Anmeldungen. Bereichskonten und ihre
+Sitzungen liegen in eigenen Tabellen mit eigenem Cookie. Ein neuer Bereich
+braucht einen Eintrag in `bereichskonten.BEREICHE` und `verlangen` an seinen
+Routen.
 
 Die App verarbeitet Excel und erstellt Briefe und Förderhefte weiter im Browser.
 Classroom speichert dabei keine Ergebnisse. Vor dem Verlassen der Seite die
@@ -410,11 +420,11 @@ Playwright für Python, Chromium und `pdftotext` bereitstellen. Im Frontend-Repo
 mit installierten Testabhängigkeiten ausführen
 
 ```sh
-TEST_LERNSTAND_BUILD=/absoluter/pfad/zum/build python -m pytest -q tests/test_lernstand_build.py
+TEST_LERNSTAND_BUILD=$PWD/lernstand-app/dist python -m pytest -q tests/test_lernstand_build.py
 ```
 
 Der Test verwendet eine temporäre Classroom-Instanz. Er prüft den Zugriff auf
-das Komplettarchiv und die Arbeitsblätter, füllt die vom Build erzeugte
+das Komplettarchiv und erfundene Arbeitsblätter, füllt die vom Build erzeugte
 Excel-Vorlage mit zwei erfundenen Einträgen aus und kontrolliert die Briefe
 und Förderhefte auf Zuordnung, Punktwerte und Umfang. Danach prüft er das
 Zurücksetzen der Ansicht. Ohne gesetzten Pfad überspringt pytest diesen Test.

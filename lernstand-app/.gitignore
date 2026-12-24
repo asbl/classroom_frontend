@@ -1,0 +1,7 @@
+node_modules/
+dist/
+public/beispielbrief.pdf
+test-results/
+playwright-report/
+temp/
+.e2e-material/

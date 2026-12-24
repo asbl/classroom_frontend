@@ -79,6 +79,7 @@ from .classroom_ansichten import register_ansichten
 from .release_seiten import register_seiten
 from . import kompetenztests
 from .lernstand import register_lernstand
+from . import bereichskonten
 from . import erhebungen
 
 
@@ -237,6 +238,7 @@ def register_classroom(app) -> None:
 
     kompetenztests.registrieren(app)
     register_lernstand(app)
+    bereichskonten.registrieren(app)
     erhebungen.registrieren(app)
     register_ansichten(app, "material")
     register_ansichten(app, "course")
