@@ -29,7 +29,8 @@ from .classroom_konten import (
     _lehrer,
 )
 from .classroom_ansichten import seitenwechsel
-from .unterricht import leselink, startkarten
+from .katalog_material import bildadresse, material_abschnitt
+from .unterricht import startkarten
 
 
 # ---------------------------------------------------------------- Positionen aus Manifest
@@ -174,7 +175,7 @@ def _abgedeckt(karte, klasse, url):
     return False
 
 
-def katalog(webroot: str, apps=None, *, reader: CatalogReader | None = None) -> list[dict]:
+def katalog(webroot: str, apps=None, *, reader: CatalogReader | None = None, bild=None) -> list[dict]:
     """Öffentliche Karten nach Fachthema, ohne Unterrichts- oder Materialdaten."""
     if apps is None:
         apps = _appkatalog(webroot)
@@ -196,7 +197,8 @@ def katalog(webroot: str, apps=None, *, reader: CatalogReader | None = None) -> 
                 if not (u.get('titel_alt') or u.get('thema_alt')) and _abgedeckt(direkt, klasse, u['url']):
                     continue
                 thumb = u.get("thumb") or ""
-                thumb = f"/{klasse}/{thumb}" if thumb.startswith("apps/vorschau/") else None
+                thumb = ((bild(klasse, thumb) if bild else f"/{klasse}/{thumb}")
+                         if thumb.startswith("apps/vorschau/") else None)
                 thema = u.get('thema_alt') or u.get('app_thema') or direkt.get('thema') or _katalog_thema(st, u)
                 ueb = themen.setdefault(thema, {})
                 href = position_url({"klasse": klasse, "url": u["url"]})
@@ -296,7 +298,8 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
     apps = _appkatalog(root)
     if reader is None:
         reader = classroom_reader(app.state.settings)
-    kat = katalog(root, apps, reader=reader)
+    kat = katalog(root, apps, reader=reader,
+                  bild=bildadresse if getattr(app.state.settings, "product", "") == "classroom" else None)
     klasse_f = (request.query_params.get("klasse") or "").strip()
     thema_f = (request.query_params.get("thema") or "").strip()
     suche_raw = (request.query_params.get("q") or "").strip()
@@ -559,39 +562,6 @@ def _neu_auftrag_form(lehrer_id: int, gruppenwahl="") -> str:
       </details>"""
 
 
-def _material_links(webroot, filters, *, reader: CatalogReader | None = None, releases=()):
-    """Freigegebene Lesefassungen für Lehrkräfte, getrennt von bewertbaren Übungen."""
-    groups = []
-    if reader is None:
-        reader = webroot_reader(webroot)
-    for klasse in reader.scopes():
-        if not KLASSE_RE.fullmatch(klasse) or (filters.get("klasse") and filters["klasse"] != klasse):
-            continue
-        manifest = reader.manifest_v1(klasse) or {}
-        links = {}
-        for hour in manifest.get("stunden", []):
-            if filters.get("thema") and filters["thema"] != hour.get("thema"):
-                continue
-            for item in hour.get("material", []):
-                if item.get("kind") not in ("presentation", "qmd") or not item.get("url"):
-                    continue
-                if any(filters.get(key) and filters[key] != item.get(key) for key in ("subject", "subtopic")):
-                    continue
-                title = item.get("titel") or item["name"]
-                if filters.get("q", "").strip().casefold() not in title.casefold():
-                    continue
-                href = leselink(klasse, item, releases)
-                if not href:
-                    continue
-                action = "Präsentieren" if item["kind"] == "presentation" else "Lesen"
-                links[href] = f'<li><a href="{html.escape(href)}">{html.escape(title)} · {action}</a></li>'
-        if links:
-            groups.append(f"<h3>Klasse {int(klasse[-2:])}</h3><ul>{''.join(links.values())}</ul>")
-    if not groups:
-        return ""
-    return "<details><summary>Folien und Dokumente</summary>" + "".join(groups) + "</details>"
-
-
 def katalog_page(request: Request, app) -> HTMLResponse:
     """Vorschau für Gäste, integrierte Auswahl und eigene Aufträge für Lehrkräfte."""
     _v = asset_version()
@@ -607,8 +577,10 @@ def katalog_page(request: Request, app) -> HTMLResponse:
     werte = set()
     filter_html, karten = _auswahl(request, app, checkbox=eingeloggt, reader=reader, sichtbar_werte=werte)
     if eingeloggt:
-        karten = _material_links(app.state.settings.webroot, request.query_params, reader=reader,
-                                releases=getattr(app.state.settings, "catalog_release_classes", ())) + karten
+        material, anzahl = material_abschnitt(app.state.settings, request.query_params, reader=reader)
+        if anzahl:
+            karten = (f"<a class='zum-material' href='#material'>Arbeitsblätter und Folien ({anzahl}) ↓</a>"
+                      + karten + material)
         auftraege = list_auftraege(app.state.db, account["id"])
         kopie = next((a for a in auftraege if str(a["id"]) == request.query_params.get("kopie")), None)
         daten = {"zuletzt": list(dict.fromkeys(_wert(p) for a in auftraege[:5] for p in a["positionen"] if _wert(p) in werte))}

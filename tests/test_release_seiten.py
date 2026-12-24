@@ -30,11 +30,13 @@ def _klasse(tmp_path, settings):
          "quelle": "dokumente/x/text.qmd"},
         {"name": "tafel.qmd", "titel": "Tafel", "kind": "presentation", "url": DECK,
          "deck": "folien/x/tafel.excalidraw", "hashes": {"viewer": summe}},
+        {"name": "ab.qmd", "titel": "Blatt", "kind": "worksheet", "pdf": "material/x/ab.pdf"},
         {"name": "zu.qmd", "titel": "Gesperrt", "kind": "qmd", "url": "dokumente/x/gesperrt.html",
          "lizenz_gesperrt": True},
     ]}]}
     files = {"klasse-05/dokumente/x/mein text.html": b"<p>Lesen</p>", "klasse-05/dokumente/x/text.qmd": b"# Quelle",
-             "klasse-05/folien/x/tafel.excalidraw": b"{}", "klasse-05/dokumente/x/gesperrt.html": b"<p>zu</p>"}
+             "klasse-05/folien/x/tafel.excalidraw": b"{}", "klasse-05/dokumente/x/gesperrt.html": b"<p>zu</p>",
+             "klasse-05/material/x/ab.pdf": b"%PDF-1.4 blatt"}
     _publish(tmp_path, settings, normalize_paths_for_release(from_manifest_v1(manifest, "klasse-05")), files)
 
 
@@ -46,8 +48,12 @@ def test_seiten_aus_dem_release(classroom, monkeypatch):  # noqa: F811
     with TestClient(create_app(), base_url="https://classroom.example.org") as client:
         assert client.get(oeffnen + quote("dokumente/x/mein text.html"),
                           follow_redirects=False).headers["location"] == "/classroom/login"
+        blatt = "/classroom/katalog-datei/klasse-05/material/x/ab.pdf"
+        assert client.get(blatt, follow_redirects=False).status_code == 303
         _login(client)
         katalog = client.get("/classroom").text
+        assert blatt in katalog and client.get(blatt).content == b"%PDF-1.4 blatt"
+        assert client.get("/classroom/katalog-datei/klasse-05/material/x/fremd.pdf").status_code == 404
         assert "/classroom/seite/klasse-05?seite=dokumente%2Fx%2Fmein%20text.html" in katalog
         assert "/klasse-05/dokumente" not in katalog
 
@@ -138,3 +144,19 @@ def test_schueler_oeffnen_nur_die_angeklickte_seite(classroom, monkeypatch):  # 
             db.execute("UPDATE codes SET revoked=0")
             db.execute("UPDATE classroom_views SET revision=revision+1 WHERE id=?", (view_id,))
         assert client.get(lesen).status_code == 404
+
+
+def test_lernapps_aus_dem_release(classroom, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("OM_CATALOG_RELEASE_CLASSES", "klasse-05")
+    settings = Settings.from_env()
+    manifest = {"schema": 1, "klasse": "klasse-05", "stunden": [{"id": "s1", "datum": "2026-12-01", "uebungen": [
+        {"set": "eins", "url": "/klasse-05/apps/m5_mal.html?modus=a", "titel_alt": "Mal",
+         "thumb": "apps/vorschau/m5_mal.jpg"}]}]}
+    files = {"klasse-05/apps/m5_mal.html": b"<p>Mal</p>", "klasse-05/apps/vorschau/m5_mal.jpg": b"bild"}
+    _publish(classroom, settings, normalize_paths_for_release(from_manifest_v1(manifest, "klasse-05")), files)
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        seite = client.get("/klasse-05/apps/m5_mal.html?modus=a")
+        assert seite.content == b"<p>Mal</p>"
+        assert "script-src 'unsafe-inline'" in seite.headers["content-security-policy"]
+        assert client.get("/klasse-05/apps/fremd.html").status_code == 404
+        assert client.get("/classroom/katalog-datei/klasse-05/apps/vorschau/m5_mal.jpg").content == b"bild"

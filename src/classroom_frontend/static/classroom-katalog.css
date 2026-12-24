@@ -612,3 +612,22 @@ details#auswahl[open] .korb-knopf::before { content: 'Weiter auswählen' }
   .seitenwechsel a:not([aria-current=page]) { scroll-initial-target: none }
 }
 @media print { body:has(.druckblatt) :is(.top, .seitenwechsel) { display: none } .druckblatt li { break-inside: avoid } }
+
+/* Arbeitsblätter und Folien: eigene, kleinere Karten unter den Übungen */
+.zum-material { display: inline-block; margin-bottom: .5rem; font-size: .9rem }
+.materialblock { margin-top: 2.5rem; padding-top: .5rem; border-top: 2px solid var(--linie); scroll-margin-top: 9rem }
+.materialkarten { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)) }
+.materialkarte { display: flex; flex-direction: column; gap: .25rem; min-width: 0; padding: .5rem;
+  border: 1px solid var(--linie); border-radius: 10px; background: #fff; overflow-wrap: anywhere }
+.materialkarte .blatt { display: block; padding: .5rem .5rem 0; border-radius: 6px; background: var(--panel) }
+.materialkarte .blatt img, .blattbild { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover;
+  object-position: top; background: #fff; box-shadow: 0 1px 4px #0002 }
+.materialkarte[data-art=Folien] .blatt { padding: .5rem }
+.materialkarte[data-art=Folien] .blatt img { object-position: center; object-fit: contain }
+.materialkarte .art { align-self: flex-start; margin-top: .2rem; padding: .05rem .45rem; border-radius: 1rem;
+  font-size: .75rem; font-weight: 700; background: #fdf0d5; color: #6b4300 }
+.materialkarte[data-art=Folien] .art { background: #e7e0fb; color: #3f2a86 }
+.materialkarte[data-art=Dokument] .art { background: var(--panel); color: var(--muted) }
+.materialkarte h3 { margin: 0; font-size: .9rem; line-height: 1.3 }
+.materialkarte p { display: flex; flex-wrap: wrap; gap: .75rem; margin: auto 0 0; font-size: .9rem }
+.materialkarte p a { display: inline-block; padding: .35rem 0 }
