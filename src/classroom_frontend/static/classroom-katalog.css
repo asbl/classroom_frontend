@@ -117,7 +117,6 @@ p.aktion { margin: 0.8rem 0; }
 section#auftraege { margin-bottom: 1.2rem; }
 #matrix-stand { color: var(--muted); font-size: 0.85rem; }
 #fehler-ranking ul { margin: 0.3rem 0; padding-left: 1.2rem; }
-.beitritt { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; margin: 1rem 0; }
 details.gruppe { margin: 0.8rem 0; padding: 0.7rem 1rem; border: 1px solid var(--linie); border-radius: 10px; }
 details.gruppe summary { cursor: pointer; font-weight: 700; }
 .qr-code { display: inline-block; padding: 0.75rem; border: 1px solid var(--linie); border-radius: 10px;

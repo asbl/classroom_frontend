@@ -1,7 +1,7 @@
 """Konten, die nur einzelne Bereiche öffnen (z. B. ein gemeinsames Lernstand-Konto).
 
-Sie haben eigene Tabellen, ein eigenes Cookie und keine Lehrkraftrechte. Ein neuer Bereich
-braucht einen Eintrag in BEREICHE und ``verlangen`` an seinen Routen.
+Sie haben eigene Tabellen, ein eigenes Cookie und keine Lehrkraftrechte. Plugins registrieren
+ihren Bereich in BEREICHE und sichern ihre Routen mit ``verlangen`` ab.
 """
 
 import asyncio
@@ -15,8 +15,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from classroom_core.classroom_basis import LOG
 
-# Recht -> (Bezeichnung, Startseite)
-BEREICHE = {"lernstand": ("Lernstandserhebung", "/classroom/lernstand/")}
+# Von installierten Plugins registriert: Recht -> (Bezeichnung, Startseite)
+BEREICHE = {}
 COOKIE = "om_cr_bereich"
 TAGE = 30
 

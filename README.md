@@ -150,14 +150,14 @@ Dateien werden nicht nachträglich geprüft.
 
 ## H5P-Lernstände aus einer Sicherung übernehmen
 
-Die Administration verwendet eine freigegebene, konsistente SQLite-Sicherung des
+Voraussetzung ist das installierte Paket `classroom-kursplanung`. Die Administration verwendet eine freigegebene, konsistente SQLite-Sicherung des
 Kursraums und die Umgebung der Classroom-Instanz. Zuerst eine eigene Kursansicht
 mit Verwaltungsrecht mit der Zielgruppe verbinden. Gruppen-, Ansichts- und Mitglieds-IDs
 stehen in der Gruppenansicht. Die Quellgruppe in der Sicherung und die Zuordnung zur
 Lehrkraft vorab prüfen. Dieselbe Quellkennung für alle Sicherungen einer Instanz verwenden.
 
 ```sh
-python -m classroom_frontend.h5p_import \
+python -m classroom_kursplanung.kursraum_import \
   --datenbank /pfad/zur/kursraum-kopie.sqlite3 --quelle kursraum-schule \
   --quellgruppe 7 --lehrkraft beispiel --gruppe 3 --ansicht 12
 ```
@@ -304,28 +304,30 @@ Frontend-Paket ohne Verbindung zur Material-Domain.
 
 ## Plugins
 
-Mitgelieferte und externe Plugins nutzen dieselbe Schnittstelle:
-`src/classroom_frontend/erweiterungen.py`. Aktive Plugins zeigt die Marketplace-Seite
-`/classroom/plugins`.
+In-Process-Plugins und entfernte Dienste nutzen verschiedene Schnittstellen:
+`src/classroom_frontend/erweiterungen.py` lädt Python-Pakete über die Entry-Point-Gruppe
+`classroom.plugins`; der Marketplace bindet entfernte Dienste über `classroom.plugin/1` ein.
+Aktive und installierte Pakete zeigt `/classroom/plugins`.
 
-| Plugin | Herkunft | Inhalt |
+| Plugin | Paket beziehungsweise Repository | Inhalt |
 | --- | --- | --- |
-| `kursplanung` | mitgeliefert | Kursansichten, Kursdashboard, Abgleich mit dem Kursraum |
-| `lernstand` | mitgeliefert | Erhebungen, Fördergruppen, Förderberichte, Lernstand-Build |
-| `live-spiele` | mitgeliefert | Beitrittsseite und Raumstart, Spiele-Dienst über den Marketplace |
-| `kurse` | Paket `h5p-courses` | H5P-Aufgaben im Classroom, erscheint mit unter „Meine Kurse“ |
+| `kursplanung` | `classroom-kursplanung` | Kursansichten, Kursdashboard, Abgleich mit dem Kursraum |
+| `lernstand` | `classroom-lernstand5` | Erhebungen, Fördergruppen, Förderberichte, Lernstand-Build |
+| `live-spiele` | `classroom-live-spiele` | Beitrittsseite und Raumstart |
+| `lernspiele` (entfernt) | `spiele-fernsteuerung` | Spiel-Dienst über den Marketplace, zusätzlich Legacy-Broker |
+| `dungeonmaster` (entfernt) | `dungeonmaster` | Dienst und Adapterpaket `dungeonmaster-classroom` |
+| `kurse` | `h5p-courses` | H5P-Aufgaben im Classroom, erscheint mit unter „Meine Kurse“ |
 
-Die Seite zeigt je Plugin Herkunft und Repository. Externe Pakete liefern die Adresse über
-`[project.urls] Repository = "https://…"`; installierte, nicht eingeschaltete Pakete sehen Admins.
-
-Mitgelieferte Plugins sind ohne weitere Angabe aktiv. `OM_PLUGINS` ist kommagetrennt, nennt
-externe Pakete (Entry-Point `classroom.plugins`) und schaltet mitgelieferte mit einem
-Minus ab: `OM_PLUGINS=kurse,-live-spiele`. Unbekannte Namen verhindern den Start.
+Die Seite zeigt Herkunft und Repository aus den Paketmetadaten. Die drei Standard-Plugins
+`kursplanung`, `lernstand` und `live-spiele` sind nach der Installation ihrer Pakete ohne
+weitere Angabe aktiv; ohne Paket erscheint der Eintrag als nicht installiert. `OM_PLUGINS`
+ist kommagetrennt, nennt zusätzliche Pakete und schaltet Standard-Plugins mit einem Minus ab:
+`OM_PLUGINS=kurse,-live-spiele`. Unbekannte oder nicht installierte Namen verhindern den Start.
 Ein abgeschaltetes Plugin hat keine Routen, Menüpunkte und Hintergrunddienste. Seine Daten
 bleiben gespeichert und die Löschfristen im Core gelten weiter.
 
-Der Kern importiert keine Plugin-Module, sondern liest nur `erweiterungspunkte.py`;
-`tests/test_erweiterungen.py` prüft diese Grenze.
+Der Kern importiert keine fachlichen Plugin-Module. `tests/test_erweiterungen.py` prüft diese
+Grenze; die fachlichen Routen und Assets testen die jeweiligen Paket-Repositories.
 
 ## Lokaler Start mit zwei benachbarten Checkouts
 
@@ -333,7 +335,9 @@ Der Kern importiert keine Plugin-Module, sondern liest nur `erweiterungspunkte.p
 python -m venv .venv
 . .venv/bin/activate
 python -m pip install -e /pfad/zu/classroom_core
-python -m pip install -e '.[test]'
+python -m pip install -e '.[test]' \
+  /pfad/zu/classroom-kursplanung /pfad/zu/classroom-lernstand5 \
+  /pfad/zu/classroom-live-spiele /pfad/zu/dungeonmaster
 python -m pytest
 ```
 
@@ -345,7 +349,7 @@ Quellordner mit `app.py` bzw. `server.py` zeigen.
 
 ```sh
 DUNGEONMASTER_DIR=/pfad/zu/dungeonmaster \
-LIVESPIELE_DIR=/pfad/zu/spiele-fernsteuerung \
+LIVESPIELE_DIR=/pfad/zu/spiele-fernsteuerung/mathematik/klasse-05/spiele-fernsteuerung \
 python -m pytest tests/test_plugins_page.py -k beide_referenzdienste
 ```
 
@@ -404,8 +408,9 @@ geprüfte Classroom-Instanz mit ihren bisherigen Schlüsseln einbinden.
 
 ## Diagnose & Förderung
 
-Die Förderhefte-App liegt in [`lernstand-app/`](lernstand-app/README.md) und erscheint unter
-`/classroom/lernstand/`, sobald unter `OM_LERNSTAND_APP` (Vorgabe `/app/lernstand`) ihr Build liegt.
+Die Förderhefte-App liegt im Paket [`classroom-lernstand5`](https://github.com/asbl/classroom-lernstand5)
+unter `lernstand-app/` und erscheint unter `/classroom/lernstand/`, sobald unter
+`OM_LERNSTAND_APP` (Vorgabe `/app/lernstand`) ihr Build liegt.
 `OM_LERNSTAND_MATERIAL` zeigt auf den Ordner mit dem Fördermaterial, schreibgeschützt und außerhalb
 des öffentlichen Webroots. Classroom berechnet daraus Katalog und Gesamtdownload; geänderte Blätter
 gelten ohne Neubau. Alle aktiven Lehrkräfte und Bereichskonten mit `lernstand` sehen diesen Bestand
@@ -422,9 +427,8 @@ die angekreuzten Bereiche öffnet (derzeit `lernstand`), etwa als gemeinsamen
 Zugang eines Kollegiums. Es hat keine Lehrkraftrechte, keine Lerngruppen und
 kann sein Passwort nicht selbst ändern; erneutes Speichern durch Admins setzt
 ein neues Passwort und beendet offene Anmeldungen. Bereichskonten und ihre
-Sitzungen liegen in eigenen Tabellen mit eigenem Cookie. Ein neuer Bereich
-braucht einen Eintrag in `bereichskonten.BEREICHE` und `verlangen` an seinen
-Routen.
+Sitzungen liegen in eigenen Tabellen mit eigenem Cookie. Ein Plugin registriert seinen
+Bereich in `bereichskonten.BEREICHE` und sichert seine Routen mit `verlangen` ab.
 
 Die App verarbeitet Excel und erstellt Briefe und Förderhefte weiter im Browser.
 Classroom speichert dabei keine Ergebnisse. Vor dem Verlassen der Seite die
@@ -434,8 +438,8 @@ die App zurücksetzen, den Tab schließen und persönliche Downloads entfernen.
 #### Fertigen Build vor dem Einsatz prüfen
 
 Für den optionalen Abnahmetest eine lokale Kopie des vertrauenswürdigen Builds,
-Playwright für Python, Chromium und `pdftotext` bereitstellen. Im Frontend-Repository
-mit installierten Testabhängigkeiten ausführen
+Playwright für Python, Chromium und `pdftotext` bereitstellen. Im Repository
+`classroom-lernstand5` mit installierten Testabhängigkeiten ausführen
 
 ```sh
 TEST_LERNSTAND_BUILD=$PWD/lernstand-app/dist python -m pytest -q tests/test_lernstand_build.py
@@ -450,8 +454,8 @@ Zurücksetzen der Ansicht. Ohne gesetzten Pfad überspringt pytest diesen Test.
 ### Ergebnisse in der Lerngruppe
 
 Unter **Lerngruppen → Gruppe öffnen → Lernstand 5 Mathematik** können Lehrkräfte
-auch ohne den optionalen Build Ergebnisse erfassen. Dafür Core mit Migration 22
-und Frontend gemeinsam einsetzen. Vor dem ersten Start die Datenbank sichern.
+auch ohne den optionalen Build Ergebnisse erfassen. Dafür den passenden Core sowie
+die Pakete `classroom-frontend` und `classroom-lernstand5` gemeinsam installieren. Vor dem ersten Start die Datenbank sichern.
 
 Der **Überblick** zeigt pro Bereich den letzten Test jedes Mitglieds. Ein Feld
 steht für ein Kind. Die Reihenfolge ist je Balken unterschiedlich. Für die
@@ -649,8 +653,9 @@ Schülerdaten im Auftrag. Ändert sich der Förderplan, bleibt die Zuordnung
 bestehen. Bei früheren Aufträgen wird sie weiterhin anhand der eindeutigen
 App-Kombination aus dem aktuellen Plan ermittelt.
 
-Die Zuordnungen in `src/classroom_frontend/foerderplaene.py` verwenden die
-App-Datei, den Modus und die Stufe aus `klasse-katalog/katalog.json`.
+Die Zuordnungen in `classroom_lernstand5/foerderplaene.py` im Paket
+`classroom-lernstand5` verwenden die App-Datei, den Modus und die Stufe aus
+`klasse-katalog/katalog.json`.
 Fehlende Kombinationen und fehlende Dateien werden ausgelassen. Der kleine
 Demo-Katalog enthält keine der benötigten Apps. Für die Arbeitsblätter wird
 der Katalog des Materialordners (`OM_LERNSTAND_MATERIAL`) verwendet. Nur Material mit passendem

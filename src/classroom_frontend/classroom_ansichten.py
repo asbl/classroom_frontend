@@ -440,8 +440,6 @@ async def ansicht_detail(request: Request, app, kind: str, view_id: int, *, prev
     if kind == "material":
         body += "</div>"
     body += f"</div><script src='/classroom-ansichten.js?v={asset_version()}' defer></script>"
-    if kind == "course":
-        body += f'<script src="/classroom-kurs.js?v={asset_version()}" defer></script>'
     return HTMLResponse(_cr_page(view.name, body, request, app), headers={"Cache-Control": "no-store"})
 
 

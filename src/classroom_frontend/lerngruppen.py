@@ -14,7 +14,7 @@ from classroom_core.view_store import list_views, permitted
 
 from .classroom_konten import _cr_page, _cr_require
 from .erweiterungspunkte import GRUPPENLINKS, arten
-from .h5p_import import aktivitaeten
+from .h5p_aktivitaeten import aktivitaeten
 from .cockpit import cockpit
 from .dateiabgabe import HINWEIS
 from . import materialstatistik

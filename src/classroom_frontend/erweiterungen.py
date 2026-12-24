@@ -1,36 +1,35 @@
-"""Plugins im selben Prozess: mitgelieferte und externe über eine gemeinsame Schnittstelle.
+"""Plugins im selben Prozess über die Entry-Point-Gruppe ``classroom.plugins``.
 
 Ein Plugin ist eine Funktion ``register(app, host)``; ``host`` ist die ``Erweiterung`` unten.
-Mitgelieferte Plugins sind ohne weitere Angabe aktiv. Externe Pakete melden sich über die
-Entry-Point-Gruppe ``classroom.plugins`` an und laden erst, wenn ``OM_PLUGINS`` sie nennt.
-``OM_PLUGINS`` ist kommagetrennt; ein vorangestelltes Minus schaltet ein mitgeliefertes
-Plugin ab, zum Beispiel ``kurse,-live-spiele``. Abgeschaltet heißt: keine Routen, keine
-Menüpunkte, keine Hintergrunddienste. Gespeicherte Daten und ihre Löschfristen bleiben im Core.
+Die drei bisherigen Standard-Plugins sind nach der Installation ihrer Pakete ohne weitere
+Angabe aktiv. Andere Pakete lädt ``OM_PLUGINS`` nur bei ausdrücklicher Nennung. Ein
+vorangestelltes Minus schaltet ein Standard-Plugin ab, zum Beispiel ``kurse,-live-spiele``.
+Abgeschaltet heißt: keine Routen, keine Menüpunkte, keine Hintergrunddienste. Gespeicherte
+Daten und ihre Löschfristen bleiben im Core.
 
 Entfernte Dienste (Protokoll ``classroom.plugin/1``) bindet dagegen der Marketplace an.
 """
 import os
 from dataclasses import dataclass
-from importlib import import_module
-from importlib.metadata import PackageNotFoundError, entry_points, version
+from importlib.metadata import entry_points
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 
+from . import bereichskonten
 from . import erweiterungspunkte as punkte
 from .classroom_konten import _cr_page, _cr_require
 
 GRUPPE = "classroom.plugins"
-REPOSITORY = "https://github.com/asbl/classroom_frontend"
-# Name -> (Modul, Titel, Beschreibung, wo zu finden, Zielseite)
-MITGELIEFERT = {
-    "kursplanung": ("kursplanung", "Kursplanung",
+# Name -> (Titel, Beschreibung, wo zu finden, Zielseite). Der Code liegt in eigenen Paketen.
+STANDARD = {
+    "kursplanung": ("Kursplanung",
                     "Kursansichten aus dem Katalog, Kursdashboard und Abgleich mit dem Kursraum",
                     "Meine Kurse", "/classroom/kurse"),
-    "lernstand": ("lernstand", "Lernstand 5 Mathematik",
+    "lernstand": ("Lernstand 5 Mathematik",
                   "Erhebungen, Fördergruppen und Förderberichte je Lerngruppe",
                   "Lerngruppe → Lernstand 5 Mathematik", "/classroom/gruppen"),
-    "live-spiele": ("live_spiele", "Live-Spiele", "Beitritt und Raumstart für Spiele am Beamer",
+    "live-spiele": ("Live-Spiele", "Beitritt und Raumstart für Spiele am Beamer",
                     "Menü → Live-Spiele", "/classroom/spiele"),
 }
 
@@ -41,7 +40,8 @@ class Plugin:
     titel: str
     beschreibung: str
     aktiv: bool
-    mitgeliefert: bool = False
+    standard: bool = False
+    installiert: bool = True
     herkunft: str = ""    # Paketname
     version: str = ""
     repository: str = ""
@@ -59,10 +59,12 @@ def _repository(paket) -> str:
     return ""
 
 
-def _extern(eintrag, aktiv: bool) -> Plugin:
+def _extern(eintrag, aktiv: bool, *, standard: bool = False, metadaten=None) -> Plugin:
     paket = eintrag.dist
-    return Plugin(eintrag.name, eintrag.name, "", aktiv, herkunft=getattr(paket, "name", ""),
-                  version=getattr(paket, "version", ""), repository=_repository(paket))
+    titel, beschreibung, ort, ziel = metadaten or (eintrag.name, "", "", "")
+    return Plugin(eintrag.name, titel, beschreibung, aktiv, standard=standard,
+                  herkunft=getattr(paket, "name", ""), version=getattr(paket, "version", ""),
+                  repository=_repository(paket), ort=ort, ziel=ziel)
 
 
 class Erweiterung:
@@ -85,8 +87,18 @@ class Erweiterung:
         """Antwort für nicht angemeldete Lehrkräfte, sonst None; setzt request.state.lehrer_id."""
         return _cr_require(request, self.app)
 
+    def benutzer(self, request: Request) -> str:
+        """Angemeldeter Benutzername oder leerer String, ohne eine Anmeldung zu erzwingen."""
+        from .classroom_konten import _cr_user
+        return _cr_user(request, self.app) or ""
+
     def seite(self, request: Request, titel: str, body: str, status: int = 200):
         return HTMLResponse(_cr_page(titel, body, request, self.app), status)
+
+    async def launch(self, request: Request, plugin_id: str, optionen: dict | None = None):
+        """Launch über den generischen Marketplace, ohne dessen private Routenfunktion zu importieren."""
+        from .classroom_plugins import start_post
+        return await start_post(request, self.app, plugin_id, optionen=optionen)
 
     def schueler(self, request: Request):
         """(Mitglied, Gruppe, Kürzel, Lehrkraft) der Portalsitzung oder None."""
@@ -103,29 +115,33 @@ class Erweiterung:
 
 
 def laden(app) -> Erweiterung:
+    bereichskonten.BEREICHE.clear()
     erweiterung = app.state.erweiterung = Erweiterung(app)
     angaben = {n.strip() for n in os.environ.get("OM_PLUGINS", "").split(",") if n.strip()}
     aus = {n[1:] for n in angaben if n.startswith("-")}
     an = {n for n in angaben if not n.startswith("-")}
     if doppelt := an & aus:
         raise RuntimeError("OM_PLUGINS nennt Plugins an und aus: " + ", ".join(sorted(doppelt)))
-    extern = {ep.name: ep for ep in entry_points(group=GRUPPE) if ep.name not in MITGELIEFERT}
-    if fehlend := (an - extern.keys() - MITGELIEFERT.keys()) | (aus - MITGELIEFERT.keys()):
-        raise RuntimeError("Unbekannte Plugins in OM_PLUGINS: " + ", ".join(sorted(fehlend)))
-    try:
-        eigene_version = version("classroom-frontend")
-    except PackageNotFoundError:
-        eigene_version = ""
-    for name, (modul, titel, beschreibung, ort, ziel) in MITGELIEFERT.items():
-        if name not in aus:
-            import_module(f".plugins.{modul}", __package__).register(app, erweiterung)
-        erweiterung.plugins.append(Plugin(
-            name, titel, beschreibung, name not in aus, True, "classroom-frontend", eigene_version,
-            REPOSITORY, ort, ziel))
-    # Externe zuletzt: Sie dürfen Menüziele der mitgelieferten Plugins ersetzen.
-    for name in sorted(an - MITGELIEFERT.keys()):
+    extern = {ep.name: ep for ep in entry_points(group=GRUPPE)}
+    if fehlend := (an - extern.keys()) | (aus - STANDARD.keys()):
+        raise RuntimeError("Unbekannte oder nicht installierte Plugins in OM_PLUGINS: "
+                           + ", ".join(sorted(fehlend)))
+    for name, metadaten in STANDARD.items():
+        eintrag = extern.get(name)
+        if eintrag is None:
+            titel, beschreibung, ort, ziel = metadaten
+            erweiterung.plugins.append(Plugin(
+                name, titel, beschreibung, False, standard=True, installiert=False, ort=ort, ziel=ziel))
+            continue
+        aktiv = name not in aus
+        if aktiv:
+            eintrag.load()(app, erweiterung)
+        erweiterung.plugins.append(_extern(eintrag, aktiv, standard=True, metadaten=metadaten))
+    # Andere externe Plugins zuletzt: Sie dürfen Menüziele der Standard-Plugins ersetzen.
+    for name in sorted(an - STANDARD.keys()):
         extern[name].load()(app, erweiterung)
         erweiterung.plugins.append(_extern(extern[name], True))
     # Installiert, aber nicht eingeschaltet: nur Metadaten lesen, nichts importieren.
-    erweiterung.plugins.extend(_extern(extern[name], False) for name in sorted(extern.keys() - an))
+    erweiterung.plugins.extend(
+        _extern(extern[name], False) for name in sorted(extern.keys() - an - STANDARD.keys()))
     return erweiterung

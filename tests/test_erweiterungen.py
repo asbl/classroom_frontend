@@ -1,4 +1,4 @@
-"""Schnittstelle der mitgelieferten und externen Plugins sowie die Grenze zum Kern."""
+"""Schnittstelle installierter und externer Plugins sowie die Grenze zum Kern."""
 import ast
 from pathlib import Path
 from types import SimpleNamespace
@@ -46,15 +46,8 @@ def _seiten(client, gid):
 
 @pytest.mark.parametrize("name,pfad,spuren", [
     ("live-spiele", "/classroom/spiele", ("/classroom/spiele",)),
-    ("lernstand", "/classroom/gruppen/{gid}/erhebungen", ("/erhebungen", "/classroom/lernstand/")),
-    ("kursplanung", "/classroom/kurse", ("/classroom/kurse", "H5P-Lernstände")),
 ])
 def test_plugin_laesst_sich_einzeln_abschalten(classroom, monkeypatch, name, pfad, spuren):  # noqa: F811
-    build = classroom / "lernstand-build"
-    build.mkdir()
-    (build / "index.html").write_text("<body></body>")
-    (build / "catalog.json").write_text("{}")
-    monkeypatch.setenv("OM_LERNSTAND_APP", str(build))
     _publish(classroom, Settings.from_env(), _catalog("kurs-test", "Kapitel", kind="course"))
     gid, vid = 1, None
     for schalter in ("", "-" + name):
@@ -75,8 +68,6 @@ def test_plugin_laesst_sich_einzeln_abschalten(classroom, monkeypatch, name, pfa
             assert ziel.status_code == (200 if aktiv else 404)
             for spur in spuren:
                 assert (spur in html) == aktiv, spur
-            if name == "kursplanung":
-                assert ("Testkurs" in html) == aktiv
             assert ("abgeschaltet" in seiten["/classroom/plugins"].text) != aktiv
             # Daten bleiben unabhängig vom Schalter erhalten.
             assert db.execute("SELECT 1 FROM classroom_views WHERE id=?", (vid,)).fetchone()
@@ -103,34 +94,11 @@ def test_externes_plugin_ersetzt_menueziel(classroom, monkeypatch):  # noqa: F81
 
 
 @pytest.mark.parametrize("wert,text", [("gibtsnicht", "Unbekannte"), ("-gibtsnicht", "Unbekannte"),
-                                       ("lernstand,-lernstand", "an und aus")])
+                                       ("live-spiele,-live-spiele", "an und aus")])
 def test_falsche_angaben_verhindern_den_start(classroom, monkeypatch, wert, text):  # noqa: F811
     monkeypatch.setenv("OM_PLUGINS", wert)
     with pytest.raises(RuntimeError, match=text):
         create_app()
-
-
-def test_kurse_aus_beiden_quellen_auf_einer_seite(classroom, monkeypatch):  # noqa: F811
-    _publish(classroom, Settings.from_env(), _catalog("kurs-oop", "Kapitel", kind="course"))
-
-    def register(app, host):
-        host.kursquellen.append(lambda owner: [
-            host.Kurs("oop", "OOP <H5P>", "2 Kapitel", "Läuft für 5a", "/classroom/fremd/oop"),
-            host.Kurs("sql", "SQL <Kurs>", "3 Kapitel", "Nicht gestartet", "/classroom/fremd/sql")])
-
-    monkeypatch.setattr(erweiterungen, "entry_points", lambda group: [
-        SimpleNamespace(name="fremd", load=lambda: register, dist=None)])
-    monkeypatch.setenv("OM_PLUGINS", "fremd")
-    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
-        _login(client)
-        assert "OOP &lt;H5P&gt;" in client.get("/classroom/kurse").text  # noch ohne eigene Planung
-        vid = _create(client, "course", "kurs-oop", "Meine OOP")
-        seite = client.get("/classroom/kurse").text
-        assert seite.count('class="kl-karte"') == 2 and "OOP &lt;H5P&gt;" not in seite
-        assert "Meine OOP" in seite and 'href="/classroom/fremd/oop"' in seite and "Läuft für 5a" in seite
-        assert "SQL &lt;Kurs&gt;" in seite and "Noch kein Kurs" not in seite
-        dashboard = client.get(f"/classroom/kurse/{vid}").text
-        assert 'href="/classroom/fremd/oop"' in dashboard and "fremd/sql" not in dashboard
 
 
 def test_eingebettetes_classroom_laedt_die_plugins():
