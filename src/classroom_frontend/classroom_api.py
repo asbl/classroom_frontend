@@ -80,7 +80,7 @@ async def api_beitreten(request: Request, app) -> JSONResponse:
     else:
         if personal or not (1 <= len(pseudonym) <= MAX_PSEUDONYM) or not PSEUDONYM_RE.fullmatch(pseudonym):
             return JSONResponse({"detail": f"Bitte ein Kürzel mit 1–{MAX_PSEUDONYM} Zeichen eingeben. "
-                                 "Keinen echten Namen oder persönlichen Code verwenden."},
+                                 "Keinen echten Namen und keinen Code verwenden."},
                                 status_code=400, headers=SECURITY_HEADERS)
         quelle = "code"
         subject = pseudonym
