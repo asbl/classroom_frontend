@@ -168,11 +168,20 @@ ICON_KONTO = ("<svg viewBox='0 0 16 16' aria-hidden='true'><g fill='none' stroke
               "<path d='M2.6 14.2c.8-2.9 3-4.4 5.4-4.4s4.6 1.5 5.4 4.4'/></g></svg>")
 
 
+def _konto_menue(name: str, links: str = "") -> str:
+    return ("<div class='menu'><button type='button' class='iconbtn' aria-haspopup='true'"
+            f" aria-label='Konto von {html.escape(name)}'>{ICON_KONTO}"
+            f"<span class='kmeta'>{html.escape(name)}</span></button>"
+            f"<div class='submenu'>{links}"
+            "<form method='post' action='/classroom/logout' class='logout-form'>"
+            "<button type='submit'>Abmelden</button></form></div></div>")
+
+
 def _cr_page(title: str, body: str, request: Request, app) -> str:
     # Kein Inline-<style>/<script> (nginx-CSP default-src 'self'); Styles in /classroom-katalog.css.
     user = _cr_user(request, app)
     spiele = f"<a href='{html.escape(ziel)}'>Live-Spiele</a>" if (ziel := menueziel("spiele")) else ""
-    nav = f"<a href='/classroom#katalog'>Katalog</a>{spiele}<a href='/classroom/plugins'>Plugins</a>"
+    nav = f"<a href='/classroom#katalog'>Katalog</a>{spiele}"
     if user:
         from .classroom_ansichten import UEBERSICHT, seitenwechsel
         nav = ""
@@ -196,12 +205,9 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
                 f" aria-label='Verwaltung'>{ICON_ZAHNRAD}</button>"
                 f"<div class='submenu'>{zugaenge}</div></div>")
         # ganz rechts: Account-Symbol mit Anmeldename, darunter Passwort ändern / Abmelden
-        nav += ("<div class='menu'><button type='button' class='iconbtn' aria-haspopup='true'"
-                f" aria-label='Konto von {html.escape(user)}'>{ICON_KONTO}"
-                f"<span class='kmeta'>{html.escape(user)}</span></button>"
-                "<div class='submenu'><a href='/classroom/konto'>Passwort ändern</a>"
-                "<form method='post' action='/classroom/logout' class='logout-form'>"
-                "<button type='submit'>Abmelden</button></form></div></div>")
+        nav += _konto_menue(user, "<a href='/classroom/konto'>Passwort ändern</a>")
+    elif bereich := bereichskonten.konto(request, app):
+        nav += _konto_menue(bereich[1])
     else:
         nav += "<a href='/classroom/login'>Lehrkraft-Login</a>"
     return ("<!doctype html><html lang='de'><head><meta charset='utf-8'>"
@@ -333,12 +339,28 @@ async def _bereich_login(request: Request, app, username, password, bereich, jso
     return resp
 
 
+def _angemeldet_ziel(request: Request, app, ziel: str | None) -> str | None:
+    """Wohin mit jemandem, der schon angemeldet ist; None ohne gültige Anmeldung."""
+    bereich_start = bereichskonten.BEREICHE.get(ziel or "", (None, None))[1]
+    account = _lehrer(app.state.db, _cr_user(request, app) or "")
+    if account and account["aktiv"]:
+        return bereich_start or "/classroom"
+    if konto := bereichskonten.konto(request, app):
+        if bereich_start and bereichskonten.konto(request, app, ziel):
+            return bereich_start
+        return bereichskonten.startseite(app.state.db, konto[0]) or "/classroom"
+    return None
+
+
 def cr_login_page(request: Request, app) -> HTMLResponse:
     formular = CR_LOGIN_FORM
     ziel = request.query_params.get("ziel")
+    if weiter := _angemeldet_ziel(request, app, ziel):
+        return RedirectResponse(weiter, status_code=303)
     if ziel in bereichskonten.BEREICHE:
         formular = formular.replace("<p><button", f'<input type="hidden" name="ziel" value="{ziel}"><p><button')
-    return HTMLResponse(_cr_page("Anmelden", formular, request, app))
+    # no-store: Zurück im Browser darf nach dem Anmelden nicht wieder das Formular zeigen.
+    return HTMLResponse(_cr_page("Anmelden", formular, request, app), headers={"Cache-Control": "no-store"})
 
 
 def _cr_pending(request: Request, app) -> tuple[str, dict] | None:
