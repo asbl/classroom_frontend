@@ -10,6 +10,7 @@ MENUE = {}         # Menüschlüssel -> Ziel oder fn() -> Ziel; ein leeres Ziel 
 ANSICHTSARTEN = {}  # zusätzliche Art neben "material" -> (Übersichtsseite, Detailbereich)
 GRUPPENLINKS = []  # (Pfad unterhalb der Lerngruppe, Beschriftung)
 KURSQUELLEN = []   # fn(lehrkraft) -> [Kurs], ergänzt die Seite „Meine Kurse“
+DIAGNOSE = []      # fn(db, gruppe oder None) -> (Karten, Abschnitt) für „Diagnose & Förderung“
 
 
 class Kurs(NamedTuple):
@@ -26,6 +27,7 @@ def leeren() -> None:
     ANSICHTSARTEN.clear()
     GRUPPENLINKS.clear()
     KURSQUELLEN.clear()
+    DIAGNOSE.clear()
 
 
 def menueziel(schluessel: str, standard: str = "") -> str:

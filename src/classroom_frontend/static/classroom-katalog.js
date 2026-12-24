@@ -105,6 +105,13 @@
         });
       }
     }
+    if (block && katalogDaten.ziel) { // aus „Diagnose & Förderung“: Kinder mit Bedarf
+      block.querySelectorAll('[name=ziel]').forEach(box => box.checked = katalogDaten.ziel.includes(box.value));
+      block.querySelector('[name=portal]').checked = true;
+      block.querySelector('details').open = true;
+      block.querySelector('[name=niveau]').value = 'Förderung';
+      daten.ausgabe = { ...daten.ausgabe, ziel: katalogDaten.ziel, niveau: 'Förderung', portal: true, teilgruppe: true };
+    }
     try { sessionStorage.setItem(key, JSON.stringify(daten)); }
     catch { /* Der Korb bleibt im Arbeitsspeicher. */ }
   } catch {

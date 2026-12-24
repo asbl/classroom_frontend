@@ -77,6 +77,7 @@ class Erweiterung:
         self.ansichtsarten = punkte.ANSICHTSARTEN  # Art -> (Übersichtsseite, Detailbereich)
         self.gruppenlinks = punkte.GRUPPENLINKS   # (Pfad unterhalb der Lerngruppe, Beschriftung)
         self.kursquellen = punkte.KURSQUELLEN     # fn(lehrkraft) -> [self.Kurs] für „Meine Kurse“
+        self.diagnose = punkte.DIAGNOSE          # fn(db, gruppe) -> (Karten, Abschnitt)
         self.start = []        # fn(db), sobald die Classroom-Datenbank offen ist
         self.lebensdauer = []  # fn(app) -> asynchroner Kontext, offen solange der Server läuft
         self.portal = []       # fn(db, person) -> HTML für den Schülerbereich

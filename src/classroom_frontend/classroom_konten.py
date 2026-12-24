@@ -189,7 +189,10 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
         if "aria-label='Ansicht'" not in body and 'id="beamer"' not in body:
             route = request.url.path
             aktiv = next((key for path, key in [("auftraege", "auftraege"), ("spiele", "spiele"),
-                          ("ansichten", "material"), ("kurs", "course"), ("gruppen", "gruppen")] if route.startswith("/classroom/" + path)), "")
+                          ("ansichten", "material"), ("kurs", "course"), ("gruppen", "gruppen"),
+                                       ("diagnose", "lernstand")] if route.startswith("/classroom/" + path)), "")
+            if "/erhebungen" in route:
+                aktiv = "lernstand"
             konto = _lehrer(app.state.db, user)
             body = seitenwechsel(aktiv, len(list_auftraege(app.state.db, konto["id"])) if konto else None,
                                  views=app.state.settings.product == "classroom") + body

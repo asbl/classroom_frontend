@@ -73,7 +73,7 @@ def zuweisung(db, liste):
                           '<label><input type="checkbox" name="portal" value="ja"> Auf der Schülerstartseite zeigen</label>'
                           '<small>Mit persönlichem Code ohne weiteren Auftragscode erreichbar.</small>'
                           '<label>Niveau (nur für dich)<select name="niveau"><option value="">Ohne Einstufung</option>'
-                          '<option>Basis</option><option>Standard</option><option>Erweiterung</option></select></label>'
+                          '<option>Basis</option><option>Standard</option><option>Erweiterung</option><option>Förderung</option></select></label>'
                           '<label>Fällig am (optional)<input type="date" name="faellig"></label>'
                           '<label>Abgabeauftrag (optional)<textarea name="aufgabe" maxlength="2000" '
                           'placeholder="Welche Frage sollen die Schüler beantworten?"></textarea></label>'

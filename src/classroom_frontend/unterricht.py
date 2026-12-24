@@ -307,7 +307,7 @@ def auftragsfelder(title):
           <label>Gruppe im Titel<input name="gruppe" list="plangruppen" maxlength="24" placeholder="z. B. 6a"></label>
           <label>Zugang<select name="modus"><option value="code">Mit Beitrittscode</option>
             <option value="lti">Über Moodle</option><option value="beide">Code und Moodle</option></select></label>
-          <label>Löschfrist in Tagen<input name="tage" type="number" min="1" max="{MAX_EXPIRES_DAYS}" value="{DEFAULT_EXPIRES_DAYS}"></label></div>
+          <label>Gültig für (Tage)<input name="tage" type="number" min="1" max="{MAX_EXPIRES_DAYS}" value="{DEFAULT_EXPIRES_DAYS}"></label></div>
           <button type="submit" data-limit="{MAX_POSITIONEN}">Auftrag erstellen</button>"""
 
 
