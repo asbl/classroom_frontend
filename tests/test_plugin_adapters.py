@@ -3,7 +3,7 @@
 import pytest
 
 from classroom_core.plugin_adapters.dungeonmaster import Kartenstand
-from classroom_frontend.plugin_adapters.dungeonmaster import karten_status, karten_tabelle
+from classroom_frontend.plugin_adapters.dungeonmaster import karten_tabelle, kennzahlen
 
 
 def test_karten_tabelle_zaehlt_und_escaped():
@@ -32,11 +32,11 @@ def test_dungeonmaster_statuszaehlung_bleibt_im_adapter():
             "name": "DM", "version": "1", "cards": cards,
         })
 
-    assert karten_status(status({"total": 32, "started": 13, "finished": 5})) == (
-        "Karten: 13 gestartet, 5 fertig von 32"
-    )
-    with pytest.raises(ValueError, match="Karten-Zählung"):
-        karten_status(status({"total": -1, "started": 13, "finished": 5}))
+    werte, anteile = kennzahlen(status({"total": 32, "started": 13, "finished": 5}))
+    assert werte == (("Karten", 32), ("gestartet", 13), ("fertig", 5))
+    assert anteile == (5 / 32, 8 / 32)
+    with pytest.raises(ValueError):
+        kennzahlen(status({"total": -1, "started": 13, "finished": 5}))
 
 
 def test_live_spiele_alias_teilt_adapterzustand():

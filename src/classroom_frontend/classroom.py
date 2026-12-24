@@ -71,7 +71,7 @@ from .classroom_auftraege import (
     auftrag_matrix_json,
     auftrag_rotate,
 )
-from .classroom_plugins import plugins_page, installieren_post, entfernen_post, start_post, karten_page
+from .classroom_plugins import plugins_page, installieren_post, entfernen_post, aktualisieren_post, start_post, karten_page
 from .plugin_adapters.lti.deeplink import deep_link_page  # Core-LTI-Adapter ruft classroom.deep_link_page
 from .classroom_zugang import zugang_lehrkraft
 from .classroom_ansichten import register_ansichten
@@ -125,6 +125,10 @@ def register_classroom(app) -> None:
     @app.post("/classroom/plugins/entfernen")
     async def _plugins_entfernen(request: Request):
         return await entfernen_post(request, app)
+
+    @app.post("/classroom/plugins/aktualisieren")
+    async def _plugins_aktualisieren(request: Request):
+        return await aktualisieren_post(request, app)
 
     @app.get("/classroom/plugins/{plugin_id}/overview")
     async def _plugins_karten(request: Request, plugin_id: str):

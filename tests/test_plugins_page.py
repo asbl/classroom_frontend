@@ -163,8 +163,8 @@ def test_beide_referenzdienste(umgebung):
             assert antwort.status_code == 303
         _als_lehrkraft_anmelden(client)
         seite = client.get("/classroom/plugins").text
-        assert "Plugin installieren" not in seite
-        assert "0 gestartet, 0 fertig von 4" in seite
+        assert "Dienst verbinden" not in seite
+        assert "<b>4</b> <span class='kmeta'>Karten</span>" in seite
         assert "bingo" in seite and TOKEN not in seite
         assert "/classroom/plugins/dungeonmaster/overview" in seite
         assert "/classroom/plugins/lernspiele/overview" not in seite
@@ -207,7 +207,7 @@ def test_beide_referenzdienste(umgebung):
         client.post("/classroom/login", data={"username": "admin", "password": ADMIN_PASSWORT})
         for plugin_id in ("dungeonmaster", "lernspiele"):
             client.post("/classroom/plugins/entfernen", data={"plugin_id": plugin_id})
-        assert "Noch keine Plugins installiert" in client.get("/classroom/plugins").text
+        assert "Noch keine Dienste verbunden" in client.get("/classroom/plugins").text
 
 
 def test_anonymous_wird_zum_login_geleitet(umgebung):
@@ -256,8 +256,8 @@ def test_admin_installiert_und_sieht_status(umgebung, netz):
     with _admin_client(umgebung) as client:
         seite = client.get("/classroom/plugins")
         assert seite.status_code == 200
-        assert "Plugin-Marketplace" in seite.text
-        assert "Noch keine Plugins installiert" in seite.text
+        assert "<h1>Plugins</h1>" in seite.text
+        assert "Noch keine Dienste verbunden" in seite.text
 
         antwort = client.post("/classroom/plugins/installieren",
                               data={"manifest_url": MANIFEST_URL, "token": TOKEN},
@@ -267,7 +267,8 @@ def test_admin_installiert_und_sieht_status(umgebung, netz):
         seite = client.get("/classroom/plugins")
         assert "Dungeonmaster-Klausur" in seite.text
         assert "erreichbar" in seite.text
-        assert "13 gestartet, 5 fertig von 32" in seite.text
+        assert "<b>32</b> <span class='kmeta'>Karten</span>" in seite.text
+        assert "<b>13</b> <span class='kmeta'>gestartet</span>" in seite.text
         assert "https://plugin.example.org/" in seite.text  # Öffnen-Link
         assert TOKEN not in seite.text  # Token niemals in HTML
 
@@ -275,7 +276,7 @@ def test_admin_installiert_und_sieht_status(umgebung, netz):
         antwort = client.post("/classroom/plugins/entfernen",
                               data={"plugin_id": "dungeonmaster"}, follow_redirects=False)
         assert antwort.status_code == 303
-        assert "Noch keine Plugins installiert" in client.get("/classroom/plugins").text
+        assert "Noch keine Dienste verbunden" in client.get("/classroom/plugins").text
 
 
 def test_nur_admins_duerfen_installieren(umgebung, netz):
@@ -285,7 +286,7 @@ def test_nur_admins_duerfen_installieren(umgebung, netz):
         # Die Lehrkraft sieht die Seite, aber ohne Installationsdialog.
         seite = client.get("/classroom/plugins")
         assert seite.status_code == 200
-        assert "Plugin installieren" not in seite.text
+        assert "Dienst verbinden" not in seite.text
 
         antwort = client.post("/classroom/plugins/installieren",
                               data={"manifest_url": MANIFEST_URL, "token": TOKEN})
@@ -308,7 +309,7 @@ def test_installation_mit_fremder_herkunft_abgelehnt(umgebung, monkeypatch):
                               data={"manifest_url": MANIFEST_URL, "token": TOKEN})
         assert antwort.status_code == 200  # Seite mit Fehlermeldung
         assert "dieselbe Herkunft" in antwort.text
-        assert "Noch keine Plugins installiert" in antwort.text
+        assert "Noch keine Dienste verbunden" in antwort.text
 
 
 def test_verzeichnis_feed(umgebung, monkeypatch):
@@ -407,3 +408,37 @@ def test_start_anonymous_abgelehnt(umgebung):
     with TestClient(create_app(), base_url="https://testserver") as client:
         antwort = client.post("/classroom/plugins/dungeonmaster/start", follow_redirects=False)
         assert antwort.status_code == 401
+
+
+def test_manifest_neu_einlesen_behaelt_token(umgebung, netz, monkeypatch):
+    with _admin_client(umgebung) as client:
+        client.post("/classroom/plugins/installieren", data={"manifest_url": MANIFEST_URL, "token": TOKEN})
+        db = client.app.state.db
+        vorher = db.execute("SELECT token_enc FROM classroom_plugins").fetchone()[0]
+        neu = _manifest().model_copy(update={"version": "1.1.0",
+                                             "repository": "https://github.com/beispiel/dm"})
+        monkeypatch.setattr(core, "manifest_laden", lambda url, **kw: neu)
+        antwort = client.post("/classroom/plugins/aktualisieren", data={"plugin_id": "dungeonmaster"})
+        assert "Version 1.1.0" in antwort.text and "href='https://github.com/beispiel/dm'" in antwort.text
+        assert db.execute("SELECT token_enc FROM classroom_plugins").fetchone()[0] == vorher
+        fremd = neu.model_copy(update={"id": "anderes"})
+        monkeypatch.setattr(core, "manifest_laden", lambda url, **kw: fremd)
+        antwort = client.post("/classroom/plugins/aktualisieren", data={"plugin_id": "dungeonmaster"})
+        assert "andere Kennung" in antwort.text
+        _als_lehrkraft_anmelden(client)
+        assert client.post("/classroom/plugins/aktualisieren",
+                           data={"plugin_id": "dungeonmaster"}).status_code == 403
+
+
+def test_fremder_dienst_wird_generisch_angezeigt(umgebung, monkeypatch):
+    manifest = _manifest().model_copy(update={"id": "anderes"})
+    status = core.Status.model_validate({"protocol": "classroom.plugin/1", "ok": True, "name": "Anderes",
+                                         "version": "1.0.0", "cards": 7})
+    monkeypatch.setattr(core, "manifest_laden", lambda url, **kw: manifest)
+    monkeypatch.setattr(core, "status_laden", lambda api_base, token, **kw: status)
+    with _admin_client(umgebung) as client:
+        client.post("/classroom/plugins/installieren", data={"manifest_url": MANIFEST_URL, "token": TOKEN})
+        seite = client.get("/classroom/plugins").text
+        assert "erreichbar" in seite and "<dt>cards</dt><dd>7</dd>" in seite
+        assert "/classroom/plugins/anderes/overview" not in seite
+        assert client.get("/classroom/plugins/anderes/overview").status_code == 404

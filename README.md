@@ -315,6 +315,9 @@ Mitgelieferte und externe Plugins nutzen dieselbe Schnittstelle:
 | `live-spiele` | mitgeliefert | Beitrittsseite und Raumstart, Spiele-Dienst über den Marketplace |
 | `kurse` | Paket `h5p-courses` | H5P-Aufgaben im Classroom, erscheint mit unter „Meine Kurse“ |
 
+Die Seite zeigt je Plugin Herkunft und Repository. Externe Pakete liefern die Adresse über
+`[project.urls] Repository = "https://…"`; installierte, nicht eingeschaltete Pakete sehen Admins.
+
 Mitgelieferte Plugins sind ohne weitere Angabe aktiv. `OM_PLUGINS` ist kommagetrennt, nennt
 externe Pakete (Entry-Point `classroom.plugins`) und schaltet mitgelieferte mit einem
 Minus ab: `OM_PLUGINS=kurse,-live-spiele`. Unbekannte Namen verhindern den Start.
