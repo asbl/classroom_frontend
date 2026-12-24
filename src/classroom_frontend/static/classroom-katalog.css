@@ -611,3 +611,4 @@ details#auswahl[open] .korb-knopf::before { content: 'Weiter auswählen' }
   .seitenwechsel a { flex: none; white-space: nowrap; scroll-initial-target: nearest }
   .seitenwechsel a:not([aria-current=page]) { scroll-initial-target: none }
 }
+@media print { body:has(.druckblatt) :is(.top, .seitenwechsel) { display: none } .druckblatt li { break-inside: avoid } }

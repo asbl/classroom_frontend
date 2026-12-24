@@ -14,7 +14,7 @@ Datenminimierung (Kernanforderung):
   Zähler, keine Rohantworten aus den Übungen.
 - explizit angeforderte Abgaben, Dateien und Rückmeldungen gehören zum Gruppenauftrag
   und werden zusammen mit ihm oder dem Mitglied gelöscht.
-- jeder Auftrag hat eine Löschfrist (`expires`, Default 30 Tage, max. Schuljahresende);
+- `expires` beendet den Zugang (Default 30 Tage, max. Schuljahresende); gelöscht wird nach `cleanup.loeschdatum`;
   cleanup_expired löscht ihn samt Pseudonymen und Fortschritt, die Lehrkraft kann jederzeit
   manuell löschen.
 
@@ -236,6 +236,8 @@ def register_classroom(app) -> None:
     register_kopien(app)
     from .lerngruppen import registrieren
     registrieren(app)
+    from . import diagnose_seiten
+    diagnose_seiten.registrieren(app)
     from . import rueckmeldungen
     rueckmeldungen.registrieren(app)
     erweiterungen.laden(app)

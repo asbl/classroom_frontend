@@ -275,7 +275,7 @@
   function rueckmeldung(ergebnis) {
     const node = el('div', {class: 'kt-rueckmeldung'});
     for (const hinweis of ergebnis.hinweise || []) node.append(el('p', {}, markup(hinweis)));
-    if (!ergebnis.richtig) {
+    if (!ergebnis.richtig && ergebnis.loesung.length) {   // Diagnosen nennen keine Lösungen
       node.append(el('p', {}, el('b', {}, 'Lösung:')), ergebnis.als_code
         ? el('pre', {}, ergebnis.loesung.join('\n'))
         : el('ul', {}, ...ergebnis.loesung.map(text => el('li', {}, markup(text)))));

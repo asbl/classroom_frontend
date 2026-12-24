@@ -20,6 +20,7 @@ from classroom_core.classroom_basis import (
     asset_version,
     get_auftrag,
     get_pseudonym_id,
+    put_fortschritt,
     position_href,
     position_url,
     _token_aus_request,
@@ -104,6 +105,23 @@ def _kontext(app, request: Request, test, data: bytes, klasse: str, name: str):
     return f"teacher:{request.state.lehrer_id}:{klasse}/{name}", None, None
 
 
+def _diagnose_werten(db, owner: str, result: dict) -> dict:
+    """Diagnoseaufträge: Der Server speichert den ersten Versuch selbst und nennt keine Lösungen."""
+    _, auftrag, pid, pos = owner.split(":")
+    if not get_auftrag(db, int(auftrag))["positionen"][int(pos)].get("diagnose"):
+        return result
+    ok, n = result["richtig"], result["gesamt"]
+    put_fortschritt(db, int(pid), int(pos), "erledigt",
+                    {"bearbeitet": n, "geloest": ok, "selbst": ok, "falsch": n - ok}, runde="diagnose")
+    for kompetenz in result["kompetenzen"]:
+        kompetenz.pop("tipp", None)
+        for aufgabe in kompetenz["aufgaben"]:
+            aufgabe["loesung"] = []
+            aufgabe.pop("hinweise", None)
+            aufgabe.pop("erklaerung", None)
+    return result
+
+
 def registrieren(app) -> None:
     # Die JSON-Datei enthält die Lösungen und wird nie direkt ausgeliefert, auch nicht aus dem Webroot.
     @app.get("/{klasse}/tests/{datei}")
@@ -144,6 +162,8 @@ def registrieren(app) -> None:
                 if attempt is None:
                     raise TestFehler("Testversuch fehlt.")
                 result, _ = wert_versuch(app.state.db, test, data, kennungen, attempt, antworten, owner, erlaubt)
+                if owner.startswith("cr:"):
+                    result = _diagnose_werten(app.state.db, owner, result)
         except TestFehler as error:
             status = 403 if "nicht freigegeben" in str(error) or "Kompetenzauswahl" in str(error) else 400
             return JSONResponse({"detail": str(error)}, status_code=status, headers=SECURITY_HEADERS)

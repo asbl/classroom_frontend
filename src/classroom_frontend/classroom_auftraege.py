@@ -98,7 +98,7 @@ async def auftrag_create(request: Request, app) -> HTMLResponse:
         if any(not re.fullmatch(r"[1-9][0-9]{0,17}", mid) for mid in ziel):
             raise ClassroomError(400, "Teilgruppe prüfen.")
         niveau = str(form.get("niveau") or "")
-        if niveau and (not gruppe_id or niveau not in {"Basis", "Standard", "Erweiterung"}):
+        if niveau and (not gruppe_id or niveau not in {"Basis", "Standard", "Erweiterung", "Förderung"}):
             raise ClassroomError(400, "Niveau prüfen.")
         ausgabe = dict(datei=datei, niveau=niveau, ziel=list(map(int, ziel)) or None, portal=bool(gruppe_id), aufgabe=text, faellig=faellig)
         reader = classroom_reader(settings)

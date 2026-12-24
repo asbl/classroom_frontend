@@ -71,7 +71,7 @@ def zuweisung(db, liste):
                              for mid, alias in personen)
             felder.append(f'<fieldset data-gruppe-id="{gid}" disabled hidden><legend>{escape(name)} · Zuweisung</legend>'
                           '<label>Niveau (nur für dich)<select name="niveau"><option value="">Ohne Einstufung</option>'
-                          '<option>Basis</option><option>Standard</option><option>Erweiterung</option></select></label>'
+                          '<option>Basis</option><option>Standard</option><option>Erweiterung</option><option>Förderung</option></select></label>'
                           '<label>Fällig am (optional)<input type="date" name="faellig"></label>'
                           '<label>Abgabeauftrag (optional)<textarea name="aufgabe" maxlength="2000" '
                           'placeholder="Welche Frage sollen die Schüler beantworten?"></textarea></label>'

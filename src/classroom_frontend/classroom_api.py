@@ -183,7 +183,7 @@ async def api_fortschritt_put(request: Request, settings: Settings, db: sqlite3.
         zaehler['ms'] = body['ms']
     runde = body.get('runde')
     feedback = body.get('feedback')
-    if runde is not None and (not isinstance(runde, str) or not 1 <= len(runde) <= 64
+    if runde is not None and (not isinstance(runde, str) or not 1 <= len(runde) <= 64 or runde == 'diagnose'
                               or 'bearbeitet' not in zaehler):
         return JSONResponse({'detail': 'Ungültige Runde.'}, status_code=400, headers=SECURITY_HEADERS)
     if feedback is not None and (zaehler or not isinstance(feedback, dict)

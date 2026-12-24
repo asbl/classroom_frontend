@@ -553,7 +553,7 @@ def _neu_auftrag_form(lehrer_id: int, gruppenwahl="") -> str:
           <label class='tage-feld'><span>Automatisch löschen nach</span>
             <span class='tage-eingabe'><input name='tage' type='number' inputmode='numeric' min='1'
               max='{MAX_EXPIRES_DAYS}' value='{DEFAULT_EXPIRES_DAYS}' title='1 bis {MAX_EXPIRES_DAYS} Tage'
-              aria-label='Löschfrist in Tagen'><span>Tage</span></span></label>
+              aria-label='Gültig für (Tage)'><span>Tage</span></span></label>
           <button class='auftrag-submit' type='submit'>Auftrag anlegen</button></div>
         </form>
       </details>"""
@@ -643,6 +643,9 @@ def katalog_page(request: Request, app) -> HTMLResponse:
             return HTMLResponse("Lerngruppe nicht verfügbar.", 404)
         if vorauswahl:
             daten["lerngruppe"] = vorauswahl
+        ziel = [z for z in request.query_params.get("ziel", "").split(",") if z.isascii() and z.isdigit()][:200]
+        if ziel and vorauswahl:
+            daten["ziel"] = ziel
         if kopie:
             bindung = app.state.db.execute("SELECT gruppe FROM classroom_gruppenauftraege WHERE auftrag=?",
                                            (kopie["id"],)).fetchone()

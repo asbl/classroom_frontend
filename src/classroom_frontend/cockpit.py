@@ -83,7 +83,7 @@ def aufgaben(db, gid, mid=None):
         result[person].append(dict(id=aid, titel=titel, ende=ende, portal=portal, frist=frist, text=text,
                                    datei=bool(datei), dateiname=name, bytes=size, nonce=nonce,
                                    antwort=antwort, feedback=feedback, zeit=zeit, version=version or 0,
-                                   fertig=fertig, details=details, offen=fertig < len(details) or (text and not zeit)))
+                                   fertig=fertig, details=details, offen=ende >= date.today().isoformat() and (fertig < len(details) or bool(text and not zeit))))
     return result
 
 

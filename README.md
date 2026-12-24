@@ -87,7 +87,7 @@ darüber aus, ob eine Aufgabe bearbeitet wurde. Der Übungsstatus ist selbst än
    Gruppenfremde Aufträge und fehlende Quellen werden zu Textphasen. Teilnehmer, Abgaben
    und Lernstände werden nicht übertragen. Archivierte Stunden können als Entwurf
    wiederhergestellt werden. Beim Archivieren einer Gruppe werden die Gruppenzugänge
-   gesperrt und Vertretungslinks widerrufen. Löschfristen für Aufträge laufen weiter.
+   gesperrt und Vertretungslinks widerrufen. Aufbewahrungsfristen laufen weiter.
 
 ## Persönlicher Zugang und Rückmeldungen
 
@@ -591,15 +591,13 @@ Ergebnisse. Sie bleiben nach einer Löschung in Classroom separat erhalten.
 ### Fördervergleich nach Auftragsende
 
 Ab Migration 20 können Lehrkräfte beim Vergeben eines persönlichen oder
-gemeinsamen Förderauftrags **Übungsstand im Einzelverlauf nach Auftragsende
-90 Tage aufbewahren** wählen. Das Feld ist standardmäßig leer. Bei einer
-Gruppe gilt die Auswahl für alle ausgewählten Kinder. Bereits vergebene
-Aufträge bleiben unverändert.
+gemeinsamen Förderauftrags **Übungsstand nach Auftragsende im Einzelverlauf
+behalten** wählen. Das Feld ist standardmäßig leer. Bei einer Gruppe gilt die
+Auswahl für alle ausgewählten Kinder.
 
-Ab Migration 22 steht nach Auswahl des Förderverlaufs die zusätzliche Option
-**Tageswerte je Bereich aufbewahren** zur Verfügung. Sie ist standardmäßig
+Zusätzlich steht dann **Tageswerte je Bereich aufbewahren** zur Verfügung. Sie ist standardmäßig
 ausgeschaltet. Mit dieser Option bleiben die Übungsergebnisse nach Auftragsende
-für dieselben 90 Tage verfügbar. Classroom speichert dafür Summen je Schultag
+so lange wie der Verlauf verfügbar. Classroom speichert dafür Summen je Schultag
 und Bereich. Ohne diese Auswahl bleiben nur der bisherige Übungsstand und der
 Testvergleich erhalten. Frühere Aufträge erhalten keine nachträgliche Freigabe.
 
@@ -607,10 +605,9 @@ Der aktive Auftrag zeigt den letzten Aufbewahrungstag und die Auswahl zu den
 Tageswerten. Die automatische
 Bereinigung übernimmt beim Start und danach alle sechs Stunden abgelaufene,
 vorgemerkte Aufträge mit vorhandenem Ausgangstest in den **Einzelverlauf →
-Abgeschlossene Förderaufträge**. Die Frist läuft ab dem Auftragsende, auch
-über einen Schuljahreswechsel hinweg. Nach dem 90. Tag ist der Eintrag
-ausgeblendet und die nächste Bereinigung löscht ihn. Manuelles Löschen
-eines Auftrags erzeugt keinen Eintrag.
+Abgeschlossene Förderaufträge**. Verlauf und alle anderen Ergebnisse bleiben
+bis 30 Tage nach Ende des folgenden Schuljahres. Manuelles Löschen eines
+Auftrags erzeugt keinen Eintrag.
 
 Im Einzelverlauf den Bereich aufklappen, um Ausgangstest, Übungsstand und
 Nachtest zu vergleichen. Auch später eingetragene Nachtests werden anhand
@@ -635,7 +632,7 @@ Vor der Vergabe Auswahl und Umfang prüfen. Bei einem neuen Test oder einer
 geänderten Übung die Vorschläge erneut öffnen.
 
 **Persönlichen Auftrag vergeben** legt einen Auftrag „Mathematik üben“ mit
-der üblichen Löschfrist für genau dieses Mitglied an. Der Zugang erfolgt über
+der üblichen Gültigkeit für genau dieses Mitglied an. Der Zugang erfolgt über
 den persönlichen Code auf der Schülerstartseite. Punktzahlen, Teststufen und
 PDFs werden nicht in den Auftrag kopiert. Ein vergebener Auftrag bleibt bei
 einer späteren Erhebung oder Löschung des Testergebnisses bestehen. Er kann

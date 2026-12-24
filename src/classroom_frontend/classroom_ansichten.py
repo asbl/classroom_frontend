@@ -88,7 +88,7 @@ def seitenwechsel(aktiv: str = "", auftrag_count: int | None = None, *, katalog:
         links = links[:2]
     if views:
         links = (("start", UEBERSICHT, "Übersicht"), *links)
-        links += (("lernstand", "", "Diagnose & Förderung"),)
+        links += (("lernstand", "/classroom/diagnose", "Diagnose & Förderung"),)
     links += (("spiele", "", "Live-Spiele"),)
     links += (("rueckmeldungen", "/classroom/rueckmeldungen", "Rückmeldungen"),)
     klasse = "seitenwechsel katalogwechsel" if katalog else "seitenwechsel"
