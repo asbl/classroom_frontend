@@ -13,6 +13,15 @@ Ungesendete Ergebnisse bleiben bei verfügbarem Sitzungsspeicher im aktuellen Ta
 Bei Verbindungsproblemen den Tab offen lassen und die Übertragung erneut versuchen.
 
 `/classroom` öffnet den Katalog. Seine Suche findet auch Folien, Dokumente und eigene Kurse.
+Bei Arbeitsblättern mit veröffentlichter Quelle (`quelle`) und Renderpaket (`renderpaket`) legt
+„Kopie bearbeiten“ eine private Fassung an. Der Editor kommt aus dem Paket `material-editor` der
+Materialwerkstatt, mit denselben Shortcuts und Tastenkürzeln. Vorschau, Druck und PDF verwenden
+den separaten `material-renderer`-Dienst und damit dieselbe Engine wie die Materialwerkstatt;
+Bausteine wie `[Modell …]`, Formeln, Tabellen und eingebettete Bilder werden gerendert. Classroom
+selbst führt dabei keinen QMD- oder Paketcode aus. Die eigenen Kopien stehen im Zahnrad-Menü unter
+„Meine Arbeitsblätter“. Für den Dienst sind `OM_RENDERER_URL` und `OM_RENDERER_TOKEN` beziehungsweise
+`OM_RENDERER_TOKEN_FILE` zu setzen; ältere Kopien ohne Renderpaket bleiben als QMD lesbar, benötigen
+für die Online-Ausgabe aber eine neue Kopie nach der nächsten Klassenveröffentlichung.
 Die „Übersicht“ mit den eigenen Aufträgen steht für angemeldete Lehrkräfte in der Titelleiste. Ein optionales Klassenkürzel
 steht als sichtbarer Zusatz im Titel, etwa `[6a] Brüche`. Damit kann die Lehrkraft ihre
 Aufträge filtern. Der Titelzusatz allein beschränkt den Zugang nicht.

@@ -68,7 +68,12 @@ def test_plugin_laesst_sich_einzeln_abschalten(classroom, monkeypatch, name, pfa
             assert ziel.status_code == (200 if aktiv else 404)
             for spur in spuren:
                 assert (spur in html) == aktiv, spur
-            assert ("abgeschaltet" in seiten["/classroom/plugins"].text) != aktiv
+            plugin_titel = erweiterungen.STANDARD[name][0]
+            plugin_karte = next(
+                karte for karte in seiten["/classroom/plugins"].text.split("<article class='pl-karte'>")
+                if f"<h3>{plugin_titel}</h3>" in karte
+            )
+            assert ("abgeschaltet" in plugin_karte) != aktiv
             # Daten bleiben unabhängig vom Schalter erhalten.
             assert db.execute("SELECT 1 FROM classroom_views WHERE id=?", (vid,)).fetchone()
             assert client.post("/classroom/logout", follow_redirects=False).status_code == 303

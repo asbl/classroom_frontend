@@ -202,7 +202,8 @@ def _cr_page(title: str, body: str, request: Request, app) -> str:
         # Zahnrad: Verwaltung (Lehrer-Zugänge nur für Admins, Schüler-Zugänge = Aufträge/Beitrittscodes)
         zugaenge = "<a href='/classroom/plugins'>Plugins</a><a href='/classroom#auftraege'>Schüler-Zugänge</a>"
         if app.state.settings.product == "classroom":
-            zugaenge = "<a href='/classroom/kopien'>Meine Folien</a>" + zugaenge
+            zugaenge = ("<a href='/classroom/blaetter'>Meine Arbeitsblätter</a>"
+                        "<a href='/classroom/kopien'>Meine Folien</a>") + zugaenge
         db = app.state.db
         if _lehrer(db, user) and _lehrer(db, user)["rolle"] == "admin":
             zugaenge = "<a href='/classroom/lehrer'>Lehrer-Zugänge</a>" + zugaenge
