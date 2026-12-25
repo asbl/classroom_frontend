@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from classroom_frontend import classroom_katalog as catalog
 from classroom_frontend.main import create_app
-from test_ansichten import classroom, _login
+from support import _login
 
 
 DEMO_WEBROOT = Path(catalog.__file__).parent / "demo"

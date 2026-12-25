@@ -4,7 +4,7 @@ import re
 from fastapi.testclient import TestClient
 
 from classroom_frontend.main import create_app
-from test_ansichten import classroom, _login
+from support import _login
 
 
 def test_gruppenauftrag(classroom):

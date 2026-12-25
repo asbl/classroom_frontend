@@ -14,7 +14,7 @@ from classroom_core.view_rules import ViewRules
 from classroom_frontend.main import create_app
 from classroom_frontend.release_seiten import betrachter_sichern
 
-from test_ansichten import _create, _login, _publish, _publish_view, classroom  # noqa: F401  Fixture
+from support import _create, _login, _publish, _publish_view
 
 DECK = "viewer/excalideck/index.html?deck=../../folien/x/tafel.excalidraw"
 

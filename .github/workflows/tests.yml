@@ -25,11 +25,11 @@ jobs:
         run: |
           python -m pip install uv
           uv pip install --system '.[test]' \
-            'classroom-core @ https://github.com/asbl/classroom_core/archive/769c932bc4fde25893c5bb04677305d1befdd628.tar.gz' \
-            'classroom-kursplanung @ https://github.com/asbl/classroom-kursplanung/archive/1b4e9d790840b79f4f23537f311e89e919077563.tar.gz' \
-            'classroom-lernstand5 @ https://github.com/asbl/classroom-lernstand5/archive/7a062387b63917a1fe891d6947f760aa3ac558db.tar.gz' \
-            'classroom-live-spiele @ https://github.com/asbl/classroom-live-spiele/archive/632788b42ebc8cc9ee899fe3e076a19a444073cc.tar.gz' \
-            'dungeonmaster-classroom @ https://github.com/asbl/dungeonmaster/archive/68d60ba1d5a2d2cb9151882f1075799491322cf5.tar.gz'
+            'classroom-core @ https://github.com/asbl/classroom_core/archive/95384a54a3800a3c0e4a5d1c069e07a109ac6c43.tar.gz' \
+            'classroom-kursplanung @ https://github.com/asbl/classroom-kursplanung/archive/8ecb09e6f3dd8b63f1f5cd32d9b6c6e5ce1500b7.tar.gz' \
+            'classroom-lernstand5 @ https://github.com/asbl/classroom-lernstand5/archive/62fab79d3724a7008f938eb9bb7d5854842d879a.tar.gz' \
+            'classroom-live-spiele @ https://github.com/asbl/classroom-live-spiele/archive/c1e4439b195d9a63a27f150f00014cd54bd78a44.tar.gz' \
+            'dungeonmaster-classroom @ https://github.com/asbl/dungeonmaster/archive/539e31c2740361031ca52ac11de2c972003bc407.tar.gz'
           python -m pip check
       - run: python -m pytest -q -n auto
       - uses: actions/setup-node@v4
@@ -37,3 +37,5 @@ jobs:
           node-version: "22"
       - run: node tests/classroom_lernen.test.js
       - run: node tests/kompetenztest.test.js
+      - run: node tests/classroom_helpers.test.js
+      - run: node tests/player-host.test.js

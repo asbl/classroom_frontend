@@ -10,7 +10,7 @@ from classroom_frontend import erweiterungen
 from classroom_frontend.main import create_app
 from classroom_core.config import Settings
 from fastapi.testclient import TestClient
-from test_ansichten import _catalog, _create, _login, _publish, _publish_view, classroom  # noqa: F401  Fixture
+from support import _catalog, _create, _login, _publish, _publish_view
 
 PAKET = Path(classroom_frontend.__file__).parent
 # Module, die allein den Plugins gehören. Der Kern kennt nur erweiterungspunkte.py.
@@ -114,3 +114,13 @@ def test_eingebettetes_classroom_laedt_die_plugins():
     register_classroom(app)
     assert app.state.erweiterung.abmelden
     assert "/classroom/spiele" in {getattr(r, "path", "") for r in app.routes}
+
+
+def test_host_und_plugin_fassade_sind_nutzbar(classroom):
+    from classroom_frontend import plugin_api
+
+    app = create_app()
+    host = app.state.erweiterung
+    assert host.navigation("course").startswith("<nav")
+    assert plugin_api.positionswert({"klasse": "klasse-05", "stunde": "std", "set": "s1"}) == "klasse-05|std|s1"
+    assert plugin_api.anker("position").startswith("uebung-")

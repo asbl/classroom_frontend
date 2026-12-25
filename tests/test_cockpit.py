@@ -1,30 +1,10 @@
-from datetime import date
 import re
 
-import pytest
 from fastapi.testclient import TestClient
 
 from classroom_frontend.main import create_app
-from test_ansichten import classroom, _login, _publish, _catalog, _create, _publish_view
 from classroom_core.config import Settings
-
-B = "/classroom/gruppen/1"
-P = "/classroom/mein"
-HEUTE = date.today().isoformat()
-FORM = {"titel": "Plus", "lerngruppe": "1", "pos": "app|addition.html|bis20|1",
-        "faellig": HEUTE, "aufgabe": "Erkläre die Rechnung", "ziel": "1"}
-
-
-@pytest.fixture
-def gruppe(classroom):
-    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
-        _login(client)
-        for name in ("6a", "6b"):
-            assert client.post("/classroom/gruppen", data={"name": name}).is_success
-        cards = client.post(B, data={"aktion": "hinzufuegen", "kuerzel": "Igel\nFuchs"})
-        codes = re.findall(r"<code>([A-Z0-9-]+)</code>", cards.text)
-        assert len(codes) == 2
-        yield client, codes
+from support import B, FORM, HEUTE, P, _catalog, _create, _login, _publish, _publish_view
 
 
 def test_portal(gruppe):

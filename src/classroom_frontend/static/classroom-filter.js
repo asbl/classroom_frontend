@@ -6,6 +6,19 @@
    Ereignisse an classroom-katalog.js: katalog:neu (Karten ersetzt), katalog:stand (Häkchen gesetzt). */
 (() => {
   'use strict';
+
+  function auswahlText(anzahl) {
+    return anzahl === 1 ? '1 Übung ausgewählt' : anzahl + ' Übungen ausgewählt';
+  }
+
+  function filterAdresse(action, basis, daten) {
+    const suche = new URLSearchParams(daten.filter(([, wert]) => wert.trim())).toString();
+    return new URL(action, basis).pathname + (suche ? '?' + suche : '');
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = {auswahlText, filterAdresse};
+  if (typeof document === 'undefined') return;
+
   const form = document.querySelector('form.filter');
   const layout = document.querySelector('.katalog-layout');
   if (!form || !layout) return;
@@ -29,8 +42,7 @@
       feld.dataset.verdeckt = '';
       direkt.append(feld);
     }
-    document.getElementById('auswahl-stand').textContent =
-      gewaehlt.size === 1 ? '1 Übung ausgewählt' : gewaehlt.size + ' Übungen ausgewählt';
+    document.getElementById('auswahl-stand').textContent = auswahlText(gewaehlt.size);
   }
 
   function stand() {
@@ -94,9 +106,7 @@
   }
 
   function adresse() {
-    const daten = [...new FormData(form)].filter(([, wert]) => wert.trim());
-    const suche = new URLSearchParams(daten).toString();
-    return new URL(form.getAttribute('action'), location.href).pathname + (suche ? '?' + suche : '');
+    return filterAdresse(form.getAttribute('action'), location.href, [...new FormData(form)]);
   }
   let laufend, zeit, zuletzt = adresse();
   async function laden() {
