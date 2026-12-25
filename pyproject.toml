@@ -11,7 +11,7 @@ license = "Apache-2.0"
 dependencies = ["classroom-core==0.5.0", "uvicorn", "fastapi", "bcrypt", "httpx", "python-multipart", "segno"]
 
 [project.optional-dependencies]
-test = ["pytest", "httpx"]
+test = ["pytest", "pytest-xdist", "httpx"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
