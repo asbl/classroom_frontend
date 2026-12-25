@@ -9,7 +9,7 @@
   var TOKEN_KEY = 'om-cr-token';
   var sitzung = { token: '', offen: [] };
   var sendet = false;
-  var STATUS_LABEL = { offen: 'Offen', in_arbeit: 'In Arbeit', erledigt: 'Erledigt' };
+  var STATUS_LABEL = { offen: 'Offen', in_arbeit: 'Angefangen', erledigt: 'Fertig' };
 
   function $(id) { return g.document.getElementById(id); }
   function esc(s) {
@@ -63,7 +63,7 @@
     var res = await g.fetch(path, options);
     if (aktiv !== sitzung) return null;
     if (res.status === 401 || res.status === 410) {
-      tokenSpeichern(''); zeigeBeitritt(); status('Sitzung abgelaufen. Bitte erneut beitreten.'); return null;
+      tokenSpeichern(''); zeigeBeitritt(); status('Deine Anmeldung ist abgelaufen. Gib deinen Code noch einmal ein.'); return null;
     }
     return res;
   }
@@ -89,16 +89,24 @@
     form.innerHTML = '<fieldset><legend>Wie war diese Übung?</legend><div class="zeile">' +
       '<input maxlength="280" aria-label="Optionaler Kommentar" placeholder="Optional, keine Namen">' +
       [['hilfreich', 'Passt'], ['zu-schwer', 'Zu schwer'], ['unklar', 'Erklärung unklar'], ['technik', 'Technik kaputt']].map(([v, text]) =>
-        `<button value="${v}" aria-pressed="${wert === v}">${text}</button>`).join('') +
-      '</div></fieldset>';
-    form.onsubmit = event => {
-      event.preventDefault();
-      if (!event.submitter) return;
-      const vote = event.submitter.value;
+        `<button type="button" value="${v}" aria-pressed="${wert === v}">${text}</button>`).join('') +
+      '</div><small role="status"></small></fieldset>';
+    const buttons = [...form.querySelectorAll('button')];
+    const senden = vote => {
       meldung(i, stand(i), null, null, {
         ...(vote === 'hilfreich' ? { wert: vote } : { wert: 'nicht-hilfreich', grund: vote }),
         text: form.querySelector('input').value });
-      for (const button of form.querySelectorAll('button')) button.setAttribute('aria-pressed', button.value === vote);
+      for (const button of buttons) button.setAttribute('aria-pressed', button.value === vote);
+    };
+    for (const button of buttons) button.onclick = () => senden(button.value);
+    // Enter im Kommentarfeld wählt nie selbst eine Bewertung aus.
+    form.onsubmit = event => {
+      event.preventDefault();
+      const gewaehlt = buttons.find(button => button.getAttribute('aria-pressed') === 'true');
+      if (gewaehlt) senden(gewaehlt.value);
+      form.querySelector('[role=status]').textContent = gewaehlt
+        ? 'Danke, dein Kommentar wird gesendet.'
+        : 'Tippe auf eine Antwort. Dann wird dein Kommentar mitgeschickt.';
     };
     return form;
   }
@@ -129,12 +137,12 @@
     $('auftrag-ablauf').textContent = data.auftrag.expires.split('-').reverse().join('.');
     const pos = data.auftrag.positionen;
     const fertig = pos.filter((_, i) => stand(i) === 'erledigt').length;
-    $('stand').textContent = fertig === pos.length ? 'Alle Übungen geschafft!' : fertig + ' von ' + pos.length + ' Übungen geschafft';
+    $('stand').textContent = fertig === pos.length ? 'Alle Übungen fertig!' : fertig + ' von ' + pos.length + ' Übungen fertig';
     $('fortschritt').max = pos.length;
     $('fortschritt').value = fertig;
     const ol = $('positionen');
     const ziel = naechste();
-    const labels = { offen: 'Starten', in_arbeit: 'Weiterüben', erledigt: 'Wiederholen' };
+    const labels = { offen: 'Anfangen', in_arbeit: 'Weitermachen', erledigt: 'Noch einmal' };
     pos.forEach((p, i) => {
       const f = data.fortschritt?.find(v => v.pos === i) || {};
       const st = stand(i);
@@ -144,7 +152,7 @@
         li.innerHTML = `<div class="zeile"><strong>${i+1}. ${esc(p.titel)}</strong>
           <span class="marke"></span><a target="_blank" rel="noopener" href="${esc(p.href)}"></a></div>
           <div class="ergebnis"></div><details><summary>Status ändern</summary>
-          <button data-status="in_arbeit">In Arbeit</button> <button data-status="erledigt">Erledigt</button></details>`;
+          <button data-status="in_arbeit">Angefangen</button> <button data-status="erledigt">Fertig</button></details>`;
         li.querySelector('a').onclick = event => {
           if (event.ctrlKey || event.metaKey || event.shiftKey) return;
           event.preventDefault();
@@ -164,7 +172,7 @@
         z.geloest + ' von ' + z.bearbeitet + ' richtig' + (z.selbst != null ? ' · ' + z.selbst + ' selbstständig' : '') : '';
       for (const b of li.querySelectorAll('[data-status]')) b.setAttribute('aria-pressed', b.dataset.status === st);
       const details = li.querySelector('details');
-      details.querySelector('summary').textContent = st === 'erledigt' ? 'Feedback und Status' : 'Status ändern';
+      details.querySelector('summary').textContent = st === 'erledigt' ? 'Wie war’s? · Status' : 'Status ändern';
       if (st === 'erledigt' && !details.querySelector('form')) details.append(feedbackForm(i, f));
       if (st !== 'erledigt') details.querySelector('form')?.remove();
       for (const b of details.querySelectorAll('form button')) b.setAttribute('aria-pressed', b.value === (f.grund || f.feedback));
@@ -301,7 +309,7 @@
     try {
       do {
         while (aktiv.offen.length) {
-          status('Melde Fortschritt …');
+          status('Speichern …');
           var item = aktiv.offen[0];
           var res = await api('/api/classroom/fortschritt', {
             method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item)
@@ -311,7 +319,7 @@
           if (aktiv.offen[0] === item) aktiv.offen.shift();
           sichern();
         }
-        status('Lade Auftrag …');
+        status('Lädt …');
         var auftrag = await api('/api/classroom/auftrag', { cache: 'no-store' });
         if (!auftrag || aktiv !== sitzung) return;
         if (!auftrag.ok) throw new Error('HTTP ' + auftrag.status);
@@ -323,7 +331,7 @@
       if (aktiv !== sitzung) return;
       $('erneut').hidden = false;
       $('vergessen').hidden = false;
-      status(aktiv.offen.length ? 'Noch nicht übertragen. Lass diesen Tab geöffnet.' : 'Auftrag konnte nicht geladen werden.', true);
+      status(aktiv.offen.length ? 'Nicht gespeichert. Lass diese Seite offen und tippe auf „Erneut versuchen“.' : 'Der Auftrag lädt gerade nicht. Tippe auf „Erneut versuchen“.', true);
     } finally {
       if (aktiv === sitzung) sendet = false;
     }
@@ -338,7 +346,7 @@
     if (laenge === 12) return;
     ev.preventDefault();
     if (laenge > 6) {
-      $('code-fehler').textContent = 'Der Code ist unvollständig. Bitte prüfe die Eingabe.';
+      $('code-fehler').textContent = 'Der Code ist unvollständig. Auf deiner Karte stehen 12 Zeichen, an der Tafel 6.';
       return;
     }
     const start = ev.currentTarget.querySelector('button');
@@ -365,7 +373,7 @@
         if (res.status === 404) { gruppe = false; zugangsart(); }
         $(feld + '-fehler').textContent = data.gruppe
           // Ohne Eingabe genügt der Hinweis unter dem Feld.
-          ? ($('teilnehmercode').value ? 'Dieser Code passt nicht zu diesem Auftrag.' : '')
+          ? ($('teilnehmercode').value ? 'Dieser Code passt nicht zu diesem Auftrag. Prüfe deine Karte oder frag deine Lehrkraft.' : '')
           : (data.detail || 'Beitritt fehlgeschlagen.').replace('Pseudonym', 'Kürzel');
         (data.gruppe ? $('teilnehmercode') : $(feld + '-input')).focus();
         status('');
@@ -375,7 +383,7 @@
       tokenSpeichern(data.token);
       zeigeAuftrag(data);
     } catch (e) {
-      $('code-fehler').textContent = 'Keine Verbindung. Bitte erneut versuchen.';
+      $('code-fehler').textContent = 'Keine Verbindung. Prüfe das WLAN und versuche es noch einmal.';
       status('');
     } finally { start.disabled = false; }
   }
@@ -392,7 +400,7 @@
     $('code-label').hidden = $('code-input').hidden = $('code-hinweis').hidden = gruppe;
     $('teilnehmercode').required = gruppe;
     if (!gruppe) $('teilnehmercode').value = '';
-    $('starten').textContent = selbst ? 'Mein Unterricht öffnen →' : 'Auftrag starten →';
+    $('starten').textContent = selbst ? 'Mein Unterricht öffnen →' : 'Anfangen →';
   }
 
   function init() {

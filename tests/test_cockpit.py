@@ -50,7 +50,7 @@ def test_portal(gruppe):
     assert c.put("/api/classroom/fortschritt", headers=auth, json={"pos": 0, "status": "erledigt",
                  "zaehler": {"bearbeitet": 3, "geloest": 2, "selbst": 1, "falsch": 1}}).is_success
     assert "Letzte sechs Wochen" in c.get(B).text
-    assert "1 / 1 erledigt" in c.get(P).text
+    assert "1 / 1 fertig" in c.get(P).text
     assert c.post(P + "/abgabe/1", data={"text": "Test <script>"}).is_success
     assert c.post(P + "/abgabe/1", data={"text": "erneut"}).status_code == 409
     assert "Test &lt;script&gt;" in c.get(B).text

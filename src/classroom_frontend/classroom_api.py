@@ -52,7 +52,7 @@ async def api_beitreten(request: Request, app) -> JSONResponse:
     key = _ip(request)
     warten = _cr_bremse(app).wartezeit(key)
     if warten:
-        return JSONResponse({"detail": "Zu viele Versuche. Bitte warten."}, status_code=429,
+        return JSONResponse({"detail": "Zu viele Versuche. Warte ein paar Minuten und versuche es dann noch einmal."}, status_code=429,
                             headers={**SECURITY_HEADERS, "Retry-After": str(warten)})
     try:
         body = await request.json()
@@ -65,7 +65,7 @@ async def api_beitreten(request: Request, app) -> JSONResponse:
     auftrag = get_auftrag_by_code(db, settings, code)
     if not auftrag or auftrag["modus"] == "lti" or auftrag["expires"] < date.today().isoformat():
         _cr_bremse(app).fehlschlag(key)
-        return JSONResponse({"detail": "Unbekannter oder abgelaufener Code."}, status_code=404,
+        return JSONResponse({"detail": "Diesen Code gibt es nicht oder er ist abgelaufen. Prüfe die Eingabe oder frag deine Lehrkraft."}, status_code=404,
                             headers=SECURITY_HEADERS)
     personal = str(body.get("teilnehmercode") or "")
     if db.execute("SELECT 1 FROM classroom_gruppenauftraege WHERE auftrag=?", (auftrag["id"],)).fetchone():

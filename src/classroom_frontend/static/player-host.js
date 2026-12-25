@@ -28,7 +28,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pos, href })
       });
-      if (!res || !res.ok) { onStatus && onStatus('Versuch konnte nicht gestartet werden.'); return null; }
+      if (!res || !res.ok) { onStatus && onStatus('Die Übung zählt gerade nicht mit. Schließe sie und öffne sie noch einmal.'); return null; }
       const launch = await res.json();
       if (!frame.isConnected) return null;
       const zustand = { frame, attemptId: launch.attempt_id, api, onStatus, queue: [], sendet: false, nochEinmal: false };
