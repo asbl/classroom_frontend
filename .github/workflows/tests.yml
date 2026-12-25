@@ -16,7 +16,7 @@ jobs:
       - name: Core, Frontend und Plugin-Pakete installieren
         run: |
           python -m pip install '.[test]' \
-            'classroom-core @ https://github.com/asbl/classroom_core/archive/37f49649d61a9ee57b37d4121569349a5ea20089.tar.gz' \
+            'classroom-core @ https://github.com/asbl/classroom_core/archive/5a514b5d4afd4071cdbbd405aba9a7d32976d108.tar.gz' \
             'classroom-kursplanung @ https://github.com/asbl/classroom-kursplanung/archive/refs/heads/main.tar.gz' \
             'classroom-lernstand5 @ https://github.com/asbl/classroom-lernstand5/archive/refs/heads/main.tar.gz' \
             'classroom-live-spiele @ https://github.com/asbl/classroom-live-spiele/archive/refs/heads/main.tar.gz' \
