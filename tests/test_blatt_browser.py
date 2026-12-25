@@ -12,7 +12,7 @@ from classroom_core.config import Settings
 from classroom_frontend.main import create_app
 from classroom_frontend.renderer_client import Rendered
 
-from test_ansichten import ADMIN_PASSWORT, classroom  # noqa: F401  Fixture
+from support import ADMIN_PASSWORT
 from test_arbeitsblattkopien import _klasse
 
 sync_api = pytest.importorskip("playwright.sync_api")

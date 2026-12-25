@@ -12,7 +12,7 @@ from classroom_frontend.classroom_konten import _hash_pass
 from classroom_frontend.main import create_app
 from classroom_frontend.renderer_client import Rendered
 
-from test_ansichten import ADMIN_PASSWORT, _login, _publish, classroom  # noqa: F401  Fixture
+from support import ADMIN_PASSWORT, _login, _publish
 
 ORIGIN = {"Origin": "https://classroom.example.org"}
 QMD = ("---\ntitle: Brüche\n---\n# Aufgabe 1\n[Modell bruchrechteck | werte={{1/2}}]\n"
