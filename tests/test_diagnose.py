@@ -72,6 +72,14 @@ def test_diagnose_ablauf(classroom, monkeypatch):  # noqa: F811
         assert "<h2>Förderung</h2>" in html and "<td>0 / 1</td>" in html and "<th>Geübt</th>" in html
 
 
+def test_karte_nennt_die_eignung():
+    from classroom_core.kompetenztest import pruefe_test
+    from classroom_frontend.diagnose_seiten import EIGNUNG, _karten
+    for titel, satz in EIGNUNG.items():
+        assert f"<p>{satz}</p>" in _karten({("klasse-05", "s"): (pruefe_test(TEST | {"titel": titel}), {})}, 1)
+    assert "Geeignet" not in _karten({("klasse-05", "s"): (pruefe_test(TEST), {})}, 1)
+
+
 def test_druck_zeichnet_auszeichnungen_und_maskiert():
     from classroom_frontend.diagnose_seiten import _text
     assert _text("x^{2} + frac{1}{2} <b>") == "x<sup>2</sup> + <sup>1</sup>⁄<sub>2</sub> &lt;b&gt;"

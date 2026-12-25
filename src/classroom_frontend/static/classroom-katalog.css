@@ -308,6 +308,7 @@ button:disabled { opacity: .55; cursor: default }
 .zuordnung input { margin-inline: .5rem }
 .zuordnung button { background: white; border: 1px solid #bbcce0 }
 .startkarten > section { max-height: 19rem; overflow: auto }
+.diagnosekarten > section { max-height: none }
 #auftraege:target .startkarten { display: none }
 .top nav a[aria-current=page] { color: #164b99; font-weight: 650; border-bottom: 3px solid currentColor }
 .wrap:has(#katalog[data-start=auftraege]):not(:has(:target)) .katalogwechsel a[href$='#auftraege'] { border: none; font-weight: 400 }

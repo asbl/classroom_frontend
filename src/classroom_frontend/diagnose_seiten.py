@@ -25,6 +25,21 @@ from .lerngruppen import gruppen
 
 BASIS = "/classroom/diagnose"
 DRUCKBARE_GRAFIKEN = {None, "punktefeld", "rechenstrich", "tabelle"}
+# Wofür sich ein Test eignet, nach Testtitel. Tests ohne Eintrag erscheinen ohne Satz.
+EIGNUNG = {
+    "Grundrechenarten: Teste dich":
+        "Geeignet vor der Klassenarbeit, um Lücken beim Multiplizieren, Dividieren und bei Potenzen zu finden.",
+    "Kopfübung: Multiplikation":
+        "Geeignet als kurze Wiederholung, um Einmaleins, Malkreuz und Rechenvorteile zu überprüfen.",
+    "Kopfübung: Ganzzahlige Exponenten":
+        "Geeignet als kurze Wiederholung zu negativen Exponenten und Grundlagen wie Brüchen und linearen Gleichungen.",
+    "Potenzen, Wurzeln und Gleichungen: Teste dich":
+        "Geeignet vor der Klassenarbeit, um Lücken bei Potenzgesetzen, Wurzeln, Gleichungen und Potenzfunktionen "
+        "zu finden.",
+    "Objekte, Suchen und Sortieren: Teste dich":
+        "Geeignet vor der Klausur, um Lücken bei Klassen und Objekten, Such- und Sortierverfahren und deren Aufwand "
+        "zu finden.",
+}
 
 
 def _laden(settings, klasse, name):
@@ -90,8 +105,9 @@ def _karten(alle, gid):
             druck = "".join(f'<a href="{basis}?form={f}">Drucken {f}</a><a href="{basis}?form={f}&amp;loesung=1">'
                             f'Lösungen {f}</a>' for f in formen)
         ident = f"vergeben-{len(karten)}"
+        eignung = f"<p>{escape(EIGNUNG[test.titel])}</p>" if test.titel in EIGNUNG else ""
         karten.append(f'<section><h3>{escape(test.titel)}</h3><p class="kmeta">Klasse {int(klasse[7:])} · '
-                      f'{len(test.kompetenzen)} Kompetenzen</p><form method="post" id="{ident}">'
+                      f'{len(test.kompetenzen)} Kompetenzen</p>{eignung}<form method="post" id="{ident}">'
                       f'<input type="hidden" name="gruppe" value="{gid}">'
                       f'<input type="hidden" name="test" value="{klasse}/{name}"></form><div class="werkzeuge">'
                       f'<button class="knopf" form="{ident}">An Gruppe vergeben</button>'
@@ -252,7 +268,7 @@ def registrieren(app):
         if gid is None:
             karten = "".join(beitrag(db, None)[0] for beitrag in punkte.DIAGNOSE)
             body = ('<h1>Diagnose &amp; Förderung</h1><p><a href="/classroom/gruppen">Zuerst eine Lerngruppe anlegen →</a></p>'
-                    f'<div class="startkarten">{karten}</div>')
+                    f'<div class="startkarten diagnosekarten">{karten}</div>')
         else:
             wechsel = "".join(f'<a href="{BASIS}?gruppe={g}"{" aria-current=\'page\'" if g == gid else ""}>{escape(n)}</a>'
                               for g, n in liste)
@@ -262,7 +278,7 @@ def registrieren(app):
             karten = _karten(tests(app.state.settings), gid) + "".join(k for k, _ in plugins)
             body = ('<h1>Diagnose &amp; Förderung</h1>'
                     f'<nav class="seitenwechsel" aria-label="Lerngruppe">{wechsel}</nav>'
-                    f'<div class="startkarten">{karten or "<p>Noch keine Tests veröffentlicht.</p>"}</div>'
+                    f'<div class="startkarten diagnosekarten">{karten or "<p>Noch keine Tests veröffentlicht.</p>"}</div>'
                     + _raster(personen, *stand(db, gid), gid) + "".join(s for _, s in plugins) + _foerderung(db, gid))
         return HTMLResponse(_cr_page("Diagnose & Förderung", body, request, app),
                             headers={"Cache-Control": "no-store", "Referrer-Policy": "same-origin"})
