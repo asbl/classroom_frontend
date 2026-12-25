@@ -12,13 +12,13 @@ from classroom_frontend.classroom_konten import _hash_pass
 from classroom_frontend.main import create_app
 from classroom_frontend.rueckmeldungen import URL, melde_link
 
-from test_smoke import ADMIN_PASSWORT, classroom  # noqa: F401  (Fixture)
+from support import ADMIN_PASSWORT
 
 ORIGIN = {"Origin": "https://testserver"}
 
 
 @pytest.fixture
-def client(classroom, monkeypatch):  # noqa: F811
+def client(classroom_fresh, monkeypatch):
     monkeypatch.setenv("OM_BASE_URL", "https://testserver")
     create_owner(Settings.from_env(), "admin", ADMIN_PASSWORT)
     with TestClient(create_app(), base_url="https://testserver", follow_redirects=False) as client:

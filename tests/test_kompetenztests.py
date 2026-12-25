@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from classroom_core.config import Settings
 from classroom_frontend.main import create_app
 
-from test_ansichten import _create, _login, _publish, _publish_view, _submit, classroom  # noqa: F401
+from support import _create, _login, _publish, _publish_view, _submit
 
 TEST = {"schema": "classroom.test/1", "titel": "Teste dich", "kompetenzen": [
     {"id": nr, "titel": f"Kompetenz {nr}", "aufgaben": [{"typ": "eingabe", "text": "Rechne", "erklaerung": "GEHEIM",

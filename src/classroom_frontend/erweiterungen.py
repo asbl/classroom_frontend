@@ -93,8 +93,33 @@ class Erweiterung:
         from .classroom_konten import _cr_user
         return _cr_user(request, self.app) or ""
 
-    def seite(self, request: Request, titel: str, body: str, status: int = 200):
-        return HTMLResponse(_cr_page(titel, body, request, self.app), status)
+    def seite(self, request: Request, titel: str, body: str, status: int = 200,
+              headers: dict[str, str] | None = None):
+        """Classroom-Seite mit optionalem Status und zusätzlichen Headern antworten."""
+        return HTMLResponse(_cr_page(titel, body, request, self.app), status, headers=headers)
+
+    def navigation(self, aktiv: str = "", auftrag_count: int | None = None, *,
+                   katalog: bool = False, views: bool = True) -> str:
+        """Gemeinsame Classroom-Navigation für Plugin-Seiten."""
+        from .classroom_ansichten import seitenwechsel
+        return seitenwechsel(aktiv, auftrag_count, katalog=katalog, views=views)
+
+    def ansichten(self, kind: str) -> None:
+        """Verwaltung und öffentliche Routen für eine Plugin-Ansichtsart registrieren."""
+        from .classroom_ansichten import register_ansichten
+        register_ansichten(self.app, kind)
+
+    def registriere_bereich(self, recht: str, titel: str, startseite: str) -> None:
+        """Einen Bereich für getrennt authentifizierte Bereichskonten anmelden."""
+        bereichskonten.BEREICHE[recht] = (titel, startseite)
+
+    def bereichskonto(self, request: Request, recht: str | None = None):
+        """Angemeldetes Bereichskonto, optional auf ein Recht beschränkt."""
+        return bereichskonten.konto(request, self.app, recht)
+
+    def bereich_verlangen(self, request: Request, recht: str):
+        """Zugriff für Lehrkräfte oder ein passendes Bereichskonto prüfen."""
+        return bereichskonten.verlangen(request, self.app, recht)
 
     async def launch(self, request: Request, plugin_id: str, optionen: dict | None = None):
         """Launch über den generischen Marketplace, ohne dessen private Routenfunktion zu importieren."""

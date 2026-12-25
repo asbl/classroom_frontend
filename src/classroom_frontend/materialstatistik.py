@@ -4,7 +4,7 @@ Materialcodes gehören keiner Lehrkraft. Sichtbar sind sie nur mit Veröffentlic
 für die Klasse; einer Lerngruppe werden sie über denselben Namen und das zugeordnete
 Material zugerechnet.
 """
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from html import escape as e
 import json
@@ -53,11 +53,18 @@ def _tag(ts):
 def _auswerten(db, codes, index):
     woche = (datetime.now(SCHULZEIT) - timedelta(days=7)).timestamp()
     gesamt, uebungen, personen, fehler = Counter(), {}, {}, Counter()
+    rows_by_code = defaultdict(list)
+    if codes:
+        placeholders = ",".join("?" for _ in codes)
+        rows = db.execute(
+            f"SELECT code_id,type,ts,set_id,stunde,data FROM events WHERE code_id IN ({placeholders})"
+            " AND type IN ('session','task','round')",
+            [cid for cid, _, _ in codes])
+        for cid, art, ts, set_id, stunde, text in rows:
+            rows_by_code[cid].append((art, ts, set_id, stunde, text))
     for cid, label, kind in codes:
         person = personen[cid] = Counter(zuletzt=0)
-        for art, ts, set_id, stunde, text in db.execute(
-                "SELECT type,ts,set_id,stunde,data FROM events WHERE code_id=? AND type IN ('session','task','round')",
-                (cid,)):
+        for art, ts, set_id, stunde, text in rows_by_code.get(cid, ()):
             person["zuletzt"] = max(person["zuletzt"], ts)
             if art == "session":
                 person["anmeldungen"] += 1

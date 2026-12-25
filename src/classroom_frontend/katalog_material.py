@@ -19,7 +19,7 @@ from fastapi.responses import Response
 from classroom_core.catalog import CatalogReader, webroot_reader
 from classroom_core.catalog.release import ReleaseError, release_reader
 from classroom_core.catalog.schema_v1 import KLASSE_RE
-from classroom_core.view_releases import _selection, read_artifact
+from classroom_core.view_releases import select_release_details
 
 from .classroom_konten import _cr_require
 from .release_seiten import _fehlt, _material
@@ -75,8 +75,7 @@ def _release(settings, klasse):
     stand = release_reader(settings.release_root).store.state(klasse)["current"]
     if not stand:
         return None
-    _, directory, _, selected, _, _, envelope = _selection(settings.release_root, klasse, "material", stand, True)
-    return directory, selected, envelope
+    return select_release_details(settings.release_root, klasse, "material", stand, preview=True)
 
 
 def _eintraege(settings, klasse, reader):
@@ -87,7 +86,7 @@ def _eintraege(settings, klasse, reader):
     if klasse in (getattr(settings, "catalog_release_classes", ()) or ()):
         # Sichtbarkeit und Lizenzsperren entscheidet der Release, wie bei den Seiten selbst.
         stand = _release(settings, klasse)
-        frei = {e.get("name") for _, e in _material(stand[2].catalog)} if stand else set()
+        frei = {e.get("name") for _, e in _material(stand.catalog)} if stand else set()
         stunden = [(s, e) for s, e in stunden if e.get("name") in frei]
     return [(s, e) for s, e in stunden if e.get("kind") != "loesung"
             and not e.get("lizenz_gesperrt") and e.get("online") is not False]
@@ -164,9 +163,9 @@ def _datei(settings, klasse: str, pfad: str, oeffentlich: bool) -> bytes | None:
     if im_release:
         stand = _release(settings, klasse)
         href = f"{klasse}/{pfad}"
-        if not stand or href not in stand[2].artifacts:
+        if not stand or href not in stand.artifacts:
             return None
-        return read_artifact(stand[0], stand[1], href, stand[2].artifacts[href])
+        return stand.read_artifact(href)
     wurzel = (Path(settings.webroot) / klasse).resolve()
     datei = (wurzel / pfad).resolve()
     if not datei.is_relative_to(wurzel) or not datei.is_file():

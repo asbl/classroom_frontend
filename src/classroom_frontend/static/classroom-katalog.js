@@ -1,5 +1,28 @@
 (() => {
   'use strict';
+
+  function verschieben(liste, index, delta) {
+    const kopie = liste.slice();
+    const [item] = kopie.splice(index, 1);
+    if (delta) kopie.splice(index + delta, 0, item);
+    return kopie;
+  }
+
+  function katalogSichtbar(filter, werte, favoriten, zuletzt) {
+    if (filter === 'favoriten') return werte.some(wert => favoriten.has(wert));
+    if (filter === 'zuletzt') return werte.some(wert => zuletzt.has(wert));
+    return true;
+  }
+
+  function dauerText(sekunden) {
+    return 'Pro Runde ca. ' + (sekunden < 60 ? sekunden + ' s' : Math.round(sekunden / 60) + ' min');
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {verschieben, katalogSichtbar, dauerText};
+  }
+  if (typeof document === 'undefined') return;
+
   const byId = id => document.getElementById(id);
   if (byId('beamer')) beamer(byId('beamer'));
   if (byId('auftraege') && byId('suche')) dashboard();
@@ -168,8 +191,7 @@
         knopf.dataset.aktion = aktion;
         knopf.innerHTML = symbole[aktion];
         knopf.onclick = () => {
-          const [item] = liste.splice(index, 1);
-          if (delta) liste.splice(ziel, 0, item);
+          liste = verschieben(liste, index, delta);
           anzeigen();
         };
         aktionen.append(knopf);
@@ -311,8 +333,7 @@
     const werte = card => [...card.querySelectorAll('input[type=checkbox]')].map(box => box.value);
     function filtern() {
       for (const card of cards) {
-        card.hidden = filter.value === 'favoriten' ? !werte(card).some(w => fav.has(w)) :
-          filter.value === 'zuletzt' && !werte(card).some(w => zuletzt.has(w));
+        card.hidden = !katalogSichtbar(filter.value, werte(card), fav, zuletzt);
       }
       for (const thema of document.querySelectorAll('#katalog .themenblock')) {
         thema.hidden = !thema.querySelector('.appkarte:not([hidden])');
@@ -337,7 +358,7 @@
       if (sekunden) {
         const dauer = document.createElement('small');
         dauer.className = 'dauer';
-        dauer.textContent = 'Pro Runde ca. ' + (sekunden < 60 ? sekunden + ' s' : Math.round(sekunden / 60) + ' min');
+        dauer.textContent = dauerText(sekunden);
         dauer.title = 'Median der letzten Runden deiner Teilnahmen';
         link.after(dauer);
       }

@@ -27,7 +27,7 @@ from fastapi.responses import RedirectResponse, Response
 from classroom_core.catalog.manifest_v1 import placement_v1
 from classroom_core.catalog.release import ReleaseError, release_reader
 from classroom_core.catalog.schema_v1 import KLASSE_RE, betrachter_summe
-from classroom_core.view_releases import _selection, read_artifact
+from classroom_core.view_releases import select_release_details
 from classroom_core.view_store import public_view
 
 from .classroom_konten import _cr_require
@@ -102,10 +102,10 @@ def _ziel(settings, scope: str, seite: str):
     stand = release_reader(settings.release_root).store.state(scope)["current"]
     if not stand:
         return None
-    *_, envelope = _selection(settings.release_root, scope, "material", stand, True)
-    for p, eintrag in _material(envelope.catalog):
+    selection = select_release_details(settings.release_root, scope, "material", stand, preview=True)
+    for p, eintrag in _material(selection.catalog):
         if eintrag.get("url") == seite and eintrag.get("kind") in ("presentation", "qmd"):
-            summen = envelope.catalog.version_of(p).props.get("hashes") or {}
+            summen = selection.catalog.version_of(p).props.get("hashes") or {}
             return stand, summen.get("viewer") if eintrag.get("deck") else None
     return None
 
@@ -125,16 +125,16 @@ def _datei(settings, db, daten: dict, pfad: str) -> bytes | None:
         zeile = db.execute("SELECT inhalt FROM classroom_materialkopien WHERE id=? AND lehrer=?",
                            (daten["m"], daten["u"])).fetchone()
         return zeile[0] if zeile else None
-    _, directory, _, selected, _, _, envelope = _selection(
-        settings.release_root, daten["s"], "material", daten["r"], True)
+    selection = select_release_details(
+        settings.release_root, daten["s"], "material", daten["r"], preview=True)
     href = f"{daten['s']}/{pfad}"
     # Schülertickets nennen einen Einsatz (`k`) und öffnen nur dessen Dateien.
-    erlaubt = {file.href for p, _ in _material(envelope.catalog)
+    erlaubt = {file.href for p, _ in _material(selection.catalog)
                if daten.get("k") in (None, hashlib.sha256(p.placement_id.encode()).hexdigest())
-               for file in envelope.catalog.version_of(p).files if file.role in _ROLLEN}
+               for file in selection.catalog.version_of(p).files if file.role in _ROLLEN}
     if href not in erlaubt:
         return None
-    return read_artifact(directory, selected, href, envelope.artifacts[href])
+    return selection.read_artifact(href)
 
 
 def _csp(basis: str, pfad: str) -> str:

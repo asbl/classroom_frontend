@@ -1,12 +1,12 @@
 """Sichtbare H5P-Aktivitäten einer Kursversion für Cockpit und Lerngruppen."""
 
-from classroom_core.view_releases import _selection
+from classroom_core.view_releases import select_release_details
 
 
 def aktivitaeten(settings, view):
     """Erlaubte Aufgaben der gewählten Version, identifiziert durch Kurs, ID und Paket."""
-    _, _, _, _, _, _, record = _selection(settings.release_root, view.scope, "course", view.selected_release, False)
-    catalog = record.catalog
+    selection = select_release_details(settings.release_root, view.scope, "course", view.selected_release)
+    catalog = selection.catalog
     kurs = catalog.collections[0].collection_id
     prefix = f"h5p:{kurs}:"
     result = {}

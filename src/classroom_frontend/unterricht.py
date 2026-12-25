@@ -8,10 +8,10 @@ import re
 from urllib.parse import quote, urlsplit
 
 from classroom_core.catalog import classroom_reader, normalize_paths_for_release
-from classroom_core.catalog.outline import _outline
+from classroom_core.catalog.outline import editable_outline
 from classroom_core.catalog.manifest_v1 import placement_v1
 from classroom_core.catalog.release import release_reader, ReleaseError, ReleaseNotFoundError, ReleaseStateError
-from classroom_core.view_releases import _selection, read_artifact
+from classroom_core.view_releases import select_release_details
 from classroom_core.classroom_basis import (KLASSE_RE, MAX_TITEL, MAX_POSITIONEN, DEFAULT_EXPIRES_DAYS,
                                            MAX_EXPIRES_DAYS, position_url)
 from classroom_core.view_rules import apply_rules, entries
@@ -145,15 +145,15 @@ def _pdfs(envelope):
 
 def pdf_datei(settings, view, token):
     """Nur PDFs lesen, die diese Ansicht anzeigt. Kein Dateipfad stammt aus der Anfrage."""
-    _, directory, _, selected, outline, _, envelope = _selection(
-        settings.release_root, view.scope, "material", view.selected_release, True)
-    dateien = _pdfs(envelope)
+    selection = select_release_details(
+        settings.release_root, view.scope, "material", view.selected_release, preview=True)
+    dateien = _pdfs(selection)
     sichtbar = {entry.get("pdf") for lesson in apply_rules(
-        outline, view.rules, extras={key: {"pdf": datei[0]} for key, datei in dateien.items()})
+        selection.outline, view.rules, extras={key: {"pdf": datei[0]} for key, datei in dateien.items()})
         for entry in entries(lesson)}
     for kennung, href, artifact in dateien.values():
         if kennung == token and token in sichtbar:
-            data = read_artifact(directory, selected, href, artifact)
+            data = selection.read_artifact(href)
             if not data.startswith(b"%PDF-"):
                 raise ReleaseStateError("Datei ist kein PDF.")
             return data
@@ -163,9 +163,9 @@ def pdf_datei(settings, view, token):
 def planung(settings, view, current, reader=None):
     """Zuordnung über die Einsatzkennung. Nur die gefilterte Gliederung gelangt ins HTML."""
     # Dieselbe geprüfte Metadatenprojektion wie in der Vorschau, ohne Paketdateien.
-    _, _, state, _, projection, _, envelope = _selection(
-        settings.release_root, view.scope, view.kind, current, view.kind == "material")
-    catalog = envelope.catalog
+    selection = select_release_details(
+        settings.release_root, view.scope, view.kind, current, preview=view.kind == "material")
+    state, projection, catalog = selection.state, selection.outline, selection.catalog
     geeignet = any(item.player == "lernapp" or item.kind in ("presentation", "qmd") or (view.kind == "course" and item.player != "h5p"
                     and not item.material_id.startswith("h5p:")) for item in catalog.items.values())
     index, links = {}, {}
@@ -182,10 +182,10 @@ def planung(settings, view, current, reader=None):
         if len(ziele) == 1:
             extras[sha256(p.placement_id.encode()).hexdigest()] = {"ziel": ziele[0]}
     if view.kind == "material":
-        for key, (token, _, _) in _pdfs(envelope).items():
+        for key, (token, _, _) in _pdfs(selection).items():
             extras.setdefault(key, {})["pdf"] = f"/classroom/ansichten/{view.id}/pdf/{token}"
         return apply_rules(projection, view.rules, extras=extras), ""
-    bearbeitbar = _outline(catalog, editable=True)
+    bearbeitbar = editable_outline(catalog)
     for lesson in bearbeitbar:
         for entry in entries(lesson):
             entry.update(extras.get(entry.pop("key"), {}))
@@ -388,7 +388,7 @@ def verfuegbare_bereiche(root, kind):
     result = []
     for scope in reader.scopes():
         try:
-            _selection(root, scope, kind, None, False)
+            select_release_details(root, scope, kind)
         except ReleaseError:
             continue
         result.append(scope)

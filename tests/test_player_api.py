@@ -1,43 +1,18 @@
 """Phase 4: Player-Vertrag Ende-zu-Ende im Classroom-Host (Attempt -> Events -> Lehrkraft-API)."""
 
-import os
-
 import pytest
 from fastapi.testclient import TestClient
 
-from classroom_core import instances
 from classroom_core.classroom_basis import create_auftrag
 from classroom_core.config import Settings
 
 from classroom_frontend.admin import create_owner
 from classroom_frontend.main import create_app
-
-SECRET_KEYS = ("CODE_PEPPER", "TEACHER_PASSWORD_HASH", "PUBLISH_KEY")
-ADMIN_PASSWORT = "Testpasswort-123"
-
-
-@pytest.fixture
-def classroom(tmp_path, monkeypatch):
-    for key in list(os.environ):
-        if key.startswith(("OM_", "LTI_")) or key in SECRET_KEYS or key.endswith("_FILE"):
-            monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv("OM_PRODUCT", "classroom")
-    monkeypatch.setenv("OM_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("CODE_PEPPER", "test-pepper")
-    monkeypatch.setenv("TEACHER_PASSWORD_HASH", "test-hash")
-    monkeypatch.setenv("PUBLISH_KEY", "test-key")
-    webroot = tmp_path / "webroot"
-    (webroot / "klasse-05" / "apps").mkdir(parents=True)
-    (webroot / "klasse-05" / "apps" / "a1_test.html").write_bytes(b"<html>app</html>")
-    monkeypatch.setenv("OM_WEBROOT", str(webroot))
-    settings = Settings.from_env()
-    instances.provision(settings, tmp_path / "initial", split=False)
-    monkeypatch.setenv("OM_DATA_DIR", str(tmp_path / "initial" / "classroom"))
-    return tmp_path
+from support import ADMIN_PASSWORT
 
 
 @pytest.mark.parametrize("url", ["apps/a1_test.html", "/klasse-05/apps/a1_test.html?modus=test&set=s1"])
-def test_player_flow_komplett(classroom, url):
+def test_player_flow_komplett(player_classroom, url):
     settings = Settings.from_env()
     create_owner(settings, "admin", ADMIN_PASSWORT)
     with TestClient(create_app(), base_url="https://testserver") as client:
@@ -82,7 +57,7 @@ def test_player_flow_komplett(classroom, url):
                                follow_redirects=False).status_code in (303, 401)
 
 
-def test_player_events_auf_detailseite(classroom):
+def test_player_events_auf_detailseite(player_classroom):
     settings = Settings.from_env()
     create_owner(settings, "admin", ADMIN_PASSWORT)
     with TestClient(create_app(), base_url="https://testserver") as client:

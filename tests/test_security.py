@@ -1,37 +1,10 @@
 """Security-Regressionstests für die Audit-Fixes (2026-12-14)."""
 
-import os
-
-import pytest
 from fastapi.testclient import TestClient
 
-from classroom_core import instances
-from classroom_core.config import Settings
-
-from classroom_frontend.admin import create_owner
 from classroom_frontend.classroom_auftraege import _csv_zelle
 from classroom_frontend.main import create_app
-
-SECRET_KEYS = ("CODE_PEPPER", "TEACHER_PASSWORD_HASH", "PUBLISH_KEY")
-ADMIN_PASSWORT = "Testpasswort-123"
-
-
-@pytest.fixture
-def classroom(tmp_path, monkeypatch):
-    for key in list(os.environ):
-        if key.startswith(("OM_", "LTI_")) or key in SECRET_KEYS or key.endswith("_FILE"):
-            monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv("OM_PRODUCT", "classroom")
-    monkeypatch.setenv("OM_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("OM_BASE_URL", "https://classroom.example.org")
-    monkeypatch.setenv("CODE_PEPPER", "test-pepper")
-    monkeypatch.setenv("TEACHER_PASSWORD_HASH", "test-hash")
-    monkeypatch.setenv("PUBLISH_KEY", "test-key")
-    settings = Settings.from_env()
-    instances.provision(settings, tmp_path / "initial", split=False)
-    monkeypatch.setenv("OM_DATA_DIR", str(tmp_path / "initial" / "classroom"))
-    create_owner(Settings.from_env(), "admin", ADMIN_PASSWORT)
-    return tmp_path
+from support import ADMIN_PASSWORT
 
 
 def test_beitritt_rate_limit(classroom):
