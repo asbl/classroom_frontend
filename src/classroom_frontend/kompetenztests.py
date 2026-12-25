@@ -136,6 +136,13 @@ def _auftrag_werten(db, owner: str, result: dict) -> dict:
     ok, n = result["richtig"], result["gesamt"]
     put_fortschritt(db, int(pid), int(pos), "erledigt",
                     {"bearbeitet": n, "geloest": ok, "selbst": ok, "falsch": n - ok}, runde="diagnose")
+    # Fehlernamen und kanonische Fehler-IDs nur in der Runde ablegen: Den Fortschritt kann das Kind selbst abrufen.
+    fehler = [f for k in result["kompetenzen"] for a in k["aufgaben"] for f in a.pop("fehler", [])]
+    fehler_ids = [fid for k in result["kompetenzen"] for a in k["aufgaben"] for fid in a.pop("fehler_ids", [])]
+    with db:
+        db.execute("UPDATE classroom_runden SET daten=json_set(daten,'$.fehler',json(?),'$.fehler_ids',json(?))"
+                   " WHERE pseudonym_id=? AND pos=? AND runde='diagnose' AND json_type(daten,'$.fehler') IS NULL",
+                   (json.dumps(fehler, ensure_ascii=False), json.dumps(fehler_ids, ensure_ascii=False), int(pid), int(pos)))
     for kompetenz in result["kompetenzen"]:
         kompetenz.pop("tipp", None)
         kompetenz.pop("ueben", None)
