@@ -61,3 +61,8 @@
 .kt-uebersicht { margin: 0; padding: 0; list-style: none; }
 .kt-uebersicht li { display: grid; grid-template-columns: 1fr auto auto; gap: .3rem .9rem; align-items: center; min-height: 3.3rem; border-top: 1px solid #e3e4e7; }
 .kt :focus-visible { outline: 2px solid #17191d; outline-offset: 2px; }
+.kt-ueben { margin-top: .9rem; }
+.kt-ueben ul { margin: .2rem 0 0; padding: 0; list-style: none; }
+.kt-ueben a { display: inline-block; padding: .5rem 0; color: inherit; }
+.kt-block { position: sticky; bottom: 0; z-index: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: .35rem; max-width: 22rem; margin-top: 1rem; padding: .5rem 0; background: #fff; }
+.kt-block button { min-height: 2.75rem; padding: 0; border: 1px solid #c9cbd0; border-radius: .4rem; background: #f3f4f6; color: #17191d; font: 600 1.15rem system-ui, sans-serif; touch-action: manipulation; cursor: pointer; }
