@@ -628,8 +628,8 @@ details#auswahl[open] .korb-knopf::before { content: 'Weiter auswählen' }
 .materialkarte[data-art=Folien] .art { background: #e7e0fb; color: #3f2a86 }
 .materialkarte[data-art=Dokument] .art { background: var(--panel); color: var(--muted) }
 .materialkarte h3 { margin: 0; font-size: .9rem; line-height: 1.3 }
-.materialkarte p { display: flex; flex-wrap: wrap; gap: .75rem; margin: auto 0 0; font-size: .9rem }
-.materialkarte p a { display: inline-block; padding: .35rem 0 }
+.materialkarte .aktionen { display: flex; flex-wrap: wrap; gap: .75rem; margin: auto 0 0; font-size: .9rem }
+.materialkarte .aktionen a { display: inline-block; padding: .35rem 0 }
 
 /* Mein Unterricht: gleiche Farben und Flächen wie der Codebeitritt */
 body:has(.portal) { background: #f3f7fc; color: #152b47 }
@@ -658,3 +658,44 @@ body:has(.portal) { background: #f3f7fc; color: #152b47 }
 .plan-karte .rechte-knopf { position: absolute; top: .5rem; right: .5rem; display: grid; place-items: center; width: 44px; height: 44px; border-radius: .55rem; color: #173d6c }
 .plan-karte .rechte-knopf:hover { background: white }
 .rechte-knopf svg { width: 1.3rem; height: 1.3rem }
+
+/* Eigene Arbeitsblattkopien: gemeinsamer Editor aus material-editor */
+.materialkarte form { display: inline; margin: 0 }
+.materialkarte form button { background: none; color: var(--akzent, #185abc); padding: .35rem 0; font-size: .9rem; text-decoration: underline; cursor: pointer }
+.blatt-werkzeuge { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .8rem 0 }
+.blatt-werkzeuge button, .blatt-werkzeuge a { font: inherit; padding: .45rem .9rem; border: 1px solid var(--linie, #ccd3dc); border-radius: 6px; background: #fff; color: inherit; text-decoration: none; cursor: pointer }
+.blatt-werkzeuge button:hover, .blatt-werkzeuge a:hover { background: #eef2f7 }
+#blatt-status.fehler { color: #b3261e; font-weight: 600 }
+.blatt-arbeitsflaeche { min-height: 70vh; border: 1px solid var(--linie, #ccd3dc); border-radius: 8px; background: #fff; overflow: hidden }
+.blatt-arbeitsflaeche[hidden] { display: none }
+/* Variablen des gemeinsamen Editors; sie wirken auch in seinem Shadow-DOM. */
+#blatt-editor { height: 70vh; --text: #17191d; --border: var(--linie); --panel: #fff; --bg: #fff; --accent: #185abc;
+  --overlay: rgba(23, 25, 29, .2); --radius-xs: 4px; --radius-sm: 6px; --fs-xs: 12px; --fs-sm: 13px; --fs-base: 15px;
+  --token-highlight: #d7941d; --token-frontmatter: #8750a1; --token-command: #7b3f00; --token-command-name: #b04d00;
+  --token-command-argument: #5c6f00; --token-heading: #0f6b52; --token-list: #9a5b12; --token-inline: #7a4b00 }
+#blatt-vorschau iframe { display: block; width: 100%; height: 70vh; border: 0 }
+#blatt-shortcuts { width: min(60rem, 94vw); max-height: 88vh; border: 1px solid var(--linie, #ccd3dc); border-radius: 10px; padding: 1rem; overflow: auto }
+#blatt-shortcuts button:not(.primary, .active) { color: #17191d }
+[data-shortcuts-schliessen] { padding: .35rem .7rem; border: 1px solid var(--linie); border-radius: 6px; background: #fff; font: inherit; cursor: pointer }
+#blatt-statistik::before { content: '· ' }
+#blatt-shortcuts::backdrop { background: rgba(20, 30, 45, .45) }
+.blatt-dialogkopf { display: flex; justify-content: space-between; align-items: center; gap: 1rem }
+#blatt-shortcuts input[type=search] { width: 100%; box-sizing: border-box; padding: .5rem .7rem; font: inherit; border: 1px solid var(--linie, #ccd3dc); border-radius: 6px }
+.blatt-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .7rem 0 }
+.blatt-chips .chip { border: 1px solid var(--linie, #ccd3dc); border-radius: 999px; padding: .25rem .7rem; background: #fff; cursor: pointer; font: inherit }
+.blatt-chips .chip.active { background: #185abc; color: #fff; border-color: #185abc }
+.shortcut-card { display: block; width: 100%; text-align: left; margin: .4rem 0; padding: .7rem .9rem; border: 1px solid var(--linie, #ccd3dc); border-radius: 8px; background: #fff; font: inherit; cursor: pointer }
+.shortcut-card:hover { background: #f2f6fc }
+.shortcut-title { display: block; font-weight: 600 }
+.shortcut-example, .shortcut-hint { display: block; font-size: .88rem; color: #555 }
+.shortcut-example-label, .shortcut-placeholder { font-weight: 600 }
+.shortcut-card pre, .shortcut-settings pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; background: #f4f6f9; padding: .5rem; border-radius: 5px }
+.shortcuts-body.configuring > :not(.shortcut-settings) { display: none }
+.shortcut-settings label { display: block; margin: .5rem 0; font: inherit }
+.shortcut-settings input, .shortcut-settings select, .shortcut-settings textarea { display: block; width: 100%; box-sizing: border-box; margin-top: .2rem; padding: .4rem; font: inherit; border: 1px solid var(--linie, #ccd3dc); border-radius: 5px }
+.shortcut-settings .shortcut-hint, .shortcut-field-error { display: block; font-size: .8rem; color: #555 }
+.shortcut-settings .shortcut-field-error { color: #b3261e }
+.shortcut-settings-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 }
+.shortcut-settings-actions button { font: inherit; padding: .35rem .7rem; border: 1px solid var(--linie, #ccd3dc); border-radius: 6px; background: #fff; cursor: pointer }
+.shortcut-settings-actions button.primary { background: #185abc; color: #fff; border-color: #185abc }
+.empty-result { color: #555; padding: 1rem 0 }

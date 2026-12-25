@@ -236,6 +236,8 @@ def register_classroom(app) -> None:
     register_seiten(app)
     register_katalog_dateien(app)
     register_kopien(app)
+    from .arbeitsblattkopien import register_blaetter
+    register_blaetter(app)
     from .lerngruppen import registrieren
     registrieren(app)
     from . import diagnose_seiten

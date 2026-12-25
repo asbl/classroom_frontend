@@ -1,0 +1,12 @@
+/* Vorschau und Druckansicht eigener Arbeitsblattkopien (arbeitsblattkopien.py). */
+body { max-width: 48rem; margin: 0 auto; padding: 24px; color: #202124; font: 16px/1.6 system-ui, sans-serif; overflow-wrap: anywhere }
+table { border-collapse: collapse }
+td, th { border: 1px solid #bbb; padding: 6px 10px }
+pre { overflow: auto; padding: 12px; background: #eee }
+blockquote { margin-left: 0; padding-left: 16px; border-left: 3px solid #bbb }
+.hinweis { padding: 10px 14px; border: 1px solid #e2c66e; border-radius: 6px; background: #fff6d9; font-size: .92rem }
+.werkzeuge button { padding: .45rem .9rem; font: inherit; cursor: pointer }
+@media print {
+  body { max-width: none; padding: 0 }
+  .werkzeuge, .hinweis { display: none }
+}

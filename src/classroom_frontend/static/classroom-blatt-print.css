@@ -1,0 +1,36 @@
+.blatt-print-werkzeuge {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  gap: .75rem;
+  align-items: center;
+  padding: .55rem .8rem;
+  border-bottom: 1px solid #c9ced6;
+  background: #fff;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+.blatt-print-werkzeuge button,
+.blatt-print-werkzeuge a {
+  padding: .3rem .6rem;
+  border: 1px solid #9aa4b2;
+  border-radius: 4px;
+  color: #17191d;
+  background: #fff;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.blatt-render-hinweise {
+  margin: 1rem;
+  padding: .7rem 1rem;
+  border: 1px solid #d6a84f;
+  background: #fff8e7;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+@media print {
+  .blatt-print-werkzeuge,
+  .blatt-render-hinweise {
+    display: none !important;
+  }
+}

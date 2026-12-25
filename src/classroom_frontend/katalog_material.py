@@ -21,6 +21,7 @@ from classroom_core.catalog.release import ReleaseError, release_reader
 from classroom_core.catalog.schema_v1 import KLASSE_RE
 from classroom_core.view_releases import select_release_details
 
+from .arbeitsblattkopien import kopierbar
 from .classroom_konten import _cr_require
 from .release_seiten import _fehlt, _material
 from .unterricht import leselink
@@ -113,10 +114,15 @@ def _karte(klasse, eintrag, releases):
             if bild else "<span class='blattbild' aria-hidden='true'></span>")
     links = "".join(f"<a href='{html.escape(href)}' target='_blank' rel='noopener' "
                     f"aria-label='{titel}: {text}'>{text}</a>" for href, text in aktionen)
+    if klasse in releases and kopierbar(eintrag):
+        links += ("<form method='post' action='/classroom/blaetter'>"
+                  f"<input type='hidden' name='klasse' value='{html.escape(klasse)}'>"
+                  f"<input type='hidden' name='quelle' value='{html.escape(eintrag['quelle'])}'>"
+                  f"<button type='submit' aria-label='{titel}: eigene Kopie bearbeiten'>Kopie bearbeiten</button></form>")
     return (f"<article class='materialkarte' data-art='{art}'><a class='blatt' tabindex='-1' aria-hidden='true' "
             f"href='{html.escape(aktionen[0][0])}' target='_blank' rel='noopener'>{bild}</a>"
             f"<span class='art'>{art}</span><h3>{titel}</h3><span class='kmeta'>Klasse {int(klasse[-2:])}</span>"
-            f"<p>{links}</p></article>")
+            f"<div class='aktionen'>{links}</div></article>")
 
 
 def material_abschnitt(settings, filters, *, reader: CatalogReader | None = None) -> tuple[str, int]:

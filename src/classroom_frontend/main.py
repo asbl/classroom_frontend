@@ -26,14 +26,16 @@ PACKAGE = Path(__file__).parent
 
 
 class _ClassStaticFiles(StaticFiles):
-    """Sperrt das private Testverzeichnis auch bei normalisierten Pfadvarianten."""
+    """Sperrt Quellen und das private Testverzeichnis auch bei normalisierten Pfadvarianten."""
 
     def lookup_path(self, path: str):
         full_path, stat_result = super().lookup_path(path)
         if full_path:
             try:
                 private = (Path(self.directory) / "tests").resolve()
-                if Path(full_path).resolve().is_relative_to(private):
+                ziel = Path(full_path).resolve()
+                if (ziel.is_relative_to(private) or ziel.suffix.lower() == ".qmd"
+                        or ziel.name.lower().endswith(".render.zip")):
                     return "", None
             except (OSError, RuntimeError):
                 return "", None
