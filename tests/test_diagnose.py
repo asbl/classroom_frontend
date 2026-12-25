@@ -100,7 +100,7 @@ def test_server_wertet_den_ersten_versuch_ohne_loesungen(classroom, monkeypatch,
     if fehler:
         test = copy.deepcopy(TEST)
         test["kompetenzen"][0]["aufgaben"][0]["felder"][1]["falsch"] = [
-            {"wert": 0, "fehler": "Halbiert <b>", "hinweis": "Addiere."}]
+            {"wert": 0, "fehler": "Halbiert <b>", "fehler_id": "F-MULT-01", "hinweis": "Addiere."}]
         monkeypatch.setitem(globals(), "TEST", test)
     _webroot()
     with TestClient(create_app(), base_url="https://classroom.example.org") as client:
@@ -130,6 +130,7 @@ def test_server_wertet_den_ersten_versuch_ohne_loesungen(classroom, monkeypatch,
         assert [(d["geloest"], d["bearbeitet"]) for d in daten] == [(1, 2)]
         if fehler:
             assert daten[0]["fehler"] == ["Halbiert <b>"]
+            assert daten[0]["fehler_ids"] == ["F-MULT-01"]
             eigener = client.get("/api/classroom/auftrag", headers=auth)
             assert eigener.status_code == 200 and "Halbiert" not in eigener.text
             html = client.get("/classroom/diagnose?gruppe=1").text
