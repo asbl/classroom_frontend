@@ -653,3 +653,8 @@ body:has(.portal) { background: #f3f7fc; color: #152b47 }
 .neu-hinweis { padding:.7rem 1rem; background:#fff3da; border:1px solid #e7b75c; border-radius:.7rem; font-weight:600 }
 .neu-marke { display:inline-block; padding:.1rem .6rem; background:#fff3da; border:1px solid #e7b75c; border-radius:1rem; font-size:.8rem; vertical-align:middle }
 .portal .kurs-stand progress { display:block; width:100%; height:.8rem; accent-color:#148058 }
+.plan-karte { position: relative }
+.plan-karte > small { display: block; padding-right: 3rem }
+.plan-karte .rechte-knopf { position: absolute; top: .5rem; right: .5rem; display: grid; place-items: center; width: 44px; height: 44px; border-radius: .55rem; color: #173d6c }
+.plan-karte .rechte-knopf:hover { background: white }
+.rechte-knopf svg { width: 1.3rem; height: 1.3rem }

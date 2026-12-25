@@ -182,7 +182,7 @@ def test_material_view_anlegen_navigation_und_public_filter(classroom):
                            ).status_code == 400
 
         overview = client.get("/classroom/ansichten").text
-        assert "Materialsammlung" in overview and "Veröffentlichung" in overview
+        assert "Rechte für Klasse 5" in overview
         assert "Release-Scope" not in overview and "Noch keine Views" not in overview
         detail = client.get(f"/classroom/ansichten/{view_id}")
         assert detail.status_code == 200
@@ -1194,3 +1194,71 @@ def test_planung_oeffnet_nur_sichtbare_pdfs(classroom):
             assert client.get(f"{detail}/pdf/{token}").status_code == 404
         client.cookies.clear()
         assert client.get(link).status_code == 404
+
+
+def test_rechte_seite_je_sammlung(classroom):
+    settings = Settings.from_env()
+    _publish(classroom, settings, _catalog("klasse-05", "Version eins"))
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        _create(client, "material", "klasse-05")
+        db = client.app.state.db
+        for ident, name, aktiv in ((2, "zwei", 1), (3, "drei", 1), (4, "weg", 0)):
+            db.execute("INSERT INTO classroom_lehrer(id, username, passwort_hash, created, rolle, aktiv)"
+                       " SELECT ?, ?, passwort_hash, created, 'lehrer', ? FROM classroom_lehrer WHERE id=1",
+                       (ident, name, aktiv))
+        for ident, recht in ((2, "publish"), (3, "read"), (4, "publish")):
+            db.execute("INSERT INTO classroom_view_access(lehrer_id, kind, scope, permission)"
+                       " VALUES (?, 'material', 'klasse-05', ?)", (ident, recht))
+        db.commit()
+        seite = "/classroom/ansichten/rechte/klasse-05"
+        uebersicht = client.get("/classroom/ansichten").text
+        assert f'href="{seite}"' in uebersicht and "Freigaben verwalten" not in uebersicht
+        assert client.get("/classroom/ansichten/rechte?scope=klasse-09").status_code == 200
+        assert client.get("/classroom/ansichten/rechte?scope=x").status_code == 404
+
+        def anlegen(vorgang, **daten):
+            return client.post(seite + "/codes", follow_redirects=False,
+                               data={"vorgang": vorgang, "kind": "klasse", "lerngruppe": "5c", **daten})
+
+        def anzahl():
+            return db.execute("SELECT count(*) FROM codes WHERE revoked=0").fetchone()[0]
+
+        erste = anlegen("a" * 20)
+        assert erste.status_code == 303 and anlegen("a" * 20).status_code == 303 and anzahl() == 1
+        assert "Neue Codes für 5c" in client.get(erste.headers["location"]).text
+        admin_code = db.execute("SELECT max(id) FROM codes").fetchone()[0]
+        assert anlegen("b" * 20, expires="2000-01-01").status_code == 400
+        assert anlegen("c" * 20, kind="einzeln", count="x").status_code == 400
+
+        _login(client, "zwei")
+        assert "Neue Codes" not in client.get(erste.headers["location"]).text.split("<h3>")[0]
+        assert anlegen("d" * 20).status_code == 303
+        eigener = db.execute("SELECT max(id) FROM codes").fetchone()[0]
+        db.execute("INSERT INTO events(code_id, ts, received, type, data) VALUES (?, 1, 1, 'session', '{}')", (eigener,))
+        db.commit()
+        assert client.post(f"{seite}/codes/{admin_code}/entfernen").status_code == 403
+
+        _login(client, "drei")
+        gelesen = client.get(seite).text
+        assert "5c" in gelesen and "Codes erzeugen" not in gelesen and "Entfernen</summary>" not in gelesen
+        assert anlegen("e" * 20).status_code == 404
+        assert client.post(f"{seite}/codes/{eigener}/entfernen").status_code == 403
+        assert anzahl() == 2
+
+        _login(client, "zwei")
+        fremd = f"/classroom/ansichten/rechte/klasse-06/codes/{eigener}/entfernen"
+        assert client.post(fremd).status_code == 404
+        assert client.post(f"{seite}/codes/{eigener}/entfernen", follow_redirects=False).status_code == 303
+        assert anzahl() == 1
+        assert not db.execute("SELECT count(*) FROM events WHERE code_id=?", (eigener,)).fetchone()[0]
+
+        _login(client)
+        assert "weg · Schreiben · deaktiviert" in client.get(seite).text
+        assert client.post("/classroom/ansichten/rechte", follow_redirects=False, data={
+            "username": "weg", "scope": "klasse-05", "permission": "none"}).status_code == 303
+        assert not db.execute("SELECT 1 FROM classroom_view_access WHERE lehrer_id=4").fetchone()
+        assert client.post(f"{seite}/codes/{admin_code}/entfernen", follow_redirects=False).status_code == 303
+        db.execute("DELETE FROM codes")
+        db.commit()
+        assert not db.execute("SELECT count(*) FROM classroom_code_autoren").fetchone()[0]

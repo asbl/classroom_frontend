@@ -32,8 +32,8 @@ def zugang(view):
     if not view.published:
         return "Entwurf · nur für dich"
     if view.kind == "course":
-        return "Öffentlich · Kursgliederung"
-    return "Öffentlich · Dateien und Übungen mit Code" if view.rules.learning else "Öffentlich · Zeitstrahl ohne Downloads"
+        return "Veröffentlicht · Kursgliederung"
+    return "Veröffentlicht · Dateien und Übungen nur mit Code" if view.rules.learning else "Veröffentlicht · Zeitstrahl ohne Downloads"
 
 
 def zuletzt_besucht(db, owner):
