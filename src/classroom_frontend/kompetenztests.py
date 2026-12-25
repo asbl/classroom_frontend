@@ -6,6 +6,7 @@ Auftragsposition oder eine angemeldete Lehrkraft; sie ist kein öffentlicher Aus
 """
 
 import json
+import re
 from datetime import date
 from html import escape
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -27,8 +28,12 @@ from classroom_core.classroom_basis import (
 )
 from classroom_core.kompetenztest import TestFehler, anfrage, lade_test, test_bytes
 from classroom_core.kompetenztest_attempts import freigabe_aus_query, start_versuch, wert_versuch
+from classroom_core.kompetenztest_ergebnisse import merken
+
+from .classroom_katalog import app_stufe
 
 MAX_BODY = 64 * 1024
+_SEITE = re.compile(r"/classroom/test/([a-z0-9-]+)/([a-z0-9-]+)")
 
 
 def _laden(settings, klasse, name):
@@ -37,6 +42,13 @@ def _laden(settings, klasse, name):
         return (lade_test(data), data) if data is not None else None
     except TestFehler:
         return None
+
+
+def kompetenztitel(settings, position: dict) -> dict[str, str]:
+    """{Kennung: Titel} des Tests einer Auftragsposition; leer, wenn er nicht mehr verfügbar ist."""
+    treffer = _SEITE.fullmatch(urlsplit(position_url(position)).path)
+    geladen = _laden(settings, *treffer.groups()) if treffer else None
+    return {k.id: k.titel for k in geladen[0].kompetenzen} if geladen else {}
 
 
 def _seite(titel: str) -> HTMLResponse:
@@ -105,16 +117,28 @@ def _kontext(app, request: Request, test, data: bytes, klasse: str, name: str):
     return f"teacher:{request.state.lehrer_id}:{klasse}/{name}", None, None
 
 
-def _diagnose_werten(db, owner: str, result: dict) -> dict:
-    """Diagnoseaufträge: Der Server speichert den ersten Versuch selbst und nennt keine Lösungen."""
+def _uebungslinks(webroot, result: dict) -> dict:
+    """Verweise auf Lernapps in Links des App-Katalogs auflösen; was dort fehlt, entfällt."""
+    for kompetenz in result["kompetenzen"]:
+        ueben = kompetenz.pop("ueben", None)
+        ziel = app_stufe(webroot, ueben["app"], ueben["modus"], str(ueben["stufe"])) if ueben else None
+        if ziel:
+            kompetenz["ueben"] = ziel
+    return result
+
+
+def _auftrag_werten(db, owner: str, result: dict) -> dict:
+    """Punkte je Kompetenz merken. Diagnoseaufträge: Der Server speichert den ersten Versuch selbst und nennt keine Lösungen."""
     _, auftrag, pid, pos = owner.split(":")
     if not get_auftrag(db, int(auftrag))["positionen"][int(pos)].get("diagnose"):
+        merken(db, int(pid), int(pos), result)
         return result
     ok, n = result["richtig"], result["gesamt"]
     put_fortschritt(db, int(pid), int(pos), "erledigt",
                     {"bearbeitet": n, "geloest": ok, "selbst": ok, "falsch": n - ok}, runde="diagnose")
     for kompetenz in result["kompetenzen"]:
         kompetenz.pop("tipp", None)
+        kompetenz.pop("ueben", None)
         for aufgabe in kompetenz["aufgaben"]:
             aufgabe["loesung"] = []
             aufgabe.pop("hinweise", None)
@@ -163,7 +187,8 @@ def registrieren(app) -> None:
                     raise TestFehler("Testversuch fehlt.")
                 result, _ = wert_versuch(app.state.db, test, data, kennungen, attempt, antworten, owner, erlaubt)
                 if owner.startswith("cr:"):
-                    result = _diagnose_werten(app.state.db, owner, result)
+                    result = _auftrag_werten(app.state.db, owner, result)
+                result = _uebungslinks(app.state.settings.webroot, result)
         except TestFehler as error:
             status = 403 if "nicht freigegeben" in str(error) or "Kompetenzauswahl" in str(error) else 400
             return JSONResponse({"detail": str(error)}, status_code=status, headers=SECURITY_HEADERS)

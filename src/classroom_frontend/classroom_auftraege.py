@@ -25,6 +25,7 @@ from classroom_core.classroom_basis import (
     position_url,
 )
 from classroom_core.catalog import classroom_reader
+from classroom_core.kompetenztest_ergebnisse import je_kompetenz
 from .unterricht import begleitkurs, pruefe_auswahl, ursprung
 from .classroom_katalog import (
     MODI, positionen_aus_text,
@@ -250,6 +251,24 @@ def _nrps_pseudonyme(request: Request, app, auftrag: dict) -> frozenset | None:
         return None
 
 
+def _schwere_aufgaben(db, settings, auftrag) -> str:
+    """Ergebnisse je Aufgabe der Tests und Kopfübungen, schwerste zuerst. Es zählt der erste Versuch."""
+    from .kompetenztests import kompetenztitel
+    teile = []
+    for pos, zeilen in je_kompetenz(db, auftrag["id"]).items():
+        if pos >= len(auftrag["positionen"]):
+            continue
+        position = auftrag["positionen"][pos]
+        titel = kompetenztitel(settings, position)
+        balken = "".join(
+            f"<label>{html.escape(titel.get(z['kompetenz'], z['kompetenz']))}: {z['quote']:.0%} richtig"
+            f" <small>({z['personen']} Personen)</small><progress max='1' value='{z['quote']:.3f}'></progress></label>"
+            for z in zeilen)
+        teile.append(f"<article><strong>{html.escape(position.get('titel') or '')}</strong><div class='quoten'>{balken}</div></article>")
+    return ("<h2>Welche Aufgabe fiel schwer?</h2><p>Erster Versuch, schwerste Aufgabe zuerst.</p>" + "".join(teile)
+            + "<h2>Übungen im Überblick</h2>") if teile else ""
+
+
 def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
     from classroom_core.lernstatistik import analyse_html, auftragsgruppen, auftragsmatrix_html
     denied = _cr_require(request, app, auftrag_id)
@@ -327,6 +346,7 @@ def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
       </section>
       <section id="auswertung">
         <p>Stand beim Seitenaufruf · <a href="{pfad}?aktuell={int(daten['ts'])}#auswertung">Neu laden</a></p>
+        {_schwere_aufgaben(db, app.state.settings, auftrag)}
         {''.join(analyse) or '<p>Quoten erscheinen ab drei Beobachtungen.</p>'}
         <details class="gruppe"><summary>Statistik, Hinweise und Kommentare</summary>
           <p>Alle erfassten Runden · Median der Rundenmittel je Aufgabe</p>{analyse_html(gruppen)}

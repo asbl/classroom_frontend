@@ -53,7 +53,33 @@
       bestanden: liste.filter(k => k.bestanden).length, kompetenzen: liste.length};
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = {zerlegen, kurve, leereFelder, gesamt};
+  /** Tasten des Zahlenblocks je Feldart, vier je Zeile. */
+  function tasten(art) {
+    const reihen = [['7', '8', '9', '⌫'], ['4', '5', '6', '−'], ['1', '2', '3', '/'], ['0', ',', '◀', '▶']];
+    if (art === 'term') reihen.push(['x', '^', '+', '·'], ['(', ')']);
+    if (art === 'menge') reihen.push([';']);
+    return reihen;
+  }
+
+  /** Taste auf Text mit Auswahl anwenden: [Text, Cursorposition]. */
+  function tippen(text, von, bis, taste) {
+    if (taste === '◀') return [text, Math.max(0, von - 1)];
+    if (taste === '▶') return [text, Math.min(text.length, bis + 1)];
+    if (taste === '⌫') {
+      const ab = von === bis ? Math.max(0, von - 1) : von;
+      return [text.slice(0, ab) + text.slice(bis), ab];
+    }
+    return [text.slice(0, von) + taste + text.slice(bis), von + taste.length];
+  }
+
+  /** Höchstens zwei verschiedene Übungslinks zu nicht bestandenen Kompetenzen, in der Reihenfolge des Tests. */
+  function uebungslinks(ergebnisse) {
+    const links = new Map();
+    for (const k of ergebnisse) if (!k.bestanden && k.ueben?.href && !links.has(k.ueben.href)) links.set(k.ueben.href, k.ueben.titel);
+    return [...links].slice(0, 2);
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = {zerlegen, kurve, leereFelder, gesamt, tasten, tippen, uebungslinks};
   if (typeof document === 'undefined') return;
 
   function el(name, attrs = {}, ...kinder) {
@@ -191,6 +217,44 @@
 
   // ---------------------------------------------------------------- Aufgaben: {node, antwort(), werten(ergebnis)}
 
+  const BESCHRIFTUNG = {'⌫': 'Löschen', '−': 'Minus', '/': 'Bruchstrich', ',': 'Komma', '^': 'Hochzahl', '·': 'Mal', '+': 'Plus',
+    ';': 'Semikolon', '◀': 'Cursor nach links', '▶': 'Cursor nach rechts', '(': 'Klammer auf', ')': 'Klammer zu'};
+
+  /** Auf Touchgeräten ersetzt ein Zahlenblock die Bildschirmtastatur: Ihr fehlen oft Minus, Bruchstrich und ^. */
+  function zahlenblock(input, art) {
+    if (!['zahl', 'menge', 'term'].includes(art) || !g.matchMedia?.('(pointer: coarse)').matches) return;
+    input.inputMode = 'none';
+    input.addEventListener('focus', () => {
+      const form = input.form;
+      if (!form || input.readOnly || input.inputMode !== 'none') return;
+      form.querySelector('.kt-block')?.remove();
+      const druck = taste => {
+        const [text, ort] = tippen(input.value, input.selectionStart, input.selectionEnd, taste);
+        if (text.length <= input.maxLength) input.value = text;
+        input.setSelectionRange(ort, ort);
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+      };
+      const knopf = (text, attrs) => el('button', {type: 'button', ...attrs}, text);
+      const block = el('div', {class: 'kt-block', role: 'group', 'aria-label': 'Zahlenblock'},
+        ...tasten(art).flat().map(taste => knopf(taste, {'aria-label': BESCHRIFTUNG[taste], onclick: () => druck(taste)})),
+        knopf('ABC', {'aria-label': 'Normale Tastatur', onclick: () => {
+          block.remove();
+          for (const feld of form.querySelectorAll('.kt-feld')) feld.inputMode = '';
+          input.blur();
+          input.focus();
+        }}));
+      block.onpointerdown = event => event.preventDefault();   // Fokus und Cursor bleiben im Feld
+      form.append(block);
+      input.scrollIntoView({block: 'center'});
+    });
+  }
+
+  function ueben(ergebnisse) {
+    const links = uebungslinks(ergebnisse);
+    return links.length ? el('div', {class: 'kt-ueben'}, el('b', {}, 'Das übst du hier:'),
+      el('ul', {}, ...links.map(([href, titel]) => el('li', {}, el('a', {href, target: '_blank', rel: 'noopener'}, titel + ' ↗'))))) : null;
+  }
+
   const marke = richtig => el('span', {class: 'kt-marke ' + (richtig ? 'richtig' : 'falsch')}, richtig ? '✓ richtig' : '✗ noch nicht');
 
   const typen = {
@@ -200,8 +264,10 @@
           class: 'kt-feld ' + feld.art, 'aria-label': feld.vor || feld.nach ? null : 'Antwort ' + (i + 1)});
         return {input, zeile: el('label', {class: 'kt-eingabe'}, el('span', {}, markup(feld.vor)), input, feld.nach ? el('span', {}, markup(feld.nach)) : null)};
       });
-      const arten = new Set(aufgabe.felder.map(feld => feld.art));
-      const hilfe = [arten.has('term') ? 'Hochzahlen schreibst du mit ^, zum Beispiel 3^6.' : '',
+      const arten = new Set(aufgabe.felder.map(feld => feld.bruch ? 'bruch' : feld.art));
+      felder.forEach((feld, i) => zahlenblock(feld.input, aufgabe.felder[i].art));
+      const hilfe = [arten.has('bruch') ? 'Brüche schreibst du mit Schrägstrich, zum Beispiel 3/7.' : '',
+        arten.has('term') ? 'Hochzahlen schreibst du mit ^, zum Beispiel 3^6.' : '',
         arten.has('menge') ? 'Mehrere Zahlen trennst du mit einem Semikolon. Gibt es nur eine, schreib nur diese.' : ''].filter(Boolean).join(' ');
       return {
         node: el('div', {}, el('div', {class: 'kt-felder'}, ...felder.map(feld => feld.zeile)), hilfe ? el('p', {class: 'kt-hilfe'}, hilfe) : null),
@@ -371,6 +437,7 @@
       });
       hinweis.remove();
       knopf.parentNode.remove();
+      form.querySelector('.kt-block')?.remove();
       const titel = el('h3', {tabindex: '-1'}, `${kompetenz.richtig} von ${kompetenz.gesamt} richtig`);
       const letzte = index === liste.length - 1;
       const weiter = el('button', {type: 'button', class: 'kt-knopf haupt', onclick: () => letzte ? abschluss() : neu(index + 1)},
@@ -379,6 +446,7 @@
       form.append(el('section', {class: 'kt-ergebnis ' + (kompetenz.bestanden ? 'bestanden' : 'offen')}, titel,
         el('p', {}, kompetenz.bestanden ? 'Das kannst du schon.' : 'Das übst du am besten noch.'),
         !kompetenz.bestanden && kompetenz.tipp ? el('p', {}, el('b', {}, 'Tipp: '), markup(kompetenz.tipp)) : null,
+        liste.length === 1 ? ueben([kompetenz]) : null,
         el('div', {class: 'kt-knoepfe'}, weiter, nochmal)));
       titel.focus({preventScroll: true});
       titel.scrollIntoView({block: 'center'});
@@ -394,7 +462,7 @@
         return el('li', {}, el('span', {}, /^\d+$/.test(k.id) ? `Nr. ${k.id} ` : '', markup(k.titel)), el('span', {class: wert.bestanden ? 'bestanden' : 'offen'},
           `${wert.richtig} von ${wert.gesamt}`), wert.bestanden ? null : el('button', {type: 'button', class: 'kt-knopf', 'aria-label': 'Noch einmal testen: ' + k.titel,
           onclick: () => neu(i)}, 'Noch einmal'));
-      })), el('div', {class: 'kt-knoepfe'}, el('button', {type: 'button', class: 'kt-knopf haupt', onclick: () => fertig?.(summe, ergebnisse)}, 'Fertig'))));
+      })), ueben(liste.map(k => ergebnisse[k.id])), el('div', {class: 'kt-knoepfe'}, el('button', {type: 'button', class: 'kt-knopf haupt', onclick: () => fertig?.(summe, ergebnisse)}, 'Fertig'))));
       titel.focus({preventScroll: true});
       ziel.scrollIntoView({block: 'start'});
     }
@@ -414,7 +482,8 @@
   // ---------------------------------------------------------------- Eigenständige Seite und Aufträge
 
   const erweiterungen = [];
-  g.ClassroomTest = {starte, ext: {register(erweiterung) { erweiterungen.push(erweiterung); }}};
+  // `darstellung` nutzt auch das Klassenspiel in spiele-fernsteuerung (unveränderte Kopie dieser Datei).
+  g.ClassroomTest = {starte, darstellung: {el, markup, grafiken, typen}, ext: {register(erweiterung) { erweiterungen.push(erweiterung); }}};
 
   /** Ergebnis im Format der Lernapps an den umgebenden Auftrag geben. */
   function melden(summe, ergebnisse) {
