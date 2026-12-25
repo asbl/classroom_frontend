@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from classroom_core.catalog.release import ReleaseConflictError, ReleaseError
 from classroom_core.classroom_basis import list_auftraege
 from classroom_core.view_releases import editor_outline, preview_image, select_release
+from classroom_core.classroom_basis import LOG
 from classroom_core.view_rules import apply_rules
 from classroom_core.view_store import (
     MAX_VIEW_NAME,
@@ -30,7 +31,8 @@ from classroom_core.view_store import (
     set_view_release,
 )
 
-from .classroom_konten import _cr_page, _cr_require
+from . import sammlungsrechte
+from .classroom_konten import ICON_ZAHNRAD, _cr_page, _cr_require
 from .erweiterungspunkte import ANSICHTSARTEN, menueziel
 from .material_zeitstrahl import material_page
 from .material_lernen import register_learning_view
@@ -48,7 +50,6 @@ _TEXTE = {
         "leer": "Noch keine Ansichten angelegt.",
         "scope_hint": "Pro Lehrkraft und Materialsammlung ist genau eine Ansicht möglich. "
                       "Die Versionsauswahl gilt nur für deine Ansicht.",
-        "beschreibung": "Materialien nach Fach, Thema und Schuljahr auswählen und als Zeitstrahl veröffentlichen.",
     },
     "course": {
         "titel": "Meine Kurse",
@@ -165,27 +166,16 @@ def _public_link(view):
     return f"<a href='{path}' target='_blank' rel='noopener'>Veröffentlichungslink</a>"
 
 
-_RIGHTS = {"read": "Lesen", "manage": "Verwalten", "publish": "Veröffentlichen", "none": "Entziehen"}
-
-
 def _access_panel(db, owner, kind):
+    """Lehrkräfte sehen ihre freigegebenen Bereiche; Admins verwalten Rechte je Sammlung."""
+    if is_admin(db, owner):
+        return ""
     basis = _texte(kind)["basis"]
-    if not is_admin(db, owner):
-        rows = db.execute("""SELECT scope, permission FROM classroom_view_access
-            WHERE lehrer_id=? AND kind=? ORDER BY scope""", (owner, kind))
-        links = "".join(f"<li><a href='{basis}/vorschau/{scope}'>{scope}</a> – {_RIGHTS[right]}</li>"
-                        for scope, right in rows)
-        return "<h2>Freigegebene Bereiche</h2><ul>" + links + "</ul>"
-    rows = db.execute("""SELECT l.username, a.scope, a.permission FROM classroom_view_access a
-        JOIN classroom_lehrer l ON l.id=a.lehrer_id WHERE a.kind=? ORDER BY l.username, a.scope""", (kind,))
-    grants = "".join(f"<li>{html.escape(user)} · {scope} · {_RIGHTS[right]}</li>" for user, scope, right in rows)
-    options = "".join(f"<option value='{key}'>{label}</option>" for key, label in _RIGHTS.items())
-    return ("<details><summary>Freigaben verwalten</summary><ul>" + grants + "</ul>"
-            f"<form method='post' action='{basis}/rechte' class='view-form'>"
-            "<label>Benutzername <input name='username' required></label>"
-            f"<label>{_texte(kind)['scope_label']} <input name='scope' required></label>"
-            f"<label>Recht <select name='permission'>{options}</select></label>"
-            "<button>Freigabe speichern</button></form></details>")
+    rows = db.execute("""SELECT scope, permission FROM classroom_view_access
+        WHERE lehrer_id=? AND kind=? ORDER BY scope""", (owner, kind))
+    links = "".join(f"<li><a href='{basis}/vorschau/{scope}'>{scope}</a> – {sammlungsrechte.RECHTE[right]}</li>"
+                    for scope, right in rows)
+    return "<h2>Freigegebene Bereiche</h2><ul>" + links + "</ul>"
 
 
 async def _grant(request, app, kind):
@@ -200,7 +190,11 @@ async def _grant(request, app, kind):
                      kind, str(form.get("scope", "")).strip(), str(form.get("permission", "")))
     except ViewError as error:
         return _fehler(request, app, kind, str(error))
-    return RedirectResponse(_texte(kind)["basis"], status_code=303)
+    scope = str(form.get("scope", "")).strip()
+    LOG.info("classroom freigabe: admin=%s art=%s bereich=%s konto=%r recht=%s", request.state.lehrer_id,
+             kind, scope, str(form.get("username", "")).strip(), form.get("permission"))
+    basis = _texte(kind)["basis"]
+    return RedirectResponse(f"{basis}/rechte/{scope}" if kind == "material" else basis, status_code=303)
 
 
 async def _preview(request, app, kind, scope):
@@ -245,13 +239,15 @@ async def ansichten_page(request: Request, app, kind: str) -> Response:
         datum = ".".join(reversed(view.updated[:10].split("-")))
         gruppen = ", ".join(html.escape(name) for _, name in verbunden.get(view.id, ()))
         gruppeninfo = f"<small>Lerngruppen · {gruppen}</small>" if gruppen else ""
-        rows.append(f"""<article class="plan-karte"><small>{bereich(view.scope)} · Geändert am {datum}</small>
+        zahnrad = (f'<a class="rechte-knopf" href="{sammlungsrechte.BASIS}/{view.scope}" title="Rechte" '
+                   f'aria-label="Rechte für {bereich(view.scope)}">{ICON_ZAHNRAD}</a>'
+                   if kind == "material" else "")
+        rows.append(f"""<article class="plan-karte">{zahnrad}<small>{bereich(view.scope)} · Geändert am {datum}</small>
           <h2><a href="{path}">{html.escape(view.name)}</a></h2>
           <p>{zugang(view)}</p>{gruppeninfo}<div class="werkzeuge"><a class="knopf" href="{path}">Unterrichten</a>
           {edit}<a href="{path}/vorschau" target="_blank" rel="noopener">Schüleransicht ↗</a></div></article>""")
     body = (seitenwechsel(kind, len(list_auftraege(app.state.db, request.state.lehrer_id)))
-            + f"<h1>{texte['titel']}</h1><p>{texte['beschreibung']}</p>"
-            + "<p class='hinweis'>Vor der Veröffentlichung kannst du die Schüleransicht prüfen.</p>"
+            + f"<h1>{texte['titel']}</h1>"
             + "<div class='plankarten'>" + ("".join(rows) or f"<p>{texte['leer']}</p>") + "</div>")
     owner = request.state.lehrer_id
     if is_admin(app.state.db, owner):
@@ -271,6 +267,14 @@ async def ansichten_page(request: Request, app, kind: str) -> Response:
                  f"<p class='hint'>{texte['scope_hint']}</p>")
     elif not rows:
         body += "<p>Keine weiteren Sammlungen zum Anlegen verfügbar. Prüfe Inhalte und Freigaben.</p>"
+    if kind == "material" and is_admin(app.state.db, owner):
+        ohne_karte = "".join(f"<li><a href='{sammlungsrechte.BASIS}/{scope}'>{bereich(scope)}</a></li>"
+                             for scope in scopes if scope not in belegt)
+        if ohne_karte:
+            body += f"<h2>Rechte weiterer Sammlungen</h2><ul>{ohne_karte}</ul>"
+        body += (f"<form method='get' action='{sammlungsrechte.BASIS}' class='view-form'>"
+                 "<label>Rechte für eine andere Sammlung <input name='scope' placeholder='klasse-06' "
+                 "pattern='klasse-[0-9]{2}' required></label><button>Öffnen</button></form>")
     body += _access_panel(app.state.db, owner, kind)
     return HTMLResponse(_cr_page(texte["titel"], body, request, app))
 
@@ -620,6 +624,7 @@ def register_ansichten(app, kind: str) -> None:
 
     if kind == "material":
         register_learning_view(app)
+        sammlungsrechte.registrieren(app)
 
     @app.get(basis)
     async def _ansichten(request: Request):
