@@ -28,16 +28,33 @@ from .unterricht import leselink
 DATEI = "/classroom/katalog-datei/"
 _BILDER = (".jpg", ".jpeg", ".png", ".webp")
 _APP = re.compile(r"[a-z0-9_]+\.html")
-# Dieselben Kopfzeilen, mit denen nginx die Lernapps aus dem Webroot ausliefert.
+# Lernapps laufen in einer Sandbox ohne eigene Herkunft: Fehler in einer App erreichen weder die Anmeldung der
+# Lehrkraft noch das Ticket des Kindes. Ergebnisse gehen nur als Nachricht an den umgebenden Auftrag.
 _APP_KOPF = {
-    "Content-Security-Policy": ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    "Content-Security-Policy": ("sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads; "
+                                "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
                                 "img-src 'self' data: blob:; font-src data:; media-src blob: data:; "
                                 "connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"),
-    "Permissions-Policy": "camera=(), geolocation=(), microphone=(self)",
+    "Permissions-Policy": "camera=(), geolocation=(), microphone=*",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-cache",
 }
+# Hängt sich an die Mathe- und Informatik-Engines. Es gehen nur Zählwerte und Fehlerkennungen hinaus, nie Antworten.
+_APP_BRUECKE = b"""<script>
+if (parent !== window) for (const engine of [window.LA, window.IA]) {
+  if (!engine?.ext?.register) continue;
+  parent.postMessage({type: 'classroom-bereit'}, location.origin);
+  engine.ext.register({name: 'classroom', round({total, correct, withHelp}, context) {
+    const eintraege = (context?.round?.entries ?? context?.shell?.round?.entries ?? []).slice(0, 1000).map(e => ({
+      rep: Boolean(e.rep), ok: Boolean(e.ok), hint: Boolean(e.hint), ms: e.ms,
+      err: (Array.isArray(e.err) ? e.err.slice(0, 10) : []).filter(c => /^[A-Z][A-Z0-9_]{0,39}$/.test(c))}));
+    parent.postMessage({type: 'classroom-ergebnis', mathe: engine === window.LA, total, correct,
+                        withHelp: withHelp ?? 0, eintraege},
+                       location.origin);
+  }});
+}
+</script>"""
 
 
 def bildadresse(klasse: str, pfad: str) -> str:
@@ -157,10 +174,11 @@ def _datei(settings, klasse: str, pfad: str, oeffentlich: bool) -> bytes | None:
     return datei.read_bytes()
 
 
-def _app_route(app, klasse: str) -> None:
+def app_route(app, klasse: str) -> None:
     """Muss vor dem statischen Webroot registriert sein, damit der Release Vorrang hat."""
-    @app.get(f"/{klasse}/apps/{{datei}}")
-    async def _lernapp(datei: str):
+    @app.get(f"/{klasse}/apps/{{name}}.html")
+    async def _lernapp(name: str):
+        datei = name + ".html"
         if not _APP.fullmatch(datei):
             return _fehlt()
         try:
@@ -169,14 +187,14 @@ def _app_route(app, klasse: str) -> None:
             return _fehlt()
         if data is None:
             return _fehlt()
-        return Response(data, media_type="text/html; charset=utf-8", headers=_APP_KOPF)
+        return Response(data + _APP_BRUECKE, media_type="text/html; charset=utf-8", headers=_APP_KOPF)
 
 
 def register_katalog_dateien(app) -> None:
     settings = getattr(app.state, "settings", None)      # eingebettet: erst später gesetzt
     if settings is not None and settings.product == "classroom":
         for klasse in getattr(settings, "catalog_release_classes", ()) or ():
-            _app_route(app, klasse)
+            app_route(app, klasse)
 
     @app.get(DATEI + "{klasse}/{pfad:path}")
     async def _katalog_datei(request: Request, klasse: str, pfad: str):

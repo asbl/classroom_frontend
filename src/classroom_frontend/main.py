@@ -18,6 +18,7 @@ from classroom_core.routes import register_learning_routes
 from classroom_core.runtime import learning_lifespan
 from .lerngruppen import alle_freigeben
 from . import classroom
+from .katalog_material import app_route
 from .material_domain import register_domain
 from .schuelerportal import fehlerseite
 
@@ -97,6 +98,7 @@ def create_app():
             continue
         if folder.is_symlink() or database_dir.is_relative_to(folder) or folder.is_relative_to(database_dir):
             raise RuntimeError('Inhaltsverzeichnis muss von Datenbank getrennt sein')
+        app_route(app, folder.name)      # vor dem Verzeichnis, damit Lernapps immer in der Sandbox laufen
         app.mount('/' + folder.name, _ClassStaticFiles(directory=folder))
     app.mount('/', StaticFiles(directory=PACKAGE / 'static'))
     return app

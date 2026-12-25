@@ -106,6 +106,17 @@ class Erweiterung:
         from .schuelerportal import _session
         return _session(self.app.state.db, request)[1]
 
+    def sitzungskennung(self, request: Request) -> str:
+        """Prüfsumme der Portalsitzung, um sie auf der Player-Domain ohne Cookie wiederzufinden."""
+        from .schuelerportal import _session
+        kennung, person = _session(self.app.state.db, request)
+        return kennung if person else ""
+
+    def schueler_mit_kennung(self, kennung: str):
+        """Wie `schueler`, für eine zuvor gemerkte `sitzungskennung`. Endet mit Abmelden, Sperre oder Ablauf."""
+        from .schuelerportal import person_zu
+        return person_zu(self.app.state.db, kennung)
+
     def schueler_seite(self, body: str, status: int = 200):
         from .schuelerportal import seite
         return seite(body, status)

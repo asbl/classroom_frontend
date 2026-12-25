@@ -3,15 +3,17 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import html
+import math
 import re
 import secrets
 import sqlite3
 import time
 from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
 import bcrypt
 from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from classroom_core import security, totp
+from classroom_core import anmeldebremse, totp
 from classroom_core.config import Settings
 from classroom_core.classroom_basis import (
     LOG,
@@ -77,12 +79,6 @@ def _sitzungen_bereinigen(app, username=None, behalten=None):
                        (username, _token_hash(behalten or "")))
 
 
-def _cr_bremse(app) -> totp.Bremse:
-    if not hasattr(app.state, "cr_bremse"):
-        app.state.cr_bremse = totp.Bremse()
-    return app.state.cr_bremse
-
-
 def _cr_user(request: Request, app) -> str | None:
     """Eingeloggter Classroom-Lehrer (Username) oder None."""
     token = request.cookies.get(CR_SESSION_COOKIE)
@@ -143,6 +139,12 @@ def _check_pass(pw: str, h: str) -> bool:
         return bcrypt.checkpw(pw.encode(), h.encode())
     except ValueError:
         return False
+
+
+@lru_cache
+def _leerhash() -> str:
+    """Vergleichswert für unbekannte Namen: Der Login rechnet immer gleich lange."""
+    return _hash_pass(secrets.token_urlsafe(16))
 
 
 def _totp_key(username: str) -> str:
@@ -245,9 +247,12 @@ def _cr_set_session(resp, app, username: str) -> None:
                     max_age=CR_SESSION_DAYS * 86400)
 
 
-def _ip(request: Request) -> str:
-    # X-Real-IP nur bei explizit vertrauenswürdigem Proxy (OM_TRUST_PROXY=1) — siehe core.security
-    return security.client_key(request)
+BREMSE = "classroom"      # Zweck der Zähler in anmeldebremse
+
+
+def _zu_viele(warten: int) -> JSONResponse:
+    return JSONResponse({"detail": "Zu viele Fehlversuche. Bitte warten."}, status_code=429,
+                        headers={"Retry-After": str(warten)})
 
 
 async def _body(request: Request):
@@ -289,18 +294,19 @@ async def cr_login(request: Request, app):
     username = _norm_user(str(body.get("username") or ""))
     password = str(body.get("password") or "")
     code = body.get("totp")
-    warten = _cr_bremse(app).wartezeit(_ip(request))
-    if warten:
-        return JSONResponse({"detail": "Zu viele Fehlversuche. Bitte warten."}, status_code=429,
-                            headers={"Retry-After": str(warten)})
-    ziel = bereichskonten.BEREICHE.get(str(body.get("ziel") or ""), (None, "/classroom"))[1]
     lehrer = _lehrer(db, username)
-    if not lehrer and (bereich := bereichskonten.zugangsdaten(db, username)):
-        return await _bereich_login(request, app, username, password, bereich, json_mode)
-    ok = bool(lehrer and lehrer["aktiv"]) and await asyncio.to_thread(_check_pass, password,
-                                                                     lehrer["passwort_hash"] if lehrer else "")
-    if not ok or _lehrer(db, username) != lehrer:
-        _cr_bremse(app).fehlschlag(_ip(request))
+    bereich = None if lehrer else bereichskonten.zugangsdaten(db, username)
+    versuch = anmeldebremse.konto(app, request, BREMSE, username, lehrkraft=not bereich)
+    if warten := versuch.wartezeit():
+        return _zu_viele(warten)
+    versuch.vorab()
+    ziel = bereichskonten.BEREICHE.get(str(body.get("ziel") or ""), (None, "/classroom"))[1]
+    if bereich:
+        return await _bereich_login(request, app, username, password, bereich, json_mode, versuch)
+    aktiv = bool(lehrer and lehrer["aktiv"])
+    # Auch bei unbekannten und gesperrten Konten rechnen: Die Antwortzeit verrät sonst, wen es gibt.
+    stimmt = await asyncio.to_thread(lambda: _check_pass(password, lehrer["passwort_hash"] if aktiv else _leerhash()))
+    if not (aktiv and stimmt) or _lehrer(db, username) != lehrer:
         LOG.warning("classroom login fehlgeschlagen: user=%s",
                     re.sub(r"[\x00-\x1f\x7f]", "?", username or "?"))
         return JSONResponse({"detail": "Falscher Benutzername oder Passwort."}, status_code=401)
@@ -315,26 +321,30 @@ async def cr_login(request: Request, app):
         resp.set_cookie(CR_PENDING_COOKIE, token, httponly=True, samesite="lax", secure=True,
                         max_age=CR_PENDING_MINUTES * 60)
         return resp
-    if secret and not _zweiter_faktor(db, username, code):
-        _cr_bremse(app).fehlschlag(_ip(request))
-        return JSONResponse({"detail": "Falscher Code."}, status_code=401)
-    _cr_bremse(app).erfolg(_ip(request))
+    if secret:
+        zweiter = anmeldebremse.zwei_faktor(app, request, BREMSE, username)
+        if warten := zweiter.wartezeit():
+            return _zu_viele(warten)
+        if not _zweiter_faktor(db, username, code):
+            zweiter.fehlschlag()
+            return JSONResponse({"detail": "Falscher Code."}, status_code=401)
+        zweiter.erfolg()
+    versuch.erfolg()
     resp = JSONResponse({"ok": True, "user": username}) if json_mode else RedirectResponse(ziel, status_code=303)
     bereichskonten.abmelden(request, resp, db)
     _cr_set_session(resp, app, username)
     return resp
 
 
-async def _bereich_login(request: Request, app, username, password, bereich, json_mode):
+async def _bereich_login(request: Request, app, username, password, bereich, json_mode, versuch):
     db = app.state.db
     ident, passwort_hash = bereich
     if (not await asyncio.to_thread(_check_pass, password, passwort_hash)
             or bereichskonten.zugangsdaten(db, username) != bereich):
-        _cr_bremse(app).fehlschlag(_ip(request))
         LOG.warning("classroom login fehlgeschlagen: user=%s",
                     re.sub(r"[\x00-\x1f\x7f]", "?", username))
         return JSONResponse({"detail": "Falscher Benutzername oder Passwort."}, status_code=401)
-    _cr_bremse(app).erfolg(_ip(request))
+    versuch.erfolg()
     ziel = bereichskonten.startseite(db, ident) or "/classroom"
     resp = JSONResponse({"ok": True, "user": username}) if json_mode else RedirectResponse(ziel, status_code=303)
     # Ein Bereichskonto ersetzt eine auf dem Gerät offene Lehrkraft-Anmeldung.
@@ -394,10 +404,18 @@ async def cr_2fa(request: Request, app):
     if not pend:
         return RedirectResponse("/classroom/login", status_code=303)
     token, p = pend
+    zweiter = anmeldebremse.zwei_faktor(app, request, BREMSE, p["user"])
+    if warten := zweiter.wartezeit():
+        text = f"Zu viele falsche Codes. Bitte {math.ceil(warten / 60)} Minuten warten."
+        return HTMLResponse(_cr_page("Zwei-Faktor", f"<p class='fehler'>{text}</p>", request, app), status_code=429,
+                            headers={"Retry-After": str(warten)})
     if p["versuche"] <= 0 or not _zweiter_faktor(app.state.db, p["user"], form.get("code")):
         p["versuche"] -= 1
+        zweiter.fehlschlag()
         return HTMLResponse(_cr_page("Zwei-Faktor", "<p class='fehler'>Falscher Code.</p>", request, app), status_code=401)
     app.state.cr_pending.pop(token, None)
+    zweiter.erfolg()
+    anmeldebremse.konto(app, request, BREMSE, p["user"]).erfolg()
     resp = RedirectResponse(p.get("ziel", "/classroom"), status_code=303)
     bereichskonten.abmelden(request, resp, app.state.db)
     resp.delete_cookie(CR_PENDING_COOKIE)
@@ -447,8 +465,12 @@ async def cr_einrichten(request: Request, app) -> HTMLResponse:
     aktiv = bool(_cr_secret(db, user))
     counter = None
     if aktiv:
+        zweiter = anmeldebremse.zwei_faktor(app, request, BREMSE, user)
+        if warten := zweiter.wartezeit():
+            return _zu_viele(warten)
         gueltig = (form.get('erneuern') == 'ja' and re.fullmatch('[0-9]{6}', code)
                    and _zweiter_faktor(db, user, code))
+        zweiter.erfolg() if gueltig else zweiter.fehlschlag()
     else:
         if ende > time.time() and re.fullmatch('[0-9]{6}', code):
             counter = totp.match(secret, code)

@@ -31,6 +31,9 @@
         <input id="pseudonym-input" name="pseudonym" placeholder="z. B. Tisch 3" autocomplete="off"
                spellcheck="false" maxlength="32" aria-describedby="hinweis">
         <span id="pseudonym-fehler" role="alert"></span>
+        <label id="rueckkehr-label" for="rueckkehrcode" hidden>Dein Rückkehrcode</label>
+        <input id="rueckkehrcode" placeholder="4 Zeichen" autocomplete="off" autocapitalize="characters"
+               spellcheck="false" maxlength="8" hidden disabled>
         <small id="hinweis">Bitte keinen echten Namen verwenden. Deine Lehrkraft sieht dein Kürzel, deine Ergebnisse und freiwillige Kommentare.</small>
         <button id="starten" class="primaer">Anfangen →</button>
         <button type="button" id="anderer-code" hidden>Anderen Code eingeben</button>
@@ -39,6 +42,8 @@
     <section id="auftrag" hidden>
       <p id="portal-link" hidden><a href="/classroom/mein">← Meine Aufträge und Abgaben</a></p>
       <small><strong id="mein-pseudonym"></strong> · <span id="zugang"></span> · bis <span id="auftrag-ablauf"></span></small>
+      <p id="rueckkehr" hidden>Dein Rückkehrcode: <strong id="mein-rueckkehrcode"></strong>
+        <small>Schreib ihn auf. Mit Kürzel und Code machst du später oder auf einem anderen Gerät weiter.</small></p>
       <h1 id="auftrag-titel" tabindex="-1"></h1>
       <label id="stand" for="fortschritt"></label>
       <progress id="fortschritt"></progress>

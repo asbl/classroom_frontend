@@ -4,6 +4,7 @@ import sqlite3
 from datetime import date
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from classroom_core import anmeldebremse
 from classroom_core.config import Settings
 from classroom_core.feedback import GRUENDE
 from classroom_core.stats import ERR_RE
@@ -23,14 +24,12 @@ from classroom_core.classroom_basis import (
     get_pseudonym_id,
     make_token,
     put_fortschritt,
+    rueckkehrcode,
+    rueckkehrcode_ok,
     token_ablauf,
     upsert_pseudonym,
 )
 from .classroom_katalog import position_url
-from .classroom_konten import (
-    _cr_bremse,
-    _ip,
-)
 
 
 def auftrag_public(auftrag: dict) -> dict:
@@ -42,6 +41,27 @@ def auftrag_public(auftrag: dict) -> dict:
 
 # ---------------------------------------------------------------- API: Schüler
 
+def _rueckkehr(settings: Settings, auftrag_id: int, pseudonym: str, quelle: str) -> dict:
+    """Nur frei gewählte Kürzel brauchen einen Rückkehrcode; Gruppe und Moodle weisen die Person selbst aus."""
+    return {"rueckkehrcode": rueckkehrcode(settings, auftrag_id, pseudonym)} if quelle == "code" else {}
+
+
+def _kuerzel_vergeben(app, auftrag_id: int, pseudonym: str, eingabe: str) -> JSONResponse | None:
+    """Ein vergebenes Kürzel öffnet nur, wer seinen Rückkehrcode kennt. None bei richtigem Code."""
+    versuch = anmeldebremse.kuerzel(app, auftrag_id, pseudonym)
+    if warten := versuch.wartezeit():
+        return JSONResponse({"detail": "Zu viele falsche Rückkehrcodes. Bitte warte kurz.", "vergeben": True},
+                            status_code=429, headers={**SECURITY_HEADERS, "Retry-After": str(warten)})
+    if rueckkehrcode_ok(app.state.settings, auftrag_id, pseudonym, eingabe):
+        versuch.erfolg()
+        return None
+    if eingabe:
+        versuch.fehlschlag()
+    text = ("Dieser Rückkehrcode stimmt nicht. Frag deine Lehrkraft oder nimm ein anderes Kürzel." if eingabe else
+            "Dieses Kürzel gibt es schon. Bist du das? Dann gib deinen Rückkehrcode ein. Sonst nimm ein anderes Kürzel.")
+    return JSONResponse({"detail": text, "vergeben": True}, status_code=409, headers=SECURITY_HEADERS)
+
+
 async def api_beitreten(request: Request, app) -> JSONResponse:
     """Beitritt mit Auftragscode und wahlweise Kürzel oder persönlichem Gruppencode.
     Bei einer Gruppenbindung legt ausschließlich der Server das Kürzel fest.
@@ -49,22 +69,22 @@ async def api_beitreten(request: Request, app) -> JSONResponse:
     immer dieselbe 404-Antwort (kein Oracle)."""
     settings: Settings = app.state.settings
     db: sqlite3.Connection = app.state.db
-    key = _ip(request)
-    warten = _cr_bremse(app).wartezeit(key)
-    if warten:
-        return JSONResponse({"detail": "Zu viele Versuche. Warte ein paar Minuten und versuche es dann noch einmal."}, status_code=429,
-                            headers={**SECURITY_HEADERS, "Retry-After": str(warten)})
     try:
         body = await request.json()
     except (ValueError, RecursionError):
         return JSONResponse({"detail": "Body ist kein JSON."}, status_code=400, headers=SECURITY_HEADERS)
     if not isinstance(body, dict):
         return JSONResponse({"detail": "JSON-Objekt erwartet."}, status_code=400, headers=SECURITY_HEADERS)
+    versuch = anmeldebremse.beitritt(app, request)
+    warten = versuch.wartezeit()
+    if warten:
+        return JSONResponse({"detail": "Zu viele Versuche. Warte ein paar Minuten und versuche es dann noch einmal."}, status_code=429,
+                            headers={**SECURITY_HEADERS, "Retry-After": str(warten)})
     code = str(body.get("code") or "")
     pseudonym = str(body.get("pseudonym") or "").strip()
     auftrag = get_auftrag_by_code(db, settings, code)
     if not auftrag or auftrag["modus"] == "lti" or auftrag["expires"] < date.today().isoformat():
-        _cr_bremse(app).fehlschlag(key)
+        versuch.fehlschlag()
         return JSONResponse({"detail": "Diesen Code gibt es nicht oder er ist abgelaufen. Prüfe die Eingabe oder frag deine Lehrkraft."}, status_code=404,
                             headers=SECURITY_HEADERS)
     personal = str(body.get("teilnehmercode") or "")
@@ -74,7 +94,7 @@ async def api_beitreten(request: Request, app) -> JSONResponse:
             pid, pseudonym, subject = beitreten(db, settings, auftrag["id"], personal)
         except ClassroomError as error:
             if personal:
-                _cr_bremse(app).fehlschlag(key)
+                versuch.fehlschlag()
             return JSONResponse({"detail": error.code, "gruppe": True}, status_code=403, headers=SECURITY_HEADERS)
         quelle = "gruppe"
     else:
@@ -84,11 +104,15 @@ async def api_beitreten(request: Request, app) -> JSONResponse:
                                 status_code=400, headers=SECURITY_HEADERS)
         quelle = "code"
         subject = pseudonym
+        if get_pseudonym_id(db, auftrag["id"], pseudonym, quelle) is not None:
+            if abgelehnt := _kuerzel_vergeben(app, auftrag["id"], pseudonym, str(body.get("rueckkehrcode") or "")):
+                return abgelehnt
         pid = upsert_pseudonym(db, auftrag["id"], pseudonym, quelle)
-    _cr_bremse(app).erfolg(key)
+    versuch.erfolg()
     token = make_token(settings, auftrag["id"], subject, token_ablauf(settings, auftrag["expires"]), quelle)
     LOG.info("classroom beitritt: auftrag=%d pseudonym_id=%d quelle=%s", auftrag["id"], pid, quelle)
     return JSONResponse({"token": token, "pseudonym": pseudonym, "quelle": quelle, "auftrag": auftrag_public(auftrag),
+                         **_rueckkehr(settings, auftrag["id"], pseudonym, quelle),
                          "fortschritt": get_fortschritt(db, pid)},
                         headers=SECURITY_HEADERS)
 
@@ -116,6 +140,7 @@ async def api_auftrag(request: Request, settings: Settings, db: sqlite3.Connecti
     if not row:
         return JSONResponse({"detail": "Zugang abgelaufen."}, status_code=401, headers=SECURITY_HEADERS)
     return JSONResponse({"pseudonym": row[0], "quelle": ticket["q"],
+                         **_rueckkehr(settings, auftrag["id"], row[0], ticket["q"]),
                          "auftrag": auftrag_public(auftrag),
                          "fortschritt": get_fortschritt(db, pid)},
                         headers=SECURITY_HEADERS)

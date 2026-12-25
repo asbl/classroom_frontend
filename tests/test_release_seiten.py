@@ -156,7 +156,9 @@ def test_lernapps_aus_dem_release(classroom, monkeypatch):  # noqa: F811
     _publish(classroom, settings, normalize_paths_for_release(from_manifest_v1(manifest, "klasse-05")), files)
     with TestClient(create_app(), base_url="https://classroom.example.org") as client:
         seite = client.get("/klasse-05/apps/m5_mal.html?modus=a")
-        assert seite.content == b"<p>Mal</p>"
-        assert "script-src 'unsafe-inline'" in seite.headers["content-security-policy"]
+        assert seite.content.startswith(b"<p>Mal</p>") and b"classroom-ergebnis" in seite.content
+        sandbox = seite.headers["content-security-policy"].split(";")[0]
+        assert sandbox.startswith("sandbox allow-scripts") and "allow-same-origin" not in sandbox
+        assert "script-src 'self' 'unsafe-inline'" in seite.headers["content-security-policy"]
         assert client.get("/klasse-05/apps/fremd.html").status_code == 404
         assert client.get("/classroom/katalog-datei/klasse-05/apps/vorschau/m5_mal.jpg").content == b"bild"

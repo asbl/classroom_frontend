@@ -22,6 +22,7 @@ from classroom_core.classroom_basis import (
     fortschrittsmatrix,
     get_auftrag,
     rotate_code,
+    rueckkehrcode,
     position_url,
 )
 from classroom_core.catalog import classroom_reader
@@ -269,6 +270,19 @@ def _schwere_aufgaben(db, settings, auftrag) -> str:
             + "<h2>Übungen im Überblick</h2>") if teile else ""
 
 
+def _rueckkehrcodes(db, settings, auftrag_id: int) -> str:
+    """Zum Nachschlagen, wenn ein Kind seinen Code vergessen hat. Steht nicht in der Live-Ansicht am Beamer."""
+    kuerzel = [name for name, in db.execute(
+        "SELECT pseudonym FROM classroom_pseudonyme WHERE auftrag_id=? AND quelle='code' ORDER BY pseudonym", (auftrag_id,))]
+    if not kuerzel:
+        return ""
+    zeilen = "".join(f"<tr><th>{html.escape(name)}</th><td><code>{rueckkehrcode(settings, auftrag_id, name)}</code></td></tr>"
+                     for name in kuerzel)
+    return ("<details class='gruppe'><summary>Rückkehrcodes anzeigen</summary><p>Mit Kürzel und Rückkehrcode macht ein "
+            "Kind auf einem anderen Gerät weiter. Nicht am Beamer zeigen.</p><table class='liste'><tbody>"
+            f"{zeilen}</tbody></table></details>")
+
+
 def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
     from classroom_core.lernstatistik import analyse_html, auftragsgruppen, auftragsmatrix_html
     denied = _cr_require(request, app, auftrag_id)
@@ -358,6 +372,7 @@ def auftrag_detail(request: Request, app, auftrag_id: int) -> HTMLResponse:
         <h2>Zugang und Gültigkeit</h2><p>{modus} · gültig bis {ablauf}</p>
         <a class="knopf" href="{pfad}/export.csv">CSV-Export</a>
         <a class="knopf" href="/classroom?neu=1&amp;kopie={auftrag_id}#auswahl">Auftrag duplizieren</a>
+        {_rueckkehrcodes(db, app.state.settings, auftrag_id)}
         <details class="gruppe"><summary>Beitrittscode erneuern</summary>
           <form method="post" action="{pfad}/code-neu">
             <label><input required type="checkbox"> Der bisherige Code wird ungültig.</label>

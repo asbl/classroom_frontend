@@ -82,9 +82,8 @@ def test_login_bremse_wird_nach_erfolg_zurueckgesetzt(classroom, monkeypatch):
         # erfolgreicher Login setzt die Bremse für diese IP zurück
         assert client.post("/classroom/login", data={"username": "admin", "password": ADMIN_PASSWORT},
                            headers={"X-Real-IP": "9.9.9.9"}, follow_redirects=False).status_code == 303
-        # danach zählen Fehlversuche wieder von vorn: 5× 401, erst die 6. Anfrage ist 429
-        # (ohne Reset wäre schon die 3. nach dem Erfolg eine 429)
-        for _ in range(5):
+        # danach ist die Adresse für dieses Konto bekannt: eigener Zähler ab null, 11× 401, dann 429
+        for _ in range(11):
             assert client.post("/classroom/login", data={"username": "admin", "password": "falsch"},
                                headers={"X-Real-IP": "9.9.9.9"}).status_code == 401
         assert client.post("/classroom/login", data={"username": "admin", "password": "falsch"},
