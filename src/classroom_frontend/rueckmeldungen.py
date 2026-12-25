@@ -72,38 +72,50 @@ def _prozent(wert):
     return "—" if wert is None else f"{wert:.0%}"
 
 
+def _signal(s):
+    """Ein Prüfanlass als Karte: was auffällt, woran es liegen könnte, was man tun kann."""
+    befund = []
+    if s["gruende"]["technik"]:
+        befund.append(f'<strong>Technikproblem gemeldet</strong> ({s["gruende"]["technik"]}×)')
+    if s["quote"] is not None:
+        befund.append(f'<strong>{s["quote"]:.0%} falsch</strong> ({s["wrong"]} von {s["n"]} Aufgaben)')
+    if stimmen := s["hilfreich"] + s["nicht_hilfreich"]:
+        befund.append(f'{s["nicht_hilfreich"]} von {stimmen} fanden es nicht hilfreich')
+    teile = [f'<p>{" · ".join(befund)}</p>']
+    gruende = [f"{e(rm.GRUENDE[g])} ({n}×)" for g, n in s["gruende"].items()
+               if g in rm.GRUENDE and g != "technik" and n]
+    if gruende:
+        teile.append(f'<p>Rückmeldung der Lernenden: {", ".join(gruende)}</p>')
+    fehler = [f"<li>{e(rm.fehlername(typ))} ({n}×)</li>" for typ, n in s["fehler"] if typ != "SONST"]
+    if fehler:
+        teile.append(f'<p>Erkannte Fehler:</p><ul>{"".join(fehler)}</ul>')
+    if (s["unklar"] or 0) >= 0.5:
+        teile.append(f'<p>Bei {s["unklar"]:.0%} der Fehler erkennt die App nicht, woran es liegt.</p>')
+    if s["antworten"]:
+        beispiele = "".join(f"<li>{e(text)} ({n}×)</li>" for text, n in s["antworten"])
+        teile.append(f'<p>Häufige falsche Antworten (Aufgabe → Eingabe):</p><ul>{beispiele}</ul>')
+    if s["texte"]:
+        texte = "".join(f"<li>{e(text)}</li>" for text in s["texte"][:10])
+        teile.append(f'<details><summary>Kommentare ({len(s["texte"])})</summary><ul>{texte}</ul></details>')
+    if s["status"] in rm.OFFEN:
+        aktion = '<p><a href="#offen">✓ Steht auf der To-do-Liste</a></p>'
+    else:
+        aktion = (f'<form method="post"><input type="hidden" name="bezug" value="{e(s["bezug"])}">'
+                  '<button name="aktion" value="uebernehmen">Auf die To-do-Liste</button></form>')
+        if s["status"]:
+            aktion += f'<small>zuletzt {rm.STATUS[s["status"]].lower()} am {_tag(s["erledigt"])}</small>'
+    return (f'<article class="profil"><h3>{e(s["titel"])}</h3><small>{e(klassen_name(s["klasse"]))}</small>'
+            f'{"".join(teile)}{aktion}</article>')
+
+
 def _signale(signale):
     if not signale:
         return ('<p>Derzeit keine Auffälligkeiten. Ein Eintrag erscheint ab '
                 f'{rm.MIN_AUFGABEN} Aufgaben mit {rm.FEHLERQUOTE:.0%} Fehlern, ab {rm.MIN_STIMMEN} Stimmen mit '
                 'einem Drittel „nicht hilfreich“ oder bei jeder Technikmeldung.</p>')
-    zeilen = []
-    for s in signale:
-        details = [f"{e(rm.GRUENDE[g])}: {n}" for g, n in s["gruende"].items() if g in rm.GRUENDE and n]
-        details += [f"{e(typ)}: {n}" for typ, n in s["fehler"]]
-        if (s["unklar"] or 0) >= 0.5:
-            details.append(f'<strong>{s["unklar"]:.0%} ohne erkannte Ursache</strong>')
-        details += [f"häufig: {e(text)} ({n}×)" for text, n in s["antworten"]]
-        texte = "".join(f"<li>{e(text)}</li>" for text in s["texte"][:10])
-        if texte:
-            texte = f'<details><summary>Kommentare ({len(s["texte"])})</summary><ul>{texte}</ul></details>'
-        if s["status"] in rm.OFFEN:
-            aktion = "Bereits übernommen"
-        else:
-            aktion = (f'<form method="post"><input type="hidden" name="bezug" value="{e(s["bezug"])}">'
-                      '<button name="aktion" value="uebernehmen">Übernehmen</button></form>')
-            if s["status"]:
-                aktion += f'<small>zuletzt {rm.STATUS[s["status"]].lower()} am {_tag(s["erledigt"])}</small>'
-        zeilen.append(
-            f'<tr><th>{e(s["titel"])}<br><small>{e(klassen_name(s["klasse"]))}</small></th>'
-            f'<td>{" · ".join(s["anlass"])}</td><td>{s["wrong"]} / {s["n"]} · {_prozent(s["quote"])}</td>'
-            f'<td>{s["nicht_hilfreich"]} / {s["hilfreich"] + s["nicht_hilfreich"]}</td>'
-            f'<td>{"<br>".join(details) or "—"}{texte}</td><td>{aktion}</td></tr>')
-    return ('<p>Übungen und Blätter in der aktuellen Version. Zuerst Technikprobleme, dann nach negativen Stimmen '
-            'und falschen Aufgaben. Das sind Prüfanlässe, keine Urteile.</p>'
-            '<div class="tablewrap"><table class="liste"><thead><tr><th>Übung oder Blatt</th><th>Anlass</th>'
-            '<th>Falsch / Aufgaben</th><th>Nicht hilfreich / Stimmen</th><th>Ursachen</th><th></th></tr></thead>'
-            f'<tbody>{"".join(zeilen)}</tbody></table></div>')
+    return ('<p>Diese Übungen und Blätter lohnen einen Blick: viele falsche Antworten, schlechte Bewertungen oder '
+            'Technikprobleme.</p><p>„Auf die To-do-Liste“ merkt sie zum Überarbeiten vor. An der Übung selbst '
+            'ändert sich dadurch nichts.</p>' + "".join(map(_signal, signale)))
 
 
 def _karte(eintrag, admin):
@@ -165,7 +177,7 @@ def _body(db, settings, lehrer, admin, von, fehler=""):
     if admin:
         signale = rm.signale(db, classroom_reader(settings), lehrer)
         teile.append(f'<h2 id="anlaesse">Wo klemmt es?</h2>{_signale(signale)}')
-    teile.append(f'<h2 id="offen">{"Offen" if admin else "Meine Meldungen"} ({len(offen)})</h2>'
+    teile.append(f'<h2 id="offen">{"To-do-Liste" if admin else "Meine Meldungen"} ({len(offen)})</h2>'
                  + ("".join(offen) or "<p>Nichts offen.</p>"))
     if fertig:
         teile.append(f'<details><summary>Abgeschlossen ({len(fertig)})</summary>{"".join(fertig[:50])}</details>')

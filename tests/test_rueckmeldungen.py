@@ -108,12 +108,12 @@ def test_pruefanlass_aus_auftrag_uebernehmen(client):
     assert melden(wert="nicht-hilfreich", grund="technik", text="Knopf fehlt") == 200
     anmelden(client, "admin")
     seite = client.get(URL).text
-    assert "Technik prüfen" in seite and "Knopf fehlt" in seite
+    assert "Technikproblem gemeldet" in seite and "Knopf fehlt" in seite
     bezug = re.search(r'name="bezug" value="(daten[^"]+)"', seite)[1]
     for _ in range(2):      # Doppelklick legt nichts doppelt an
         assert senden(client, aktion="uebernehmen", bezug=bezug).status_code == 303
     eintrag, = rm.liste(db)
-    assert eintrag["quelle"] == "daten" and "Knopf" not in json.dumps(eintrag) and "Bereits übernommen" in client.get(URL).text
+    assert eintrag["quelle"] == "daten" and "Knopf" not in json.dumps(eintrag) and "Steht auf der To-do-Liste" in client.get(URL).text
     assert senden(client, aktion="uebernehmen", bezug="daten|x|y|z").status_code == 400
     assert "Technik defekt: 1" in client.get("/classroom/auftraege/1").text
 

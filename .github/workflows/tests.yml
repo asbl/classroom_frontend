@@ -24,7 +24,7 @@ jobs:
         run: |
           python -m pip install uv
           uv pip install --system '.[test]' \
-            'classroom-core @ https://github.com/asbl/classroom_core/archive/c94409d9dc73a2ab0c43cb7d5f1c89001a95034b.tar.gz' \
+            'classroom-core @ https://github.com/asbl/classroom_core/archive/769c932bc4fde25893c5bb04677305d1befdd628.tar.gz' \
             'classroom-kursplanung @ https://github.com/asbl/classroom-kursplanung/archive/refs/heads/main.tar.gz' \
             'classroom-lernstand5 @ https://github.com/asbl/classroom-lernstand5/archive/refs/heads/main.tar.gz' \
             'classroom-live-spiele @ https://github.com/asbl/classroom-live-spiele/archive/refs/heads/main.tar.gz' \
