@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 
 from classroom_core import security, teacher
 from classroom_core.config import Settings
@@ -18,6 +19,7 @@ from classroom_core.runtime import learning_lifespan
 from .lerngruppen import alle_freigeben
 from . import classroom
 from .material_domain import register_domain
+from .schuelerportal import fehlerseite
 
 PACKAGE = Path(__file__).parent
 
@@ -64,6 +66,7 @@ def create_app():
     settings = settings_from_env()
     app = FastAPI(title='Classroom', lifespan=lifespan)
     app.state.settings = settings
+    app.add_exception_handler(HTTPException, fehlerseite)
     register_learning_routes(app)
     register_lti(app, classroom)
     classroom.register_classroom(app)

@@ -40,9 +40,9 @@ def test_beitritt_rate_limit(classroom):
                  for _ in range(6)]
         # FREI=4: die ersten 5 Versuche 404, ab dem 6. greift die Bremse (429)
         assert [r.status_code for r in codes] == [404, 404, 404, 404, 404, 429]
-        assert codes[-1].json()["detail"] == "Zu viele Versuche. Bitte warten."
+        assert codes[-1].json()["detail"] == "Zu viele Versuche. Warte ein paar Minuten und versuche es dann noch einmal."
         # unbekannter Code und abgelaufener Code liefern dieselbe Antwort (kein Oracle)
-        assert codes[0].json()["detail"] == "Unbekannter oder abgelaufener Code."
+        assert codes[0].json()["detail"] == "Diesen Code gibt es nicht oder er ist abgelaufen. Prüfe die Eingabe oder frag deine Lehrkraft."
 
 
 def test_csrf_origin_und_logout_post(classroom):

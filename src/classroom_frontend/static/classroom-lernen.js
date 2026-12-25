@@ -255,7 +255,7 @@
       const button = timeline.querySelector('[data-fb-auf="' + token + '"]');
       if (!button) continue;
       const value = stored[key], panel = button.parentNode.querySelector('.fb-panel');
-      button.textContent = value ? 'Feedback ändern' : 'Feedback';
+      button.textContent = value ? 'Bewertung ändern' : 'Wie war’s?';
       panel.querySelectorAll('[data-fb-wert-zu]').forEach(choice => {
         choice.setAttribute('aria-pressed', String(choice.dataset.wert === value));
       });
@@ -405,9 +405,9 @@
       delete feedbackDrafts[token];
       panel.querySelector('.fb-text').value = '';
       initializeFeedback();
-      status('Danke für dein Feedback!');
+      status('Danke für deine Bewertung!');
     } catch {
-      status('Feedback konnte nicht gesendet werden. Bitte noch einmal versuchen.');
+      status('Deine Bewertung wurde nicht gesendet. Bitte noch einmal versuchen.');
     } finally { button.disabled = false; }
   }
 

@@ -94,8 +94,11 @@ def frist(a):
     return " · bis " + ".".join(reversed(a["frist"].split("-"))) + flag
 
 
+STAND = {"offen": "offen", "in_arbeit": "angefangen", "erledigt": "fertig"}
+
+
 def fortschritt(a):
-    return f'{a["fertig"]} / {len(a["details"])} erledigt' + frist(a)
+    return f'{a["fertig"]} / {len(a["details"])} fertig' + frist(a)
 
 
 def profil(daten, kurse):
@@ -105,7 +108,7 @@ def profil(daten, kurse):
         for titel, status, z, tag in a["details"]:
             werte = " · ".join(f"{label} {z[key]}" for key, label in
                 [("selbst", "selbstständig"), ("geloest", "gelöst"), ("falsch", "falsch")] if key in z)
-            teile.append(f'<li>{e(titel)} · {e(status.replace("_", " "))} {e(tag)} {e(werte)}</li>')
+            teile.append(f'<li>{e(titel)} · {e(STAND.get(status, status))} {e(tag)} {e(werte)}</li>')
         teile.append("</ul>")
         if a["text"]:
             teile.append(f'<p>Abgabe · {e(a["zeit"] or "offen")}</p>')

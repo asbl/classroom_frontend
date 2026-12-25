@@ -79,7 +79,7 @@ def _feedback(entry):
         return ""
     token = entry["feedback"]["token"]
     return (f'<span class="fb"><button type="button" class="fb-knopf" data-fb-auf="{token}" '
-            'aria-expanded="false">Feedback</button><span class="fb-panel" hidden>'
+            'aria-expanded="false">Wie war’s?</button><span class="fb-panel" hidden>'
             f'<span class="fb-waehlen"><button type="button" class="fb-wert" data-fb-wert-zu="{token}" '
             'data-wert="hilfreich" aria-pressed="false">Hilfreich</button>'
             f'<button type="button" class="fb-wert" data-fb-wert-zu="{token}" data-wert="nicht-hilfreich" '
