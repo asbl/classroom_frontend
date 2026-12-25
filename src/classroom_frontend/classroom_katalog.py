@@ -103,6 +103,16 @@ def _app_position(karten, teile):
     raise ClassroomError(400, "Diese App, dieser Modus oder diese Stufe ist nicht verfügbar.")
 
 
+def app_stufe(webroot: str, app: str, modus: str, stufe: str) -> dict | None:
+    """{titel, href} einer Stufe aus dem App-Katalog oder None."""
+    karte = _appkatalog(webroot).get(f"{app}.html")
+    for mode in karte["modi"] if karte else []:
+        for level in mode["stufen"]:
+            if (mode["id"], level["id"]) == (modus, stufe):
+                return {"titel": f"{karte['titel']} · {mode['titel']}", "href": f"/klasse-katalog/{level['url']}"}
+    return None
+
+
 def positionen_aus_text(webroot: str, text: str, *, reader: CatalogReader | None = None) -> list[dict]:
     """`app | Datei | Modus | Stufe` oder `Klasse | Stunde | Set | Titel(optional)`.
     Die URL stammt ausschließlich aus dem jeweils veröffentlichten Katalog."""
@@ -206,7 +216,8 @@ def katalog(webroot: str, apps=None, *, reader: CatalogReader | None = None, bil
                                                   "subject": u.get('subject') or direkt.get('subject'),
                                                   "subtopic": u.get('subtopic') or direkt.get('subtopic'),
                                                   "teilthema": direkt.get('teilthema') or u.get('subtopic'),
-                                                  "href": href, "thumb": thumb, "stunde": sid})
+                                                  "href": href, "thumb": thumb, "stunde": sid,
+                                                  "art": u.get("art") or ""})
         stunden = [{"thema": thema, "uebungen": list(karten.values())} for thema, karten in themen.items()]
         if stunden:
             out.append({"klasse": klasse, "stunden": stunden})
@@ -271,7 +282,8 @@ def _paket_karte(varianten, klasse, checkbox):
     titel = varianten[0]["titel"] if len(varianten) == 1 else namen.pop() if len(namen) == 1 else varianten[0]["titel"] + " u. a."
     stufen = [(f"{klasse}|{v['stunde']}|{v['set']}", v["titel"], v["href"]) for v in varianten]
     bild = varianten[0]["thumb"]
-    zeilen = [("kmeta", _klassen_text([int(klasse[-2:])]) if KLASSE_RE.fullmatch(klasse) else klasse)]
+    zeilen = [("kmeta", _klassen_text([int(klasse[-2:])]) if KLASSE_RE.fullmatch(klasse) else klasse),
+              ("kmeta", ", ".join(sorted({v["art"] for v in varianten} - {""})))]
     return _katalogkarte(stufen[0][0], bild, titel, zeilen, [("Übungen", "", "", "", stufen)], checkbox)
 
 
@@ -344,10 +356,13 @@ def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hid
             sammlung_optionen[kennung] = eintrag["titel"]
             sammlung_optionen.update({f"{kennung}:{g}": f"{eintrag['titel']} · Gruppe {g} ({name})"
                                       for g, name in eintrag["gruppen"].items()})
+    if any(u["art"] == "Kopfübung" for k in kat for st in k["stunden"] for u in st["uebungen"]):
+        sammlung_optionen["kopfuebung"] = "Kopfübungen"
     sammlungwahl = auswahlfeld('sammlung', 'Alle Sammlungen', sammlung_optionen, sammlung) if sammlung_optionen else ""
 
     def sichtbar(k, st, u):
-        if sammlung or not fachfilter(u):      # Sammlungen kennzeichnen nur App-Karten
+        # Sammlungen kennzeichnen App-Karten, einzige Ausnahme sind die Kopfübungen.
+        if not fachfilter(u) or (sammlung and (sammlung != "kopfuebung" or u["art"] != "Kopfübung")):
             return False
         if klasse_f and k["klasse"] != klasse_f:
             return False

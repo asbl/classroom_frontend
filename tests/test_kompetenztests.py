@@ -169,3 +169,50 @@ def test_eigene_seite_aus_webroot_und_release(classroom, monkeypatch):  # noqa: 
         assert client.post(url, json={}, headers={"Origin": "https://fremd.example"}).status_code == 403
         assert client.get("/classroom/test/klasse-05/fehlt").status_code == 404
         assert "/classroom/test/klasse-05/sd" in client.get("/classroom").text
+
+
+def test_kopfuebung_im_auftrag(classroom, monkeypatch):  # noqa: F811
+    """Karte und Filter im Katalog, Übungslink nach einem Fehler, schwere Aufgaben für die Lehrkraft."""
+    from classroom_core.classroom_basis import create_auftrag, make_token, token_ablauf, upsert_pseudonym
+
+    kopfuebung = {"schema": "classroom.test/1", "titel": "Kopfübung: <b>", "kompetenzen": [
+        {"id": kid, "titel": titel, "ueben": {"app": app, "modus": "bis20", "stufe": 1},
+         "aufgaben": [{"typ": "eingabe", "text": "Rechne", "felder": [{"vor": "1 + 1 =", "loesung": 2}]}]}
+        for kid, titel, app in (("plus", "Addieren", "addition"), ("minus", "Sub<i>", "gibt_es_nicht"))]}
+    web = classroom / "web"
+    (web / "klasse-06/tests").mkdir(parents=True)
+    (web / "klasse-06/tests/ku.json").write_text(json.dumps(kopfuebung))
+    (web / "klasse-06/tests/sd.json").write_bytes(DATEI)
+    (web / "klasse-06/manifest.json").write_text(json.dumps({"schema": 1, "klasse": "klasse-06", "stunden": [
+        {"id": "eins", "titel": "S", "datum": "2026-12-01", "thema": "Zahlen", "material": [], "uebungen": [
+            {"set": "test-ku", "titel": "Kopfübung", "titel_alt": "Kopfübung Zahlen", "art": "Kopfübung", "url": "/klasse-06/tests/ku.json"},
+            {"set": "test-sd", "titel": "Teste dich", "titel_alt": "Teste dich", "url": "/klasse-06/tests/sd.json"}]}]}))
+    (web / "klasse-katalog").mkdir()
+    (web / "klasse-katalog/katalog.json").write_text(json.dumps({"addition.html": {
+        "app": "addition.html", "titel": "Kopfrechnen", "thema": "Addition", "subject": "mathematik", "klassen": [6], "bild": "",
+        "modi": [{"id": "bis20", "titel": "Bis 20", "stufen": [{"id": "1", "titel": "Leicht", "url": "apps/addition.html?stufe=1"}]}]}}))
+    monkeypatch.setenv("OM_WEBROOT", str(web))
+    settings = Settings.from_env()
+    with TestClient(create_app(), base_url="https://classroom.example.org") as client:
+        _login(client)
+        alle, gefiltert = client.get("/classroom").text, client.get("/classroom?sammlung=kopfuebung").text
+        assert "Teste dich" in alle and "Kopfübung Zahlen" in alle and "Kopfübungen</option>" in alle
+        assert "Kopfübung Zahlen" in gefiltert and "Teste dich" not in gefiltert and "Leicht" not in gefiltert
+
+        db = client.app.state.db
+        auftrag, _ = create_auftrag(db, settings, lehrer_id=1, titel="A", modus="code", expires="2099-12-31", positionen=[
+            {"klasse": "klasse-06", "stunde": "eins", "set": "test-ku", "url": "/klasse-06/tests/ku.json", "titel": "Kopfübung"}])
+        url, detail = "/classroom/test/klasse-06/ku?pos=0", f"/classroom/auftraege/{auftrag['id']}"
+        for name, eingabe in (("Fuchs", "3"), ("Dachs", "2"), ("Luchs", "9")):
+            assert "Welche Aufgabe fiel schwer?" not in client.get(detail).text
+            upsert_pseudonym(db, auftrag["id"], name, "code")
+            auth = {"Authorization": "Bearer " + make_token(settings, auftrag["id"], name, token_ablauf(settings, auftrag["expires"]))}
+            for kid, antwort in (("plus", eingabe), ("minus", "2" if name == "Fuchs" else "0")):
+                fassung = _start(client, url, auth, [kid])
+                k, = client.post(url, headers=auth, json={"kompetenzen": [kid], "attempt": fassung["attempt"],
+                                                          "antworten": {f"{kid}/1": [antwort]}}).json()["kompetenzen"]
+                erwartet = ({"titel": "Kopfrechnen · Bis 20", "href": "/klasse-katalog/apps/addition.html?stufe=1"}
+                            if kid == "plus" and eingabe != "2" else None)
+                assert k.get("ueben") == erwartet
+        seite = client.get(detail).text
+        assert "Welche Aufgabe fiel schwer?" in seite and "Sub&lt;i&gt;: 33% richtig" in seite and "3 Personen" in seite
