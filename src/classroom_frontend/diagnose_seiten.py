@@ -8,6 +8,7 @@ je Kompetenz in den Übungsrunden und es braucht keine eigene Tabelle. Plugins e
 import json
 import random
 import re
+from collections import Counter
 from datetime import date
 from html import escape
 
@@ -69,7 +70,7 @@ def tests(settings):
 
 def stand(db, gid):
     """Neuestes Ergebnis je Kompetenz: (Spalten {(test, id): (Kompetenz, Testname)},
-    {(mitglied, test, id): (Punkte, möglich, Zeit)}).
+    {(mitglied, test, id): (Punkte, möglich, Zeit, erkannte Fehler)}).
 
     Je Diagnoseauftrag zählt der vom Server gewertete erste Versuch."""
     spalten, werte = {}, {}
@@ -82,15 +83,15 @@ def stand(db, gid):
                 spalten[kompetenz[i]] = (pos["titel"], d.get("titel") or d["test"])
         if not kompetenz:
             continue
-        for mid, pos, n, ok, zeit in db.execute("""SELECT m.id,r.pos,json_extract(r.daten,'$.bearbeitet'),
-                json_extract(r.daten,'$.geloest'),r.erstellt FROM classroom_runden r
+        for mid, pos, n, ok, zeit, fehler in db.execute("""SELECT m.id,r.pos,json_extract(r.daten,'$.bearbeitet'),
+                json_extract(r.daten,'$.geloest'),r.erstellt,json_extract(r.daten,'$.fehler') FROM classroom_runden r
                 JOIN classroom_pseudonyme p ON p.id=r.pseudonym_id AND p.quelle='gruppe'
                 JOIN classroom_mitglieder m ON m.gruppe=? AND m.kuerzel=p.pseudonym
                 WHERE p.auftrag_id=? AND r.runde='diagnose'""", (gid, aid)):
             if pos in kompetenz and n:
                 schluessel = (mid, *kompetenz[pos])
                 if schluessel not in werte or zeit >= werte[schluessel][2]:
-                    werte[schluessel] = (ok or 0, n, zeit)
+                    werte[schluessel] = (ok or 0, n, zeit, json.loads(fehler or "[]"))
     return spalten, werte
 
 
@@ -115,6 +116,12 @@ def _karten(alle, gid):
     return "".join(karten)
 
 
+def _fehler(namen):
+    """Erkannte Fehler einer Zelle, häufige zuerst. Mehrfach heißt: eher ein Muster als ein Versehen."""
+    return "".join(f'<small class="quelle">{escape(name)}{f" ({n}-mal)" if n > 1 else ""}</small>'
+                   for name, n in Counter(namen).most_common())
+
+
 def _raster(personen, spalten, werte, gid):
     if not spalten:
         return ""
@@ -133,7 +140,8 @@ def _raster(personen, spalten, werte, gid):
         zellen = []
         for test, kid in spalten:
             w = werte.get((mid, test, kid))
-            zellen.append(f'<td class="st-{"erledigt" if bestanden(w[0], w[1]) else "in_arbeit"}">{w[0]}/{w[1]}</td>'
+            zellen.append(f'<td class="st-{"erledigt" if bestanden(w[0], w[1]) else "in_arbeit"}">{w[0]}/{w[1]}'
+                          f'{_fehler(w[3])}</td>'
                           if w else "<td>–</td>")
         zeilen.append(f"<tr><th>{escape(alias)}</th>{''.join(zellen)}</tr>")
     return ('<h2>Stand</h2><div class="tablewrap"><table class="liste matrix"><thead><tr><th>Kürzel</th>'

@@ -1,10 +1,12 @@
 """Diagnose & Förderung: Test vergeben, Stand je Kompetenz, Förderung mit Nutzungsübersicht."""
 
+import copy
 import json
 import re
 import shutil
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 import classroom_frontend
@@ -85,8 +87,21 @@ def test_druck_zeichnet_auszeichnungen_und_maskiert():
     assert _text("x^{2} + frac{1}{2} <b>") == "x<sup>2</sup> + <sup>1</sup>⁄<sub>2</sub> &lt;b&gt;"
 
 
-def test_server_wertet_den_ersten_versuch_ohne_loesungen(classroom, monkeypatch):  # noqa: F811
+def test_fehler_erscheinen_nur_fuer_die_lehrkraft():
+    from classroom_frontend.diagnose_seiten import _raster
+    werte = {(1, "t", "1"): (0, 4, "", ["Übertrag <b>", "Null", "Null"])}
+    html = _raster([(1, "Fuchs")], {("t", "1"): ("Plus", "T")}, werte, 1)
+    assert '0/4<small class="quelle">Null (2-mal)</small><small class="quelle">Übertrag &lt;b&gt;</small>' in html
+
+
+@pytest.mark.parametrize("fehler", [False, True])
+def test_server_wertet_den_ersten_versuch_ohne_loesungen(classroom, monkeypatch, fehler):  # noqa: F811
     monkeypatch.setenv("OM_WEBROOT", str(classroom / "web"))
+    if fehler:
+        test = copy.deepcopy(TEST)
+        test["kompetenzen"][0]["aufgaben"][0]["felder"][1]["falsch"] = [
+            {"wert": 0, "fehler": "Halbiert <b>", "hinweis": "Addiere."}]
+        monkeypatch.setitem(globals(), "TEST", test)
     _webroot()
     with TestClient(create_app(), base_url="https://classroom.example.org") as client:
         _login(client)
@@ -109,9 +124,16 @@ def test_server_wertet_den_ersten_versuch_ohne_loesungen(classroom, monkeypatch)
 
         erster = versuch(["2", "0"])["kompetenzen"][0]
         assert erster["richtig"] == 1 and erster["aufgaben"][0]["loesung"] == []
+        assert "Halbiert" not in json.dumps(erster)
         versuch(["2", "4"])
         daten = [json.loads(r[0]) for r in db.execute("SELECT daten FROM classroom_runden WHERE runde='diagnose'")]
         assert [(d["geloest"], d["bearbeitet"]) for d in daten] == [(1, 2)]
+        if fehler:
+            assert daten[0]["fehler"] == ["Halbiert <b>"]
+            eigener = client.get("/api/classroom/auftrag", headers=auth)
+            assert eigener.status_code == 200 and "Halbiert" not in eigener.text
+            html = client.get("/classroom/diagnose?gruppe=1").text
+            assert '1/2<small class="quelle">Halbiert &lt;b&gt;</small>' in html
         falsch = client.put("/api/classroom/fortschritt", headers=auth, json={"pos": 1, "status": "erledigt",
             "runde": "diagnose", "zaehler": {"bearbeitet": 2, "geloest": 2, "selbst": 2, "falsch": 0}})
         assert falsch.status_code == 400
