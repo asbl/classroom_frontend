@@ -36,3 +36,5 @@ jobs:
           node-version: "22"
       - run: node tests/classroom_lernen.test.js
       - run: node tests/kompetenztest.test.js
+      - run: node tests/classroom_helpers.test.js
+      - run: node tests/player-host.test.js

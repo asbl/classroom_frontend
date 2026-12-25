@@ -1,5 +1,17 @@
 (() => {
   'use strict';
+
+  function auswahlText(anzahl) {
+    return anzahl + (anzahl === 1 ? ' Übung' : ' Übungen') + ' ausgewählt';
+  }
+
+  function titelFehler(titel, laenge, max) {
+    return titel.length + (laenge ? laenge + 3 : 0) > max ? 'Bitte den Titel kürzen.' : '';
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = {auswahlText, titelFehler};
+  if (typeof document === 'undefined') return;
+
   const id = name => document.getElementById(name);
   if (document.querySelector('.cockpit')) {
     function aufklappen() {
@@ -197,14 +209,14 @@
         wahl.indeterminate = !wahl.checked && felder.some(box => box.checked);
       }
       const anzahl = form.querySelector('output');
-      if (anzahl) anzahl.textContent = n + (n === 1 ? ' Übung' : ' Übungen') + ' ausgewählt';
+      if (anzahl) anzahl.textContent = auswahlText(n);
       submit.disabled = !n || n > Number(submit.dataset.limit);
       submit.textContent = n > Number(submit.dataset.limit) ? 'Maximal ' + submit.dataset.limit + ' Übungen wählen' :
         n ? 'Auftrag mit ' + n + (n === 1 ? ' Übung' : ' Übungen') + ' erstellen' : 'Bitte Übungen auswählen';
       gruppe.disabled = form.elements.modus.disabled = Boolean(wahl?.value);
       if (wahl?.value) form.elements.modus.value = 'code';
       const laenge = wahl?.value ? wahl.selectedOptions[0].text.length : gruppe.value.trim().length;
-      titel.setCustomValidity(titel.value.length + (laenge ? laenge + 3 : 0) > max ? 'Bitte den Titel kürzen.' : '');
+      titel.setCustomValidity(titelFehler(titel.value, laenge, max));
       for (const button of form.querySelectorAll('.auswahl-wechsel')) {
         const alle = boxes(button.closest('fieldset') || form).every(b => b.checked);
         button.textContent = alle ? 'Auswahl aufheben' : 'Alle auswählen';

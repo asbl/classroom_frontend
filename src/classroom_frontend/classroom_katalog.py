@@ -7,11 +7,16 @@ import html
 import json
 import re
 from urllib.parse import parse_qs, urlsplit
-from pathlib import Path
 from fastapi import Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from classroom_core.manifest import stunden_aliasse, stunden_id
-from classroom_core.catalog import CatalogReader, classroom_reader, webroot_reader
+from classroom_core.catalog import (
+    AppCatalogReader,
+    CatalogReader,
+    app_catalog_reader,
+    classroom_reader,
+    webroot_reader,
+)
 from classroom_core.classroom_basis import (
     ClassroomError,
     DEFAULT_EXPIRES_DAYS,
@@ -61,30 +66,11 @@ def _app_titel(manifest: dict) -> dict:
     return titel
 
 
-# Datei-Cache des App-Katalogs nach (mtime, size). Klassenmanifeste liest ausschließlich der
-# Inhaltskatalog von classroom_core (CatalogReader, ADR 0001).
-_json_cache: dict[str, tuple] = {}
-
-
-def _gelesen(path: Path):
-    try:
-        stat = path.stat()
-    except OSError:
-        return None
-    key = (stat.st_mtime_ns, stat.st_size)
-    treffer = _json_cache.get(str(path))
-    if treffer and treffer[0] == key:
-        return treffer[1]
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    _json_cache[str(path)] = (key, data)
-    return data
-
-
-def _appkatalog(webroot: str) -> dict:
-    data = _gelesen(Path(webroot) / "klasse-katalog" / "katalog.json")
+def _appkatalog(webroot: str, *, reader: AppCatalogReader | None = None) -> dict:
+    """Kompatibilitätssicht auf den App-Katalog; Dateizugriff liegt im Core-Reader."""
+    if reader is None:
+        reader = app_catalog_reader(webroot)
+    data = reader.read()
     return data if isinstance(data, dict) else {}
 
 
@@ -103,9 +89,10 @@ def _app_position(karten, teile):
     raise ClassroomError(400, "Diese App, dieser Modus oder diese Stufe ist nicht verfügbar.")
 
 
-def app_stufe(webroot: str, app: str, modus: str, stufe: str) -> dict | None:
+def app_stufe(webroot: str, app: str, modus: str, stufe: str, *,
+              reader: AppCatalogReader | None = None) -> dict | None:
     """{titel, href} einer Stufe aus dem App-Katalog oder None."""
-    karte = _appkatalog(webroot).get(f"{app}.html")
+    karte = _appkatalog(webroot, reader=reader).get(f"{app}.html")
     for mode in karte["modi"] if karte else []:
         for level in mode["stufen"]:
             if (mode["id"], level["id"]) == (modus, stufe):
@@ -113,7 +100,8 @@ def app_stufe(webroot: str, app: str, modus: str, stufe: str) -> dict | None:
     return None
 
 
-def positionen_aus_text(webroot: str, text: str, *, reader: CatalogReader | None = None) -> list[dict]:
+def positionen_aus_text(webroot: str, text: str, *, reader: CatalogReader | None = None,
+                        app_reader: AppCatalogReader | None = None) -> list[dict]:
     """`app | Datei | Modus | Stufe` oder `Klasse | Stunde | Set | Titel(optional)`.
     Die URL stammt ausschließlich aus dem jeweils veröffentlichten Katalog."""
     if reader is None:
@@ -127,7 +115,7 @@ def positionen_aus_text(webroot: str, text: str, *, reader: CatalogReader | None
         teile = [t.strip() for t in zeile.split("|")]
         if teile[0] == "app":
             if karten is None:
-                karten = _appkatalog(webroot)
+                karten = _appkatalog(webroot, reader=app_reader)
             out.append(_app_position(karten, teile))
             continue
         if len(teile) < 3:
@@ -185,10 +173,11 @@ def _abgedeckt(karte, klasse, url):
     return False
 
 
-def katalog(webroot: str, apps=None, *, reader: CatalogReader | None = None, bild=None) -> list[dict]:
+def katalog(webroot: str, apps=None, *, reader: CatalogReader | None = None, bild=None,
+            app_reader: AppCatalogReader | None = None) -> list[dict]:
     """Öffentliche Karten nach Fachthema, ohne Unterrichts- oder Materialdaten."""
     if apps is None:
-        apps = _appkatalog(webroot)
+        apps = _appkatalog(webroot, reader=app_reader)
     out = []
     if reader is None:
         reader = webroot_reader(webroot)
@@ -305,9 +294,10 @@ def _app_karte(karte, modi, checkbox, suche=""):
     return _katalogkarte(f"app|{karte['app']}|", pfad(karte["bild"] or modi[0].get("bild")), karte["titel"], zeilen, bereiche, checkbox)
 
 
-def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hidden="", *, reader=None, sichtbar_werte=None):
+def _auswahl(request, app, checkbox=False, filter_action="/classroom", extra_hidden="", *, reader=None,
+             sichtbar_werte=None, app_reader: AppCatalogReader | None = None):
     root = app.state.settings.webroot
-    apps = _appkatalog(root)
+    apps = _appkatalog(root, reader=app_reader)
     if reader is None:
         reader = classroom_reader(app.state.settings)
     kat = katalog(root, apps, reader=reader,

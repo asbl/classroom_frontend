@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from classroom_frontend import bereichskonten
 from classroom_frontend.main import create_app
 
-from test_security import ADMIN_PASSWORT, classroom  # noqa: F401  (Fixture)
+from support import ADMIN_PASSWORT
 
 BASIS = "https://classroom.example.org"
 FORMULAR = 'name="password"'

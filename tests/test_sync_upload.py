@@ -2,8 +2,7 @@
 import pytest
 
 from classroom_frontend.dateiabgabe import LIMIT
-from test_ansichten import classroom, _login  # noqa: F401  Fixture
-from test_cockpit import B, FORM, P, gruppe
+from support import B, FORM, P, _login
 
 
 def test_upload(gruppe, scanner):

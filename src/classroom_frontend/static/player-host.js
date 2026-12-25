@@ -93,5 +93,8 @@
     }
   };
 
-  g.PlayerHost = host;
-})(typeof window !== 'undefined' ? window : this);
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {istLegacy, istVertrag, istXapi, host};
+  }
+  if (typeof window !== 'undefined') g.PlayerHost = host;
+})(typeof window !== 'undefined' ? window : globalThis);

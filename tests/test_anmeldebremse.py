@@ -5,7 +5,7 @@ import time
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
-from test_security import ADMIN_PASSWORT, classroom  # noqa: F401
+from support import ADMIN_PASSWORT
 
 from classroom_core import anmeldebremse, totp
 from classroom_core.classroom_basis import create_auftrag

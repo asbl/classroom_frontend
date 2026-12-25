@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from classroom_core.catalog.release import ReleaseError, release_reader
 from classroom_core.catalog.schema_v1 import KLASSE_RE
-from classroom_core.view_releases import _selection, read_artifact
+from classroom_core.view_releases import select_release_details
 
 from .classroom_konten import _cr_page, _cr_require
 from .release_seiten import (GUELTIG, KOPIE_DECK, _adresse, _berechtigt, _fehlt, _material, _ticket_lesen)
@@ -55,9 +55,9 @@ def _vorlagen(settings):
         stand = reader.store.state(scope)["current"]
         if not stand:
             continue
-        *_, envelope = _selection(settings.release_root, scope, "material", stand, True)
-        for p, eintrag in _material(envelope.catalog):
-            summe = (envelope.catalog.version_of(p).props.get("hashes") or {}).get("viewer")
+        selection = select_release_details(settings.release_root, scope, "material", stand, preview=True)
+        for p, eintrag in _material(selection.catalog):
+            summe = (selection.catalog.version_of(p).props.get("hashes") or {}).get("viewer")
             if eintrag.get("kind") == "presentation" and eintrag.get("deck") and summe:
                 yield scope, stand, p, eintrag, summe
 
@@ -66,11 +66,11 @@ def _vorlage(settings, klasse: str, deck: str):
     """(Titel, Deck, Betrachter) der freigegebenen Präsentation oder None."""
     for scope, stand, _, eintrag, summe in _vorlagen(settings):
         if scope == klasse and eintrag["deck"] == deck:
-            _, directory, _, selected, _, _, envelope = _selection(
-                settings.release_root, scope, "material", stand, True)
+            selection = select_release_details(
+                settings.release_root, scope, "material", stand, preview=True)
             href = f"{scope}/{deck}"
             titel = eintrag.get("titel") or eintrag.get("name") or "Präsentation"
-            return titel, read_artifact(directory, selected, href, envelope.artifacts[href]), summe
+            return titel, selection.read_artifact(href), summe
     return None
 
 

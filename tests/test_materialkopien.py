@@ -11,7 +11,7 @@ from classroom_frontend.classroom_konten import _hash_pass
 from classroom_frontend.main import create_app
 from classroom_frontend.release_seiten import betrachter_sichern
 
-from test_ansichten import ADMIN_PASSWORT, _login, _publish, classroom  # noqa: F401  Fixture
+from support import ADMIN_PASSWORT, _login, _publish
 
 DECK = "folien/x/tafel.excalidraw"
 ORIGIN = {"Origin": "https://classroom.example.org"}

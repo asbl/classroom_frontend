@@ -12,7 +12,7 @@ from classroom_core.classroom_basis import rotate_code
 from classroom_core.config import Settings
 from classroom_frontend.main import create_app
 
-from test_ansichten import _login, classroom  # noqa: F401
+from support import _login
 
 TEST = {"schema": "classroom.test/1", "titel": "Startklar <b>", "kompetenzen": [
     {"id": nr, "titel": titel, "aufgaben": [{"typ": "eingabe", "text": "Rechne",

@@ -5,6 +5,26 @@
    der aggregierte Fortschritt (Status + Zähler), nie Rohantworten. */
 (function () {
   'use strict';
+  function tokenAusHashWert(hash) {
+    var m = /(?:^|[#&])cr=([^&]*)/.exec(hash || '');
+    return m ? decodeURIComponent(m[1]) : null;
+  }
+
+  function codeLaengeAusWert(wert) {
+    return String(wert == null ? '' : wert).replace(/[\s-]/g, '').length;
+  }
+
+  function istErlaubteUebungUrl(url, origin) {
+    return url.origin === origin && (
+      /^\/klasse-(?:katalog|\d{2})\/apps\/[a-z0-9_]+\.html$/.test(url.pathname) ||
+      /^\/classroom\/test\/klasse-(?:katalog|\d{2})\/[a-z0-9-]+$/.test(url.pathname));
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {esc, tokenAusHash: tokenAusHashWert, codeLaengeAusWert, istErlaubteUebungUrl};
+  }
+  if (typeof window === 'undefined') return;
+
   var g = window;
   var TOKEN_KEY = 'om-cr-token';
   var sitzung = { token: '', offen: [] };
@@ -25,8 +45,7 @@
   }
 
   function tokenAusHash() {
-    var m = /(?:^|[#&])cr=([^&]*)/.exec(g.location.hash || '');
-    return m ? decodeURIComponent(m[1]) : null;
+    return tokenAusHashWert(g.location.hash);
   }
   function sichern() {
     try {
@@ -185,8 +204,7 @@
 
   function oeffnen(position, index, vorher) {
     const url = new URL(position.href, location.href);
-    if (url.origin !== location.origin || !(/^\/klasse-(?:katalog|\d{2})\/apps\/[a-z0-9_]+\.html$/.test(url.pathname) ||
-        /^\/classroom\/test\/klasse-(?:katalog|\d{2})\/[a-z0-9-]+$/.test(url.pathname))) {
+    if (!istErlaubteUebungUrl(url, location.origin)) {
       status('Diese Übung kann hier nicht geöffnet werden. Bitte frag deine Lehrkraft.', true);
       return;
     }
@@ -359,7 +377,7 @@
   }
 
   // Codes von der Tafel haben 6, Codes von der Karte 12 Zeichen.
-  function codeLaenge() { return $('code-input').value.replace(/[\s-]/g, '').length; }
+  function codeLaenge() { return codeLaengeAusWert($('code-input').value); }
 
   async function beitritt(ev) {
     const laenge = codeLaenge();

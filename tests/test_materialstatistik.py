@@ -1,12 +1,15 @@
 """Materialcodes erscheinen als Lerngruppe mit Statistik; fremde Lehrkräfte sehen nichts."""
 import json
+from contextlib import closing
 
 from fastapi.testclient import TestClient
 
+from classroom_core import db as datenbank
 from classroom_core.codes import create_code
 from classroom_core.view_store import grant_access
+from classroom_frontend import materialstatistik
 from classroom_frontend.main import create_app
-from test_ansichten import classroom, _catalog, _create, _login, _publish
+from support import _catalog, _create, _login, _publish
 
 
 def _event(db, code_id, art, data, set_id=None):
@@ -55,3 +58,29 @@ def test_codegruppe_als_lerngruppe(classroom):
         assert client.post("/classroom/gruppen", data={"klasse": "klasse-05", "codegruppe": "5c"}).status_code == 409
         own = client.post("/classroom/gruppen", data={"name": "5c"})
         assert own.status_code == 200 and 'id="material"' not in own.text
+
+
+def test_auswerten_buendelt_eventabfragen(tmp_path):
+    class CountingConnection:
+        def __init__(self, db):
+            self.db = db
+            self.queries = []
+
+        def execute(self, sql, parameters=()):
+            self.queries.append(sql)
+            return self.db.execute(sql, parameters)
+
+    with closing(datenbank.connect(tmp_path / "material.db")) as db:
+        db.executescript("""
+            INSERT INTO codes(id,hash,label,klasse,lerngruppe,expires,created) VALUES
+              (1,'h1','A','klasse-05','5a','2099-01-01','2026'),
+              (2,'h2','B','klasse-05','5a','2099-01-01','2026');
+        """)
+        _event(db, 1, "task", {"ok": 1}, "s1")
+        _event(db, 2, "session", {})
+        counting = CountingConnection(db)
+        gesamt, _, personen, _ = materialstatistik._auswerten(
+            counting, [(1, "A", "einzeln"), (2, "B", "einzeln")], {})
+        assert len(counting.queries) == 1
+        assert gesamt["aufgaben"] == 1 and gesamt["anmeldungen"] == 1
+        assert personen[1]["aufgaben"] == 1 and personen[2]["anmeldungen"] == 1
