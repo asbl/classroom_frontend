@@ -12,9 +12,10 @@ from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.exceptions import HTTPException
 
+from classroom_core import anmeldebremse
 from classroom_core.classroom_basis import asset_version, hash_join_code, make_token, token_ablauf
 from classroom_core.gruppen import eintragen
-from .classroom_konten import _cr_bremse, _cr_require, _ip
+from .classroom_konten import _cr_require
 from . import dateiabgabe, virenpruefung
 from .cockpit import aufgaben, fortschritt, h5p, inhalte, oeffentlich, profil
 
@@ -71,14 +72,17 @@ def _neue_rueckmeldungen(db, mid, liste, merken):
     return neu
 
 
-def _session(db, request):
-    digest = sha256(request.cookies.get(COOKIE, "").encode()).hexdigest()
-    row = db.execute("""SELECT m.id,m.gruppe,m.kuerzel,g.lehrer_id FROM classroom_portal s
+def person_zu(db, digest):
+    return db.execute("""SELECT m.id,m.gruppe,m.kuerzel,g.lehrer_id FROM classroom_portal s
         JOIN classroom_mitglieder m ON m.id=s.mitglied JOIN classroom_gruppen g ON g.id=m.gruppe
         JOIN classroom_lehrer l ON l.id=g.lehrer_id
         WHERE l.aktiv=1 AND m.ticket IS NOT NULL AND s.digest=? AND s.bis>unixepoch()
         AND NOT EXISTS(SELECT 1 FROM classroom_archiv WHERE gruppe=m.gruppe)""", (digest,)).fetchone()
-    return digest, row
+
+
+def _session(db, request):
+    digest = sha256(request.cookies.get(COOKIE, "").encode()).hexdigest()
+    return digest, person_zu(db, digest)
 
 
 def _liste(db, gid, mid):
@@ -158,11 +162,10 @@ def registrieren(app):
     @app.post(URL + "/login")
     async def login(request: Request):
         db, settings = app.state.db, app.state.settings
-        key = "portal:" + _ip(request)
-        bremse = _cr_bremse(app)
-        if bremse.wartezeit(key):
-            return _login("Zu viele Versuche. Warte ein paar Minuten und versuche es dann noch einmal.", 429)
         code = str((await request.form()).get("code", ""))
+        versuch = anmeldebremse.beitritt(app, request)
+        if versuch.wartezeit():
+            return _login("Zu viele Versuche. Warte ein paar Minuten und versuche es dann noch einmal.", 429)
         tafel = "".join(code.split()).replace("-", "").upper()
         if len(tafel) == 6 and tafel.isascii() and tafel.isalnum():
             return RedirectResponse("/classroom.html#code=" + tafel, 303, headers=HEADERS)
@@ -173,13 +176,13 @@ def registrieren(app):
                 AND NOT EXISTS(SELECT 1 FROM classroom_archiv WHERE gruppe=m.gruppe)""",
                              (hash_join_code(code, settings.code_pepper),)).fetchone()
             if not row:
-                bremse.fehlschlag(key)
+                versuch.fehlschlag()
                 return _login("Diesen Code gibt es nicht oder er ist gesperrt. Prüfe deine Karte oder frag deine Lehrkraft.", 403)
             alt, _ = _session(db, request)
             db.execute("DELETE FROM classroom_portal WHERE digest=? OR bis<=unixepoch()", (alt,))
             db.execute("INSERT INTO classroom_portal VALUES(?,?,?)",
                        (sha256(token.encode()).hexdigest(), row[0], int(time.time()) + 8*3600))
-        bremse.erfolg(key)
+        versuch.erfolg()
         response = RedirectResponse(URL, 303, headers=HEADERS)
         response.set_cookie(COOKIE, token, httponly=True, secure=settings.base_url.startswith("https:"),
                             samesite="strict", path=URL)

@@ -2,7 +2,7 @@
    Öffnet das Material im iframe, empfängt postMessage der App und schickt sie als
    Roh-Nachricht an POST /api/player/legacy (Übersetzung server-seitig via adapters.py).
    Vertrags-Events (protocol classroom.player/1) gehen an POST /api/player/events.
-   Absenderprüfung: Origin muss gleich und Quelle das eigene iframe sein. */
+   Absenderprüfung: Quelle muss das eigene iframe sein. Lernapps in der Sandbox haben die Herkunft „null“. */
 (function (g) {
   'use strict';
 
@@ -37,7 +37,7 @@
       zustand.online = () => host._flush(zustand, false);
       g.addEventListener('online', zustand.online);
       zustand.listener = (event) => {
-        if (event.origin !== g.location.origin || event.source !== frame.contentWindow) return;
+        if (![g.location.origin, 'null'].includes(event.origin) || event.source !== frame.contentWindow) return;
         const d = event.data;
         if (istLegacy(d)) host._senden(zustand, '/api/player/legacy', { attempt_id: zustand.attemptId, messages: [d] });
         else if (istVertrag(d)) host._senden(zustand, '/api/player/events', { attempt_id: zustand.attemptId, events: [d] });

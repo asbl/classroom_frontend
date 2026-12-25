@@ -126,7 +126,9 @@ def test_unterricht_beamer_und_kopie(classroom, monkeypatch):
                              json={"status": "erledigt", "pos": 0, "ms": (i+1)*30000, "runde": "eins",
                                    "zaehler": {"bearbeitet": 3, "geloest": 2, "selbst": 1, "falsch": 1}})
             assert res.status_code == 200
-        assert client.post("/api/classroom/beitreten", json=beitritt).json()["fortschritt"][0]["status"] == "erledigt"
+        zurueck = beitritt | {"rueckkehrcode": client.get("/api/classroom/auftrag", headers={
+            "Authorization": "Bearer " + token}).json()["rueckkehrcode"]}
+        assert client.post("/api/classroom/beitreten", json=zurueck).json()["fortschritt"][0]["status"] == "erledigt"
         assert client.get(pfad + "/matrix.json?anzahl=1").json() == {"anzahl": 3}
         matrix = client.get(pfad + "/matrix.json").json()
         assert "3</strong>Fertig" in matrix["zahlen"]

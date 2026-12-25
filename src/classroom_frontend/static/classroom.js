@@ -73,7 +73,7 @@
     $('uebung').close();
     $('positionen').replaceChildren();
     $('beitritt-form').reset();
-    gruppe = false;
+    gruppe = vergeben = false;
     zugangsart();
     $('code-fehler').textContent = $('pseudonym-fehler').textContent = '';
     aktuell = null;
@@ -133,6 +133,8 @@
     $('auftrag-titel').textContent = data.auftrag.titel;
     $('portal-link').hidden = data.quelle !== 'gruppe';
     $('mein-pseudonym').textContent = data.pseudonym;
+    $('rueckkehr').hidden = !data.rueckkehrcode;
+    $('mein-rueckkehrcode').textContent = data.rueckkehrcode || '';
     $('zugang').textContent = data.quelle === 'lti' ? 'Moodle' : data.quelle === 'gruppe' ? 'Lerngruppe' : 'Freies Üben';
     $('auftrag-ablauf').textContent = data.auftrag.expires.split('-').reverse().join('.');
     const pos = data.auftrag.positionen;
@@ -211,51 +213,70 @@
       if (aktiv.token) url.hash = 'cr=' + encodeURIComponent(aktiv.token);
     }
     $('rundenstatus').textContent = '';
-    frame.onload = () => {
-      const fenster = frame.contentWindow;
-      const engine = fenster.LA || fenster.IA || fenster.ClassroomTest;
-      if (!engine?.ext?.register) {
-        $('rundenstatus').textContent = 'Bitte Status nach dem Üben selbst setzen.';
-        return;
-      }
-      engine.ext.register({ name: 'classroom', round(summary, context) {
-        if (!dialog.open || !frame.isConnected || aktiv !== sitzung || frame.contentWindow !== fenster) return;
-        const { total, correct } = summary;
-        const geloest = fenster.LA ? context.round.entries.filter(entry => !entry.rep && entry.ok).length
-          : correct + summary.withHelp;
-        if (![total, correct, geloest].every(Number.isSafeInteger) || total < 1 || total > 100000 ||
-            correct < 0 || correct > geloest || geloest > total) return;
-        const entries = context.round?.entries ?? context.shell?.round?.entries ?? [];
-        const counts = new Map();
-        for (const entry of entries) {
-          if (!Array.isArray(entry.err)) continue;
-          for (const code of entry.err.slice(0, 10)) {
-            if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code)) {
-              counts.set(code, (counts.get(code) || 0) + 1);
-            }
+    const gueltig = () => dialog.open && frame.isConnected && aktiv === sitzung;
+    const runde = (summary, entries, mathe) => {
+      if (!gueltig()) return;
+      const { total, correct } = summary;
+      const geloest = mathe ? entries.filter(entry => !entry.rep && entry.ok).length
+        : correct + summary.withHelp;
+      if (![total, correct, geloest].every(Number.isSafeInteger) || total < 1 || total > 100000 ||
+          correct < 0 || correct > geloest || geloest > total) return;
+      const counts = new Map();
+      for (const entry of entries) {
+        if (!Array.isArray(entry.err)) continue;
+        for (const code of entry.err.slice(0, 10)) {
+          if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code)) {
+            counts.set(code, (counts.get(code) || 0) + 1);
           }
         }
-        const vollstaendig = entries.filter(entry => !entry.rep).length === total;
-        const gewertet = vollstaendig ? entries : [];
-        const zeiten = gewertet.map(entry => entry.ms);
-        const ms = vollstaendig && zeiten.every(wert => Number.isFinite(wert) && wert >= 0)
-          ? Math.round(zeiten.reduce((summe, wert) => summe + Math.min(wert, 21600000), 0)) : undefined;
-        const bearbeitet = vollstaendig ? entries.length : total;
-        const richtig = vollstaendig ? entries.filter(entry => entry.ok).length : geloest;
-        const selbst = vollstaendig ? entries.filter(entry => entry.ok && !entry.hint).length : correct;
-        meldung(index, 'erledigt', { bearbeitet, geloest: richtig, selbst, falsch: bearbeitet - richtig, ms,
-          wiederholungen: bearbeitet - total },
-          counts.size ? Object.fromEntries([...counts].slice(0, 40)) : undefined);
-        $('weiter').hidden = naechste(index) < 0;
-        $('wiederholen').hidden = false;
-        $('rundenfeedback').replaceChildren(feedbackForm(index, aktuell.fortschritt?.find(f => f.pos === index)));
-        $('rundenstatus').textContent = `${geloest} von ${total} richtig · ${correct} selbstständig`;
+      }
+      const vollstaendig = entries.filter(entry => !entry.rep).length === total;
+      const gewertet = vollstaendig ? entries : [];
+      const zeiten = gewertet.map(entry => entry.ms);
+      const ms = vollstaendig && zeiten.every(wert => Number.isFinite(wert) && wert >= 0)
+        ? Math.round(zeiten.reduce((summe, wert) => summe + Math.min(wert, 21600000), 0)) : undefined;
+      const bearbeitet = vollstaendig ? entries.length : total;
+      const richtig = vollstaendig ? entries.filter(entry => entry.ok).length : geloest;
+      const selbst = vollstaendig ? entries.filter(entry => entry.ok && !entry.hint).length : correct;
+      meldung(index, 'erledigt', { bearbeitet, geloest: richtig, selbst, falsch: bearbeitet - richtig, ms,
+        wiederholungen: bearbeitet - total },
+        counts.size ? Object.fromEntries([...counts].slice(0, 40)) : undefined);
+      $('weiter').hidden = naechste(index) < 0;
+      $('wiederholen').hidden = false;
+      $('rundenfeedback').replaceChildren(feedbackForm(index, aktuell.fortschritt?.find(f => f.pos === index)));
+      $('rundenstatus').textContent = `${geloest} von ${total} richtig · ${correct} selbstständig`;
+    };
+    const SELBST = 'Bitte Status nach dem Üben selbst setzen.';
+    let bereit = false;
+    // Lernapps laufen in einer Sandbox und melden Runden als Nachricht. Ihre Angaben gelten als fremde Eingabe.
+    const nachricht = ({ source, data }) => {
+      if (source !== frame.contentWindow || !data || typeof data !== 'object') return;
+      if (data.type === 'classroom-bereit') {
+        bereit = true;
+        if ($('rundenstatus').textContent === SELBST) $('rundenstatus').textContent = '';
+      } else if (data.type === 'classroom-ergebnis' && Array.isArray(data.eintraege) &&
+                 Number.isSafeInteger(data.withHelp) && data.eintraege.every(e => e && typeof e === 'object')) {
+        runde(data, data.eintraege, data.mathe === true);
+      }
+    };
+    g.addEventListener('message', nachricht);
+    frame.onload = () => {
+      if (bereit) return;
+      const fenster = frame.contentWindow;
+      let engine;
+      try { engine = fenster.LA || fenster.IA || fenster.ClassroomTest; } catch { /* Sandbox */ }
+      if (!engine?.ext?.register) { $('rundenstatus').textContent = SELBST; return; }
+      engine.ext.register({ name: 'classroom', round(summary, context) {
+        if (frame.contentWindow !== fenster) return;
+        runde(summary, context.round?.entries ?? context.shell?.round?.entries ?? [], Boolean(fenster.LA));
       }});
     };
+    frame.allow = 'microphone *';
     frame.src = url.href;
     dialog.append(frame);
     dialog.addEventListener('close', () => {
       g.PlayerHost?.stop();
+      g.removeEventListener('message', nachricht);
       frame.remove();
       const next = nachSchliessen;
       nachSchliessen = null;
@@ -360,10 +381,19 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: code, pseudonym: gruppe ? '' : pseudonym,
+                               rueckkehrcode: vergeben ? $('rueckkehrcode').value : '',
                                teilnehmercode: gruppe ? $('teilnehmercode').value : '' })
       });
       var data = await res.json().catch(function () { return {}; });
       if (!res.ok) {
+        if (data.vergeben) {
+          vergeben = true;
+          zugangsart();
+          $('pseudonym-fehler').textContent = data.detail;
+          $('rueckkehrcode').focus();
+          status('');
+          return;
+        }
         if (data.gruppe || res.status === 400) {
           gruppe = Boolean(data.gruppe);
           zugangsart();
@@ -388,6 +418,7 @@
     } finally { start.disabled = false; }
   }
 
+  let vergeben = false; // Das Kürzel gibt es schon: Jetzt wird der Rückkehrcode gebraucht.
   let gruppe = false; // Der Auftrag gehört zu einer Lerngruppe: Jetzt wird der Code von der Karte gebraucht.
   function zugangsart() {
     const selbst = codeLaenge() > 6;
@@ -398,6 +429,9 @@
     $('teilnehmer-hinweis').hidden = $('anderer-code').hidden = !gruppe;
     // Immer nur ein Feld „Dein Code“ zeigen.
     $('code-label').hidden = $('code-input').hidden = $('code-hinweis').hidden = gruppe;
+    if (selbst || gruppe) vergeben = false;
+    $('rueckkehr-label').hidden = $('rueckkehrcode').hidden = $('rueckkehrcode').disabled = !vergeben;
+    if (!vergeben) $('rueckkehrcode').value = '';
     $('teilnehmercode').required = gruppe;
     if (!gruppe) $('teilnehmercode').value = '';
     $('starten').textContent = selbst ? 'Mein Unterricht öffnen →' : 'Anfangen →';
@@ -407,6 +441,11 @@
     $('code-input').addEventListener('input', () => {
       gruppe = false;
       $('code-fehler').textContent = '';
+      zugangsart();
+    });
+    $('pseudonym-input').addEventListener('input', () => {
+      vergeben = false;
+      $('pseudonym-fehler').textContent = '';
       zugangsart();
     });
     zugangsart();
