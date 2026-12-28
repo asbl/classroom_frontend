@@ -443,3 +443,47 @@ def test_fremder_dienst_wird_generisch_angezeigt(umgebung, monkeypatch):
         assert "erreichbar" in seite and "<dt>cards</dt><dd>7</dd>" in seite
         assert "/classroom/plugins/anderes/overview" not in seite
         assert client.get("/classroom/plugins/anderes/overview").status_code == 404
+
+
+def test_material_plugin_startet_folien_aus_der_uebersicht(umgebung, monkeypatch):
+    from classroom_frontend.plugin_adapters import material as material_adapter
+
+    manifest = core.Manifest.model_validate({
+        "protocol": "classroom.plugin/1", "id": "material",
+        "name": "Online-Material (Materialwerkstatt)", "version": "0.5.0",
+        "description": "Material", "api_base": "https://plugin.example.org/plugin/api/v1",
+        "join_url": "https://plugin.example.org/", "capabilities": ["status", "overview", "launch"],
+    })
+    monkeypatch.setattr(core, "manifest_laden", lambda url, **kw: manifest)
+    monkeypatch.setattr(core, "status_laden", lambda api_base, token, **kw: core.Status.model_validate({
+        "protocol": "classroom.plugin/1", "ok": True,
+        "name": "Online-Material (Materialwerkstatt)", "version": "0.5.0",
+        "material": {"klassen": 1, "stunden": 1, "eintraege": 1},
+    }))
+    original_adapter = core.adapter
+    monkeypatch.setattr(core, "adapter",
+                        lambda pid: material_adapter if pid == "material" else original_adapter(pid))
+    launches = []
+
+    def fake_launch(api_base, token, user, **kw):
+        launches.append({"api_base": api_base, "token": token, "user": user, "optionen": kw.get("optionen")})
+        return core.Launch(protocol=core.PROTOCOL, expires_in=60,
+                           launch_url="https://plugin.example.org/plugin/launch?ticket=x")
+    monkeypatch.setattr(core, "launch_anfordern", fake_launch)
+
+    with _admin_client(umgebung) as client:
+        client.post("/classroom/plugins/installieren",
+                    data={"manifest_url": MANIFEST_URL, "token": TOKEN}, follow_redirects=False)
+        _als_lehrkraft_anmelden(client)
+        seite = client.get("/classroom/plugins").text
+        assert "Online-Material (Materialwerkstatt)" in seite
+        assert "Kartenübersicht" in seite
+        assert "/classroom/plugins/material/start" not in seite
+        ziel = ("https://classroom.example.org/classroom/seite/klasse-05"
+                "?seite=dokumente%2Fx%2Fdeck.html")
+        antwort = client.post("/classroom/plugins/material/start", data={"url": ziel},
+                              follow_redirects=False)
+        assert antwort.status_code == 303
+        assert antwort.headers["location"] == "https://plugin.example.org/plugin/launch?ticket=x"
+        assert launches == [{"api_base": "https://plugin.example.org/plugin/api/v1", "token": TOKEN,
+                             "user": "lehrkraft", "optionen": {"url": ziel}}]

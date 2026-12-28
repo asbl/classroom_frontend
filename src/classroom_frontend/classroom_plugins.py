@@ -126,7 +126,8 @@ def _dienst(eintrag: dict, abruf, ist_admin: bool) -> str:
         verwalten = ("<p>" + _knopf_formular("aktualisieren", pid, "Manifest neu einlesen")
                      + _knopf_formular("entfernen", pid, "Dienst entfernen") + "</p>")
     aktionen = f"<a class='knopf' href='{_a(eintrag['join_url'])}' rel='noopener'>Öffnen</a>"
-    if "launch" in eintrag["capabilities"]:
+    if ("launch" in eintrag["capabilities"]
+            and not getattr(core.adapter(pid), "LAUNCH_UEBER_KARTEN", False)):
         aktionen += (f"<form method='post' class='inline' action='/classroom/plugins/{quote(pid)}/start'>"
                      "<button type='submit'>Starten</button></form>")
     if "overview" in eintrag["capabilities"] and _karten_adapter(pid):
@@ -364,6 +365,10 @@ async def start_post(request: Request, app, plugin_id: str, *, optionen: dict | 
     if "launch" not in eintrag["capabilities"]:
         return await plugins_page(request, app,
                                   fehler="Dieses Plugin unterstützt keinen Launch.")
+    if optionen is None:
+        form = await request.form()
+        werte = {key: wert for key, wert in form.multi_items() if isinstance(wert, str)}
+        optionen = werte or None
     settings = app.state.settings
     try:
         token = await asyncio.to_thread(core.token_fuer, app.state.db, settings, plugin_id)

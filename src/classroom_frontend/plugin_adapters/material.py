@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from classroom_core.plugins import Status as CoreStatus
 
 ARTEN = {"worksheet": "Arbeitsblatt", "presentation": "Folien", "qmd": "Dokument"}
+LAUNCH_UEBER_KARTEN = True
 
 
 class Payload(BaseModel):
@@ -107,11 +108,18 @@ def karten_tabelle(karten: list[Materialkarte]) -> str:
         if karte.thumb:
             vorschau = (" <a href='%s' rel='noopener noreferrer'>Vorschau</a>"
                         % html.escape(karte.thumb, quote=True))
+        starten = ""
+        if karte.kind == "presentation":
+            starten = (
+                " <form method='post' class='inline' action='/classroom/plugins/material/start'>"
+                "<input type='hidden' name='url' value='%s'>"
+                "<button type='submit'>Präsentieren</button></form>"
+                % html.escape(karte.url, quote=True))
         zeilen.append(
             "<tr><th scope='row'>%s</th><td>%s</td><td>%s</td>"
-            "<td><a href='%s' rel='noopener noreferrer'>Öffnen</a>%s</td></tr>"
+            "<td><a href='%s' rel='noopener noreferrer'>Öffnen</a>%s%s</td></tr>"
             % (html.escape(_klasse_label(karte.klasse)), html.escape(karte.titel),
-               html.escape(art), html.escape(karte.url, quote=True), vorschau))
+               html.escape(art), html.escape(karte.url, quote=True), vorschau, starten))
     return (f"<p><strong>{anzahl}</strong> · {klassen_text}</p>"
             "<table class='liste'><caption>Veröffentlichte Materialien</caption>"
             "<thead><tr><th scope='col'>Klasse</th><th scope='col'>Titel</th>"

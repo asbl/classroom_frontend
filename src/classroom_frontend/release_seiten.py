@@ -181,6 +181,15 @@ def lernadresse(settings, prefix: str, view, code_id: int, ziel: dict) -> str | 
     }, ziel["seite"])
 
 
+def lehrer_adresse(settings, scope: str, release_id: str, betrachter: str | None,
+                   lehrer_id: int, seite: str, prefix: str = "/classroom/inhalt/") -> str | None:
+    """Ticket-Adresse für eine angemeldete Lehrkraft (auch für den Marketplace-Launch)."""
+    return _adresse(settings, prefix, {
+        "s": scope, "r": release_id, "v": betrachter, "u": lehrer_id,
+        "e": int(time.time()) + GUELTIG,
+    }, seite)
+
+
 def _berechtigt(db, daten: dict) -> bool:
     """Gesperrte Konten und Codes, geänderte oder zurückgezogene Ansichten schließen offene Adressen."""
     if "c" not in daten:

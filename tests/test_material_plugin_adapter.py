@@ -95,6 +95,10 @@ def test_karten_tabelle_zeigt_materialien_und_escaped():
     assert "href='https://material.example.org/klasse-05/material/ab.pdf'" in html_text
     assert "Vorschau" in html_text
     assert html_text.count("<th scope='row'>") == 3
+    assert html_text.count("action='/classroom/plugins/material/start'") == 1
+    assert "name='url' value='https://material.example.org/klasse-10/dokumente/deck.html'" in html_text
+    assert "Präsentieren" in html_text
+    assert material.LAUNCH_UEBER_KARTEN is True
     assert karten_tabelle([]) == "<p>Noch keine Materialien vorhanden.</p>"
 
 
