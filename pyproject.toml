@@ -13,6 +13,9 @@ dependencies = ["classroom-core==0.5.0", "uvicorn", "fastapi", "bcrypt", "httpx"
 [project.optional-dependencies]
 test = ["pytest", "pytest-xdist", "httpx"]
 
+[project.entry-points."classroom.plugin_adapters"]
+material = "classroom_frontend.plugin_adapters.material"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 namespaces = false
