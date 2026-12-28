@@ -102,6 +102,30 @@ def test_karten_tabelle_zeigt_materialien_und_escaped():
     assert karten_tabelle([]) == "<p>Noch keine Materialien vorhanden.</p>"
 
 
+def test_karten_tabelle_bietet_praesentieren_nur_fuer_online_folien():
+    karten = validate_overview({
+        "protocol": "classroom.plugin/1",
+        "cards": [
+            _karte(klasse="klasse-05", titel="PDF-Folien", kind="presentation",
+                   url="https://classroom.example.org/classroom/katalog-datei/klasse-05/material/slide.pdf"),
+            _karte(klasse="klasse-05", titel="PDF groß", kind="presentation",
+                   url="https://classroom.example.org/klasse-05/material/slide.PDF?x=1"),
+            _karte(klasse="klasse-10", titel="Online-Deck", kind="presentation",
+                   url="https://material.example.org/classroom/seite/klasse-10?seite=folien%2Fdeck.pdf"),
+        ],
+    }).cards
+
+    html_text = karten_tabelle(karten)
+
+    assert html_text.count("action='/classroom/plugins/material/start'") == 1
+    assert html_text.count(">Präsentieren</button>") == 1
+    assert ("value='https://material.example.org/classroom/seite/klasse-10?seite=folien%2Fdeck.pdf'"
+            in html_text)
+    assert ("value='https://classroom.example.org/classroom/katalog-datei/klasse-05/material/slide.pdf'"
+            not in html_text)
+    assert "value='https://classroom.example.org/klasse-05/material/slide.PDF?x=1'" not in html_text
+
+
 def test_core_uebersicht_nutzt_den_material_adapter(monkeypatch):
     roh = {"protocol": "classroom.plugin/1", "cards": [_karte(author="Privat")]}
     monkeypatch.setattr(plugins, "hole_json", lambda *args, **kwargs: roh)

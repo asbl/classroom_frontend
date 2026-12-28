@@ -94,6 +94,15 @@ def _klasse_label(klasse: str) -> str:
     return "Klasse " + klasse.removeprefix("klasse-")
 
 
+def _startbar(karte: Materialkarte) -> bool:
+    """Nur Folien mit eigenem Online-Betrachter lassen sich präsentieren.
+
+    Reine PDF-Folien (Link endet auf .pdf) haben kein Deck; die Launch-API lehnt
+    sie ab, geöffnet werden sie über „Öffnen“.
+    """
+    return karte.kind == "presentation" and not urlsplit(karte.url).path.lower().endswith(".pdf")
+
+
 def karten_tabelle(karten: list[Materialkarte]) -> str:
     """Rendert ausschließlich die vom Adapter validierten Materialfelder."""
     if not karten:
@@ -109,7 +118,7 @@ def karten_tabelle(karten: list[Materialkarte]) -> str:
             vorschau = (" <a href='%s' rel='noopener noreferrer'>Vorschau</a>"
                         % html.escape(karte.thumb, quote=True))
         starten = ""
-        if karte.kind == "presentation":
+        if _startbar(karte):
             starten = (
                 " <form method='post' class='inline' action='/classroom/plugins/material/start'>"
                 "<input type='hidden' name='url' value='%s'>"
